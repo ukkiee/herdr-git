@@ -45,6 +45,9 @@ assert.deepEqual(colored("a.js", ["const s = `a ${b}", "c`; /* open", "  still *
 assert.deepEqual(colored("a.tsx", ['return <li><a href="/x">x</a></li>;', "<p>Hello <b>world</b></p>"]), [["keyword return", 'string "/x"'], ["type Hello"]]);
 // Nor a slash in JSX text after "}" or a tag's ">"; after "=>" it does.
 assert.deepEqual(colored("a.tsx", ["<span>{count}/{total}</span>", "<span>/</span>", "xs.filter((s) => /^a/.test(s));"]), [[], [], ["function filter", "string /^a/", "function test"]]);
+// A first line's #! is a comment; Rust's #![ is an attribute.
+assert.deepEqual(colored("a.js", ["#!/usr/bin/env node", "const x = /re/;"]), [["comment #!/usr/bin/env node"], ["keyword const", "string /re/"]]);
+assert.deepEqual(one("lib.rs", "#![allow(dead_code)]"), ["function allow"]);
 
 // Python.
 assert.deepEqual(colored("a.py", ["@decorator", "def run(self, n=10):", '    """doc', '    more"""', "    return None if n > 0 else MAX_SIZE  # c", "class Foo(Base):", "    match x:", "match = re.match(x)"]),

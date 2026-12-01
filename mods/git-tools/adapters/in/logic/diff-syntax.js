@@ -260,6 +260,12 @@ function readCode(L, text, st, job) {
     mark(job, 0, n, STRING);
     return text.trim() === st.c ? state(NORMAL, "", false, d) : st;
   }
+  // A script's first line, #!/usr/bin/env node: a comment in every language (#![ in Rust is
+  // an attribute).
+  if (i === 0 && text.charCodeAt(0) === 35 && text.charCodeAt(1) === 33 && (text.charCodeAt(2) === 47 || text.charCodeAt(2) === 32)) {
+    mark(job, 0, n, COMMENT);
+    return state(NORMAL, "", false, d);
+  }
   // prev: the last character that wasn't a space (0 at the start), for regular expressions
   // and member names. after: the kind the next name takes ("class" Name). first: no token
   // yet on this line.

@@ -413,7 +413,11 @@ A tab in the shown space, titled with the file name, `background`:
   preview's: keywords `ansi5`, strings `ansi2`, comments `dim`, functions `ansi4`, types
   `ansi3`, numbers `ansi1`, constants `ansi6`, the rest `foreground`. A language without
   rules, a line over 4,000 characters, and a line not colored yet (a large diff's, for a
-  moment after a read) are `foreground`. No side-by-side view.
+  moment after a read) are `foreground`. A colored line keeps every character in the column
+  a one-color line has it in: one text per color, the other colors' characters as spaces,
+  laid over each other. A line with a character outside printable ASCII (Hangul, CJK, emoji)
+  and text of another color after it in view is drawn as colored pieces side by side
+  instead, each a little right of its column (about 0.65 px per piece). No side-by-side view.
 - States: the skeleton, `Binary file`, `Contents are identical`, `Empty file`,
   `Can't show this diff.`, and git's words in an error strip.
 

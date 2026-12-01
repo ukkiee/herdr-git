@@ -1,0 +1,78 @@
+name: Bug report
+description: Something in git-tools doesn't work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. You can write it in Korean.
+
+        A security problem doesn't go here: report it privately as [SECURITY.md](https://github.com/ukkiee/herdr-git/blob/main/SECURITY.md) says.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, with the error text if there was one.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Start from a state anyone can set up, such as a new repository with one commit.
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: herdr-version
+    attributes:
+      label: Herdr version
+      description: The output of `herdr-app --version`.
+      placeholder: herdr-app 0.x.y
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS
+      description: The OS and its version. If the space runs on another machine, give that machine's too.
+      placeholder: macOS, Linux or Windows, with its version
+    validations:
+      required: true
+  - type: input
+    id: git-version
+    attributes:
+      label: git version
+      description: The output of `git --version` on the machine the space runs on.
+      placeholder: git version 2.x.y
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you installed it
+      options:
+        - node install.mjs
+        - Herdr's layout gallery
+    validations:
+      required: true
+  - type: textarea
+    id: errors
+    attributes:
+      label: Errors from herdr-app status
+      description: Run `herdr-app status` while the problem shows and paste its `errors` list. Take out anything private, such as host names or addresses.
+      render: json
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: A screenshot or a short screen recording, if it helps. Drag the files here.

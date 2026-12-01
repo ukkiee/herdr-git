@@ -38,6 +38,7 @@
 - 여러 줄 입력: `TextareaState` + `Textarea`. [코드]
 - 커스텀 페인팅: `PathBuilder` + `window.paint_path`. `fill()`은 내장 사용 예가 있고 `stroke()`는 [타입만]. `canvas` 요소는 없다.
 - `Editor`는 구문 강조·줄 번호·읽기 전용이 되지만 줄 배경·데코레이션 옵션이 없다. 색칠한 diff는 행을 직접 그려야 하고 구문 강조를 잃는다. [관측: `EditorState` 옵션]
+- **나란히 둔 텍스트 요소는 경계마다 오른쪽으로 밀린다.** 고정폭 글꼴의 한 줄을 색이 다른 `div` 텍스트 여러 개로 나눠 `h_flex`에 이어 붙이면, 요소 경계마다 약 0.65 px(논리 px, 0.62~0.70)씩 오른쪽으로 밀렸다. 같은 글자를 텍스트 하나로 그린 줄과 견주어 조각 6개 줄은 끝에서 4~4.5 px, 49개 줄은 32 px, 64개 줄은 35 px(5칸쯤)였고, 같은 색이 이어지는 구간에서는 늘지 않았다. 같은 줄을 색마다 텍스트 하나로 만들어(다른 색 글자는 공백) `absolute`로 같은 자리에 겹치면 0 px였다. [실험: herdr-app 0.1.18, macOS, zoom 1] 요소마다 너비가 픽셀 단위로 올림되는 것으로 보이나 소스로 확인하지 않았다. [미확인] 한 텍스트 안에서 글자 범위마다 색을 주는 API는 없다(`TextView`의 `highlight_range`는 Markdown의 배경만). [문서] 그래서 Diff tab은 색마다 텍스트 하나를 겹쳐 그린다(design.md).
 - `Checkbox`, `h_resizable`/`v_resizable`, `Popover`, `Select`는 [타입만].
 - UI 아이콘 세트가 없다. Lucide 스타일 SVG(`viewBox 0 0 24 24`, `stroke="currentColor"`, `stroke-width="1.5"`)를 mod 폴더에 직접 둔다. [코드]
 - 우클릭: `.on_mouse_down("right", …)` + popup 오버레이. [코드]

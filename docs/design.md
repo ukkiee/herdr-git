@@ -137,7 +137,7 @@ mods/git-tools/
 | `adapters/in/tabs` | `view-diff.js`, `view-console.js`, `view-compare-files.js`, `view-compare-branches.js`, `view-revision-tree.js`, `view-history-tab.js`, `view-update-info.js`, `view-icon-sheet.js` | 탭 화면: Diff tab, Git console, 비교 탭, 리비전의 저장소 보기, 기록, Update Info tab, Icon sheet |
 | `adapters/in/dialogs` | 나머지 `view-*.js`(34개) | 대화상자와 팝업. 팝업은 `view-menu.js`, `view-vcs-popup.js`, `view-vcs-ops.js`, `view-go-to-hash.js`, `view-checkout-ref.js` |
 | `adapters/in/shared` | `ui.js`, `serve-actions.js`, `space-tabs.js` | `ui.js`: 저장소 찾기, 행·버튼·체크박스, 보이는 행만 그리는 `WindowedList`, 창과 메뉴 열기, 툴팁(`tip`), Progress bar, 로딩 스켈레톤(`skeleton`), `uiGlyph`·`iconButton`, 쓰기 잠금과 창 요청의 화면 쪽, git-tools 탭의 저장소 기록, 실패 띠의 "콘솔에서 보기". 창이 패널에 요청하는 쓰기의 표(`SERVE_ACTIONS`), 종류마다 하나인 space 탭 |
-| `adapters/in/logic` | `graph.js`, `read-turns.js`, `later.js`, `one-at-a-time.js`, `icon-theme.js`, `icon-theme-data.js`, `files-tree.js`, `editor-language.js`, `conflicts-model.js`, `merge-revisions-model.js`, `log-menus.js`, `log-select.js`, `log-options.js`, `vcs-ops.js`, `ui-icons.js`, `pick-notes.js`, `ui-size.js`, `focus-repo.js`, `let-go.js`, `skeleton.js`, `recent.js`, `popup-press.js`, `hand-over.js`, `diff-colors.js`, `facts-cache.js`, `diff-popup.js` | 화면 쪽 순수 계산과 데이터: 그래프 배치, 되풀이하는 읽기의 차례, 타이머·작업으로 미룬 일과 머문 폴더 판정, 한 번에 하나만 도는 느린 읽기, 아이콘 고르기와 생성한 아이콘 규칙, Files panel의 줄·표시·찾기 순위·키, 미리보기의 구문 색, 두 충돌 창이 보일 것과 켜질 것, Log panel의 메뉴·툴바 표, 여러 커밋 고르기, 그래프·표시 옵션 값, VCS Operations popup의 항목, UI icon 대응, Cherry-Pick·Revert 결과의 알림, 메뉴 너비·팝업 자리·창이 자리를 채우는지·위젯 블록 폭, 패널이 따를 저장소와 탭 기록, 닫히는 화면이 쥔 데이터 비우기, 로딩 스켈레톤의 행과 조각 자리, 떠난 폴더의 기억(최근 N개)과 Commit list의 첫 묶음, 팝업을 닫은 누름과 여는 누름 가르기, 여는 쪽이 읽은 것을 팝업에 넘기기, Diff tab의 행 색, 커밋 메뉴가 읽은 편집 사실의 기억, Diff popup의 여는 값과 나가는 길 |
+| `adapters/in/logic` | `graph.js`, `read-turns.js`, `later.js`, `one-at-a-time.js`, `icon-theme.js`, `icon-theme-data.js`, `files-tree.js`, `editor-language.js`, `conflicts-model.js`, `merge-revisions-model.js`, `log-menus.js`, `log-select.js`, `log-options.js`, `vcs-ops.js`, `ui-icons.js`, `pick-notes.js`, `ui-size.js`, `focus-repo.js`, `let-go.js`, `skeleton.js`, `recent.js`, `popup-press.js`, `hand-over.js`, `diff-colors.js`, `diff-syntax.js`, `facts-cache.js`, `diff-popup.js` | 화면 쪽 순수 계산과 데이터: 그래프 배치, 되풀이하는 읽기의 차례, 타이머·작업으로 미룬 일과 머문 폴더 판정, 한 번에 하나만 도는 느린 읽기, 아이콘 고르기와 생성한 아이콘 규칙, Files panel의 줄·표시·찾기 순위·키, 미리보기의 구문 색, 두 충돌 창이 보일 것과 켜질 것, Log panel의 메뉴·툴바 표, 여러 커밋 고르기, 그래프·표시 옵션 값, VCS Operations popup의 항목, UI icon 대응, Cherry-Pick·Revert 결과의 알림, 메뉴 너비·팝업 자리·창이 자리를 채우는지·위젯 블록 폭, 패널이 따를 저장소와 탭 기록, 닫히는 화면이 쥔 데이터 비우기, 로딩 스켈레톤의 행과 조각 자리, 떠난 폴더의 기억(최근 N개)과 Commit list의 첫 묶음, 팝업을 닫은 누름과 여는 누름 가르기, 여는 쪽이 읽은 것을 팝업에 넘기기, Diff tab의 행 색과 구문 색, 커밋 메뉴가 읽은 편집 사실의 기억, Diff popup의 여는 값과 나가는 길 |
 
 저장소 루트에는 레이아웃 변환 `layout.mjs`, 설치 `install.mjs`, 키 `keys.json`, 린트 설정
 `.oxlintrc.json`이 있고, `tools/`에 아이콘 생성기 `gen-icon-theme.mjs`와 검사 스크립트가 있다. 각 모듈의 책임과 함정은 그 파일의 머리 주석에 있다.
@@ -1104,6 +1104,46 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   그래서 감시와 타이머는 "마지막으로 읽은 뒤 그려진 탭"만 다시 읽는다. 읽기는 언제나 다시
   그리기로 끝나므로 화면에 있는 탭은 다음에도 읽고, 가려진 탭은 표시만 해 두었다가 다시 보일
   때 한 번 읽는다.
+- **구문 색은 이 mod가 직접 칠한다** (`diff-syntax.js`). Herdr 편집기는 줄 배경을 칠할 수 없어
+  Diff 화면이 쓰지 않으므로, 편집기의 구문 색도 쓸 수 없다. 언어는 Files 미리보기처럼
+  `editorLanguage`로 고르고, 주석 기호·블록 주석·문자열 구분자·키워드 집합 같은 언어 가족 표
+  하나로 여러 언어를 덮는다. 편집기 문법을 빌려 쓰지만 낱말이나 주석이 다른 언어(Swift, Protocol
+  Buffers, Zig, PowerShell, Julia, HCL, TOML)는 확장자로 제 가족을 고른다. 빌려 준 언어의 변수
+  이름이 키워드색이 되지 않게 하려는 것이다. HTML 계열(`.html`, `.vue`, `.svelte`, `.astro`)의
+  `<script>`·`<style>` 본문은 태그의 `lang`·`type`에 따라 JS·JSON·CSS 가족으로 읽고, 그 가족과
+  상태를 쪽 상태에 함께 담아 줄을 넘긴다. SVG도 같다. XML(`.xml` 등)에서는 `<script>`·`<style>`도
+  여느 요소다(Android `styles.xml`의 `<style name="…">`). 표에 없는 언어는 단색이다. 색 이름은 미리보기와 같다(키워드
+  `ansi5`, 문자열 `ansi2`, 주석 `dim`, 함수 `ansi4`, 타입 `ansi3`, 숫자 `ansi1`, 상수 `ansi6`).
+  정규식 대신 글자를 하나씩 읽고 낱말은 집합에서 찾는다. 앱 엔진은 캡처가 255개를 넘는
+  정규식을 거부하고, 긴 대안 정규식은 느리다.
+- **옛 쪽과 새 쪽을 따로 읽는다.** 여러 줄 주석과 문자열은 hunk 안에서 옛 쪽(문맥과 삭제 줄)과
+  새 쪽(문맥과 추가 줄)에 따로 이어진다. 삭제한 `/*`가 추가한 줄을 주석으로 칠하지 않게 하려는
+  것이다. 두 쪽이 다르게 열려 있으면 문맥 줄은 새 쪽 색으로 그린다. hunk마다 처음부터 다시 읽고,
+  git의 `\ No newline` 줄은 건너뛴다. 4,000자가 넘는 줄은 단색이고 그 쪽의 상태를 바꾸지 않는다.
+- **색은 render 밖에서 나눠 칠한다.** render는 50 ms쯤에서 끊기므로, 읽은 뒤 타이머 차례마다
+  8,000자쯤씩 칠한다(`paintSome`, `later.js` `oneTimer`). 앱 엔진에서 가장 큰 diff(5,000줄,
+  40만 자)는 다 칠하는 데 70~200 ms, 한 차례가 보통 1~3 ms다. 아직 칠하지 않은 줄은 단색으로
+  그리고, 보이는 줄이 칠해지면 다시 그린다. 다시 읽은 줄이 그대로면 색도 그대로 둔다(작업 파일은
+  10초마다 읽는다). `diff-syntax.test.mjs`가 `node --jitless`로 한 차례의 예산을 잰다.
+- **한 줄은 색 종류마다 텍스트 하나로 겹쳐 그린다** (`diff-syntax.js` `layers`). gpui-kit에는 한
+  텍스트 안에서 글자 범위마다 색을 주는 방법이 없다(TextView의 `highlight_range`는 Markdown의
+  배경뿐). 색 조각마다 텍스트 요소를 나란히 두면 조각 경계마다 약 0.65 px씩
+  오른쪽으로 밀린다(조각 60개 줄은 끝에서 4~5칸, [플랫폼](herdr-mod-platform.md)). 요소 너비가
+  픽셀 단위로 올림되는 것으로 보이나 소스로 확인하지 않았다. 그래서 보이는 칸(`left`부터
+  `columns + 8`)을 그 줄에 나온 색 종류마다 텍스트 하나로 만들고, 다른 종류의 글자는 공백으로
+  바꿔 모두 같은 자리에서 겹친다(첫 층만 흐름 안, 나머지는 `absolute`). 층마다 단색 줄처럼 한
+  run이라 글자가 단색 줄과 같은 칸에 오고, 요소는 조각 수(수십)가 아니라 종류 수(최대 8)다.
+  합자(`===`, `=>`)는 한 종류 안이라 그대로 이어진다. 앱 엔진에서 보이는 45행(240칸)을 만드는
+  데 조각 5~7개 줄은 1~2 ms로 조각을 나란히 둘 때와 같고, 조각 65개 줄은 4~5 ms다(나란히 9~12 ms).
+- **공백과 너비가 같다고 아는 글자는 출력 가능한 ASCII뿐이다.** 한글·한자·이모지는 더 넓고 결합
+  문자는 너비가 없어서, 공백으로 바꾸면 그 뒤 칸이 틀어진다. 보이는 칸에서 그런 글자가 처음 나오는
+  조각이 보이는 마지막 조각이면(줄 끝의 한글 주석이나 문자열, 한 줄 전체가 주석인 줄) 층으로
+  그린다. 다른 층은 그 글자 앞에서 끝나기 때문이다. 뒤에 다른 색 조각이 오면(`t("저장");`의
+  `);`) 조각을 나란히 그린다. 그런 글자가 가로 스크롤로 보이는 칸 밖에 있으면 층으로 그린다.
+  그런 글자는 정규식 하나로 찾는다. `layers`는 그릴 때마다 보이는 행마다 돌고, 앱 엔진에서
+  정규식이 글자마다 도는 반복보다 몇 배 빠르다.
+- **색은 조각마다 숫자 하나(시작 칸과 종류)인 평범한 배열이다.** 조각 앞의 공백은 뒤 조각에 붙여,
+  공백으로 끝나는 조각은 줄 끝에만 있다. 닫힐 때 `letGo`가 비운다(typed array는 비우지 않는다).
 
 ### Files panel
 
@@ -1609,8 +1649,23 @@ mods/git-tools`가 통과한다(그 명령이 없으면 skip으로 적는다). `
 - 히스토리 편집의 Smart dialog는 리베이스의 이름("Git 리베이스 문제", "스마트 리베이스")을 쓴다.
 - Windows와 Linux에서는 git 동작의 화면(VCS widget의 Log panel 자리, 원격 쓰기 길 포함)을 확인하지
   않았다.
-- diff는 통합 보기뿐이고 구문 색이 없다. Commit panel은 이름 변경을 감지하지 않아서, 이름이
-  바뀐 작업 파일은 삭제된 파일과 추가된 파일로 따로 보이고 추가된 쪽의 diff는 파일 전체다.
+- diff는 통합 보기뿐이다. Commit panel은 이름 변경을 감지하지 않아서, 이름이 바뀐 작업 파일은
+  삭제된 파일과 추가된 파일로 따로 보이고 추가된 쪽의 diff는 파일 전체다.
+- Diff 화면의 구문 색은 hunk 첫머리부터 읽으므로, hunk가 여러 줄 주석이나 문자열 한가운데서
+  시작하면 그 hunk의 앞 줄은 코드로 잘못 칠해진다. HTML 계열(`.vue`, `.svelte` 등)의 `<script>`·
+  `<style>` 본문 안에서 시작하는 hunk는 여는 태그를 보지 못해 HTML 글로 읽으므로 거의 단색이다.
+  CSS 계열만은 깊이 0에서 `;`로 끝나는 선언 줄(`color: red;`)을 만나면 규칙 안에서 시작한 것으로
+  고쳐 읽는다. SCSS 맵 항목(`xs: 0,`)과 `$`·`@` 변수는 이 추정에 들지 않는다.
+- Diff 화면은 JSX·TSX 태그 사이 글을 코드로 읽는다. 그래서 글 속 아포스트로피(`<b>don't</b>`)는
+  문자열을 열어 그 줄 끝까지, `:`·`,`·`(` 같은 글자 뒤의 `/`(`<p>Price: /month</p>`)는 정규식을
+  열어 같은 줄의 다음 `/`까지 문자열색이 된다. `}`와 태그의 `>` 뒤 `/`는 정규식으로 보지 않는다.
+  태그 사이 글과 코드를 가르려면 JSX 문법을 따로 읽어야 한다. `<`나 `}` 바로 뒤의 정규식
+  (`a < /x/.test(s)`)은 색이 없다.
+- Diff 화면은 `.h`를 C++로 읽어, C 코드의 `new`·`class` 같은 이름이 키워드색이 될 수 있다.
+  `<script>`·`<style>` 본문이 Sass·Stylus·템플릿처럼 JS·JSON·CSS가 아닌 언어면 단색이다.
+- Diff 화면에서 보이는 칸에 ASCII가 아닌 글자(한글, 한자, 이모지 등)가 있고 그 뒤에 다른 색 조각이
+  오는 줄(`t("저장");`)은 색 조각을 나란히 그려서, 조각 경계마다 약 0.65 px씩 오른쪽으로 밀린다
+  (조각 11개쯤에 한 칸).
 - Files 미리보기는 편집기 문법 묶음에 없는 언어를 가까운 문법으로 칠하므로, 그 언어에만 있는
   키워드는 색이 없다. 가까운 문법이 없는 형식(Vim script, Nix, Pug, Stylus, AsciiDoc, CSV,
   `yarn.lock` 등)은 색 없이 보인다. Sass 들여쓰기 문법(`.sass`)은 편집기 스스로 Haml 문법으로

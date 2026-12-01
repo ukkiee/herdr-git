@@ -416,8 +416,9 @@ A tab in the shown space, titled with the file name, `background`:
 The same screen shows in two more places: the **Diff popup**, a dialog over the window
 (centered, 0.8 of the window's width and height, the window dimmed behind it, Herdr's
 frame), and a pane right of another pane (Keep Beside), titled with the file's name as a
-Diff tab is (left untitled, so showing the mod's id, when the pane isn't listed right
-after the split or the split added more than one). In the popup the header ends
+Diff tab is: the split names it when `panes()` lists it right after, else its own screen
+does once it finds its pane, and a name the pane has by then (one someone gave it) stays.
+Unnamed, a pane would show the mod's id. In the popup the header ends
 after Refresh with `Keep Beside` (only when a pane had the focus when it opened) and
 `Open in New Tab` as text buttons (28px, `raised`), then `×` (tooltip `Close`).
 
@@ -1630,7 +1631,8 @@ what it holds.
 For a git-tools tab or pane (a screen with `props.root` or `props.folder` and no
 `props.overlay`, so never a Diff popup), `main.js`
 records the tab's pane with its repository (`claimTab` in `init`, again from `render`
-while it isn't recorded, `releaseTab` in `close`).
+while it isn't recorded, `releaseTab` in `close`). A Diff kept beside that finds its pane
+there also names it after the file when it has no name yet (`ownPaneRename`).
 
 A screen is a plain class: `init(props, cx)`, `render(cx)`, and optionally
 `command(name, cx)`, `event(e, cx)`, `close(cx)`, and `serve(e, cx)` (a dialog's request
@@ -1770,7 +1772,8 @@ true when `git config --local --type=bool --get gittools.scripted` says `true`;
 `openDialog(view, props, { width, height })`, `openTab(view, props, name)`,
 `openDiffPopup(view, props)` (the Diff popup, its anchor the pane focused now), `splitPane(args, name)`
 (`pane.split`, noting the pane it added as `newTab` does, then `pane.rename` to `name` when
-`paneRename` finds the pane; a refused rename is ignored);
+`paneRename` finds the pane; a refused rename is ignored; when `panes()` doesn't list the
+pane yet, the pane's screen names it from `claimTab`);
 `openMenu(bus, items, { width, at, lang })` → Promise of the picked `value` or null (`bus`: the
 opening copy's, `this.bus` on a screen, `host.bus` in a Log panel part; `at`: `{ x, y }`
 in window coordinates, a mouse event's `position`, passed to `openOverlay` as its `at`),
@@ -1944,7 +1947,7 @@ repositories):
 | `ui-size.js`, `focus-repo.js` | `textWidth`, `menuWidth`, `menuChecks`, `menuStates`, `MENU_TEXT`, `HINT_TEXT`, `MENU_GAP`, `MENU_CHECK`, `belowSpot`, `pressSpot`, `sideOf`, `dialogFills`, `dialogRoom`, `ERROR_BOX`, `ERROR_ROOM`, `widgetBlockWidth`; `whereFocused`, `newPanes`, `rememberTab`, `isTabScreen`, `registerTab`, `forgetTab` |
 | `recent.js` | `keepRecent(map, key, value, limit)` (the newest last; past `limit` the oldest go: what a panel keeps of the folders it left), `takeRecent(map, key)` (taken out as it is used), `moveRecent(map, from, kept, to, limit)` (a move: the folder come back to is taken out before the one left goes in, so `limit` folders are kept besides the one shown), `firstBatch({ commits, seen, through }, batch)` → the Commit list's first `batch` commits, or null under No Merges with merges left out past one batch (where they end in git's order is lost) |
 | `diff-colors.js` | `DARK_ROW` (0.12: a row's lightness on a dark background), `LIGHT_ROW` (0.92: on a light one), `rowColor(color, dark)` → `#rrggbb` (a Diff tab row: `color`'s hue at full saturation and that lightness; a gray stays gray; null for what isn't `#rgb`, `#rrggbb`, `#rrggbbaa` or `rgb(…)`) |
-| `diff-popup.js` | `POPUP_SIZE` (0.8: the Diff popup's share of the window's width and height), `anchorPane({ focused, panes })` → the focused pane as `panes()` lists it, or null (the pane Keep Beside splits), `popupOverlay(view, props, { anchor, lang })` → the `openOverlay` spec (a dialog, not modal, `POPUP_SIZE` each way, the props with `view`, `anchor` and `lang`), `movedProps(props)` (the props without `overlay`, `anchor`, `lang`), `besideSplit(props, panes)` → `{ pane, direction: "right", mod, props }` with `beside` the anchor, or null once the anchor is gone, `diffName(props)` → the file's name (`""` without a path), `newTabOf(props)` → `{ view, props, name }` (`diffName`), `paneRename(added, name)` → `{ pane, name }` for `pane.rename` when the new panes' ids hold exactly one and the name isn't empty, else null, `popupExits(host)` → `{ keepBeside, toTab, close }` (Keep Beside splits, passing `diffName` for the pane's name, then closes, or posts `dialogs.diff.besideFailed` and stays; Open in New Tab opens the tab then closes) |
+| `diff-popup.js` | `POPUP_SIZE` (0.8: the Diff popup's share of the window's width and height), `anchorPane({ focused, panes })` → the focused pane as `panes()` lists it, or null (the pane Keep Beside splits), `popupOverlay(view, props, { anchor, lang })` → the `openOverlay` spec (a dialog, not modal, `POPUP_SIZE` each way, the props with `view`, `anchor` and `lang`), `movedProps(props)` (the props without `overlay`, `anchor`, `lang`), `besideSplit(props, panes)` → `{ pane, direction: "right", mod, props }` with `beside` the anchor, or null once the anchor is gone, `diffName(props)` → the file's name (`""` without a path), `newTabOf(props)` → `{ view, props, name }` (`diffName`), `paneRename(added, name)` → `{ pane, name }` for `pane.rename` when the new panes' ids hold exactly one and the name isn't empty, else null, `ownPaneRename(props, pane, panes)` → the same for a Diff kept beside (`props.beside`) naming the pane its screen found, only while `panes()` lists that pane with no name, else null, `popupExits(host)` → `{ keepBeside, toTab, close }` (Keep Beside splits, passing `diffName` for the pane's name, then closes, or posts `dialogs.diff.besideFailed` and stays; Open in New Tab opens the tab then closes) |
 | `skeleton.js` | `HEIGHT` (720: the height a list fills before its column is measured), `ROOM` (24: the empty end of a bar that takes a row's rest), `LEAD` (the fixed places `slot`, `check`, `icon`, `file`, `mark`, `dot`: their width and what stands in for them), `skeletonRows(specs, { height })` → `[{ height, left, right, gap, pieces }]` (a skeleton list's rows from a screen's description of its real rows, as many as the height shows plus one; `ui.js` `skeleton` draws them), `skeletonCount(specs, height)` (that many rows without the pieces: a new height redraws only when it changes), `skeletonFills(specs)` (whether a section fills, so the height is measured), `skeletonSize(id)` (what a screen keeps for one list: the element id and the measured height), `checkSize(size)` (the size when it came from `skeletonSize` or is left out, else an error naming what it got) |
 | `popup-press.js` | `SAME_PRESS` (200 ms: a press this soon after the popup's answer is the press that closed it), `popupPress({ now })` → `{ opened, closed(shown), opens }` (whether a press on the control that opened a popup opens it or only closes it; a popup whose answer never comes costs one press) |
 | `hand-over.js` | `handOver(key, value)`, `takeOver(key)` (what an opener has read, handed to the popup it opens without copying it; one slot, emptied when taken) |

@@ -1,7 +1,7 @@
 // node diff-popup.test.mjs: what the Diff popup opens with and where its ways out go (no
 // app, no git).
 import assert from "node:assert/strict";
-import { POPUP_SIZE, anchorPane, popupOverlay, movedProps, besideSplit, diffName, newTabOf, paneRename, popupExits } from "./diff-popup.js";
+import { POPUP_SIZE, anchorPane, popupOverlay, movedProps, besideSplit, diffName, newTabOf, paneRename, ownPaneRename, popupExits } from "./diff-popup.js";
 import { isTabScreen, registerTab } from "./focus-repo.js";
 
 const term = (pane, tab = "tab1") => ({ pane, terminal: `t-${pane}`, tab, cwd: "/w" });
@@ -76,6 +76,21 @@ assert.equal(paneRename(["p9", "p8"], "a.js"), null, "no telling which is ours")
 assert.equal(paneRename(["p9"], ""), null);
 assert.equal(paneRename(["p9"], null), null);
 assert.equal(paneRename(undefined, "a.js"), null);
+
+// A Diff kept beside names its own pane once its screen finds it, unless the pane has a
+// name already (splitPane's, or one someone gave it).
+{
+  const kept = { ...diff, view: "diff", beside: "p1" };
+  const mod = (pane, name = null) => ({ pane, terminal: null, mod: "git-tools", tab: "tab1", title: "git-tools", name });
+  assert.deepEqual(ownPaneRename(kept, "p9", [term("p1"), mod("p9")]), { pane: "p9", name: "a.js" });
+  assert.deepEqual(ownPaneRename(kept, "box/p9", [mod("box/p9", "")]), { pane: "box/p9", name: "a.js" });
+  assert.equal(ownPaneRename(kept, "p9", [mod("p9", "a.js")]), null, "splitPane named it");
+  assert.equal(ownPaneRename(kept, "p9", [mod("p9", "mine")]), null, "someone named it");
+  assert.equal(ownPaneRename(kept, "p9", [term("p1")]), null, "not listed: no telling its name");
+  assert.equal(ownPaneRename(kept, null, [mod("p9")]), null, "its pane not found yet");
+  assert.equal(ownPaneRename({ ...diff, view: "diff" }, "p9", [mod("p9")]), null, "a Diff tab: tab.new named it");
+  assert.equal(ownPaneRename({ ...kept, path: "" }, "p9", [mod("p9")]), null, "no file name");
+}
 
 // The ways out, on a fake host that writes down what it was asked.
 function host(props, { panes = [term("p1")], refuse = null } = {}) {

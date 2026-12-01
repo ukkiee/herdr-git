@@ -1174,7 +1174,7 @@ const EXTENSIONS = {
 
 // editorLanguage names → a family.
 const NAMES = {
-  js: ["js"], json: ["json"], c: ["c", "h"], cpp: ["cpp", "cc", "cxx", "c++", "hpp", "hh", "hxx", "h++", "inl"], cs: ["cs", "csx"],
+  js: ["js"], json: ["json"], c: ["c"], cpp: ["cpp", "cc", "cxx", "c++", "h", "hpp", "hh", "hxx", "h++", "inl"], cs: ["cs", "csx"],
   java: ["java"], scala: ["scala", "sc"], groovy: ["groovy", "gradle"], go: ["go"], rs: ["rs"], py: ["py", "pyw", "pyi"],
   rb: ["rb", "rake", "gemspec"], sh: ["sh", "bash", "zsh", "fish"], make: ["make", "mk", "mak"], css: ["css"], sql: ["sql"],
   lua: ["lua"], hs: ["hs"], ml: ["ml", "mli"], lisp: ["clj", "lisp", "el", "scm", "ss"], erl: ["erl", "hrl"], r: ["r"],

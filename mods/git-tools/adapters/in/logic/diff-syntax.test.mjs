@@ -173,6 +173,9 @@ assert.deepEqual(colored("x.hpp", ["template <typename T> class Box : public Bas
   [["keyword template", "keyword typename", "keyword class", "type Box", "keyword public", "type Base"], ["type int", "keyword auto", "constant nullptr"]]);
 // C++14 digit separators.
 assert.deepEqual(one("x.cpp", "int x = 1'000; long m = 0xFF'FF; char c = 'a';"), ["type int", "number 1'000", "type long", "number 0xFF'FF", "type char", "string 'a'"]);
+// A .h header is read as C++.
+assert.deepEqual(colored("a.h", ["class A : public B { virtual void f(); };", "namespace x { T* p = nullptr; }"]),
+  [["keyword class", "type A", "keyword public", "keyword virtual", "type void", "function f"], ["keyword namespace", "constant nullptr"]]);
 
 // PHP 8's #[ ] attribute is code, not a comment.
 assert.deepEqual(colored("a.php", ['#[Route("/a")]', "function f() {} # c"]), [["function Route", 'string "/a"'], ["keyword function", "function f", "comment # c"]]);

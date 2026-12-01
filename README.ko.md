@@ -431,7 +431,7 @@ git update-ref -d refs/git-tools/deleted-branches
 - **버튼과 메뉴의 아이콘**: 같은 저자의 Atom Material Icons, MIT 라이선스.
   - [`AtomMaterialUI/a-file-icon-idea`](https://github.com/AtomMaterialUI/a-file-icon-idea)의
     커밋 `12c2ce7a0dd4c00f92437034417d44dfbc8f7976`(플러그인 210.0.2)에서 바꾸지 않고
-    가져왔습니다. 파일 61개, 약 24 KB입니다.
+    가져왔습니다. 파일 62개, 약 24 KB입니다.
   - 라이선스와 출처는
     [`mods/git-tools/icons/ui/LICENSE`](mods/git-tools/icons/ui/LICENSE)와
     [`NOTICE.md`](mods/git-tools/icons/ui/NOTICE.md)에 있습니다.
@@ -441,6 +441,8 @@ git update-ref -d refs/git-tools/deleted-branches
   - 24px 버튼 안에 16px로 그리고, 어두운 변형이 있는 8개는 버튼 바탕에 따라 바뀝니다.
 - **메뉴의 체크 표시**는 이 아이콘이 아니라 git-tools가 직접 그린 Commit panel 체크박스의
   틱이고, 역시 글자색입니다.
+- **Diff popup의 옆에 두기 아이콘**도 이 아이콘이 아니라 git-tools가 직접 그린 선 아이콘이고,
+  역시 글자색입니다.
 - **다시 만들려면** `node tools/gen-icon-theme.mjs <압축을 푼 iconGenerator 폴더>`를
   실행합니다. 폴더를 받는 방법은 스크립트 머리말에 있습니다.
 

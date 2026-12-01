@@ -48,10 +48,10 @@ function walk(dir, out = []) {
 
 // Gray in the reference screen (drawn in the text color): the tree arrows, the Branch tree
 // folder and the search field's magnifier. Every other icon from the set keeps its colors.
-// The mod's own spinner and checkbox marks stay tinted.
+// The mod's own line icons stay tinted: the spinner, the checkbox marks and Keep Beside.
 {
   const tinted = Object.keys(UI_ICONS).filter((n) => iconDraw(n).tint).sort();
-  assert.deepEqual(tinted, ["check", "checkbox-all", "checkbox-some", "chevron-down", "chevron-right", "folder", "search", "spinner"]);
+  assert.deepEqual(tinted, ["beside", "check", "checkbox-all", "checkbox-some", "chevron-down", "chevron-right", "folder", "search", "spinner"]);
 }
 
 // A filter button's dropdown arrow is colored in the reference screen, a tree arrow is gray:
@@ -61,6 +61,13 @@ function walk(dir, out = []) {
   assert.deepEqual(iconDraw("chevron-down"), { path: `${UI}/icons/expui/general/chevronDown.svg`, tint: true });
   assert.deepEqual(iconDraw("current-branch", { dark: true }), { path: `${UI}/icons/expui/vcs/new/currentBranchLabel.svg`, tint: false });
   assert.deepEqual(iconDraw("check"), { path: `${UI}/icons/expui/actions/checked.svg`, tint: true });
+}
+
+// The Diff popup's Open in New Tab is from the set, in its colors; it has no dark file. Keep
+// Beside beside it is the mod's own, in the text color.
+{
+  assert.deepEqual(iconDraw("new-tab", { dark: true }), { path: `${UI}/icons/expui/general/openNewTab.svg`, tint: false });
+  assert.deepEqual(iconDraw("beside"), { path: `${OWN}/beside.svg`, tint: true });
 }
 
 // Screens draw a named icon through uiGlyph or iconButton, which pick colors, the dark file and
@@ -96,7 +103,7 @@ function walk(dir, out = []) {
   }
   for (const name of ["refresh", "fetch", "plus", "branch-delete", "restore", "rollback", "diff", "eye", "panel-bottom",
     "expand-all", "collapse-all", "regex", "case-sensitive", "filter-x", "x", "search", "chevron-down", "chevron-right",
-    "folder", "branch-item", "current-branch", "dropdown", "check", "spinner"]) assert.ok(used.has(name), `the scan should see ${name}`);
+    "folder", "branch-item", "current-branch", "dropdown", "check", "spinner", "beside", "new-tab"]) assert.ok(used.has(name), `the scan should see ${name}`);
   for (const name of used) assert.ok(name in UI_ICONS, `no icon for "${name}"`);
 }
 
@@ -125,12 +132,13 @@ assert.throws(() => iconDraw("no-such-icon"), /no-such-icon/);
   }
 }
 
-// Only the mod's own spinner and checkbox marks are left of the old line icons.
+// Directly under icons/ sit only the mod's own line icons: the spinner, the checkbox marks and
+// the Diff popup's Keep Beside.
 {
   const own = readdirSync(join(home, OWN)).filter((f) => statSync(join(home, OWN, f)).isFile()).sort();
-  assert.deepEqual(own, ["checkbox-all.svg", "checkbox-some.svg", "spinner.svg"]);
+  assert.deepEqual(own, ["beside.svg", "checkbox-all.svg", "checkbox-some.svg", "spinner.svg"]);
   const fromSet = Object.keys(UI_ICONS).filter((n) => !iconDraw(n).path.startsWith(UI)).sort();
-  assert.deepEqual(fromSet, ["checkbox-all", "checkbox-some", "spinner"]);
+  assert.deepEqual(fromSet, ["beside", "checkbox-all", "checkbox-some", "spinner"]);
 }
 
 // The source's license and where the files came from sit next to them.

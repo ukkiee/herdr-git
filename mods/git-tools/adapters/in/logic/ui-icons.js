@@ -3,8 +3,8 @@
 // ui-icons.test.mjs. ui.js does the drawing.
 //
 // The files are the source set's bytes under icons/ui/ (see its NOTICE.md), at their path
-// in the source. Three are the mod's own line icons under icons/ and stay as they are: the
-// busy spinner and the two checkbox marks.
+// in the source. Four are the mod's own line icons under icons/ and stay as they are: the
+// busy spinner, the two checkbox marks, and the Diff popup's Keep Beside.
 //
 // Gotchas:
 // - svg() paints a file as a mask in the text color; only image() shows its colors. A screen
@@ -54,6 +54,10 @@ export const UI_ICONS = {
   "spinner": own("spinner.svg"),
   "checkbox-all": own("checkbox-all.svg"),
   "checkbox-some": own("checkbox-some.svg"),
+  // The Diff popup's Keep Beside and Open in New Tab. Keep Beside is the mod's own: the source
+  // set has no shape for a pane put beside another.
+  "beside": own("beside.svg"),
+  "new-tab": color("icons/expui/general/openNewTab.svg"),
 
   // For the git actions and their screens. Rebase has no icon: the reference shows none and
   // the source set has no near shape.

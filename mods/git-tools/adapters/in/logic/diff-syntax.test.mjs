@@ -148,6 +148,8 @@ assert.deepEqual(colored("App.vue", ["<template>", '<script setup lang="ts">', "
     ["comment /* open"], ["comment still */", "keyword let", "number 1"], ["keyword script"],
     ["keyword style", "type scoped lang", 'string "scss"'], ["type .a", "keyword color", "number #fff"], ["keyword style"], ["keyword style", "type lang", 'string "stylus"'], [], ["keyword style"]]);
 assert.deepEqual(one("index.html", '<script type="application/json">{ "a": 1 }</script>'), ["keyword script", "type type", 'string "application/json"', 'keyword "a"', "number 1", "keyword script"]);
+// A closing tag in capitals closes the body too.
+assert.deepEqual(colored("i.html", ["<SCRIPT>", 'var a = "x";', "</SCRIPT>", '<p class="a">after</p>']), [["keyword SCRIPT"], ["keyword var", 'string "x"'], ["keyword SCRIPT"], ["keyword p", "type class", 'string "a"', "keyword p"]]);
 
 // Shell: comments start a word, variables, heredocs, quotes over lines; Dockerfile and .env.
 assert.deepEqual(colored("run.sh", ["#!/bin/bash", 'echo "$HOME ${PATH}" $1 ${#a} # note', "cat <<EOF", "it's text", "EOF", "if [ -f x ]; then foo() { :; }; fi", "a=b#c", "x='multi", "line'"]),

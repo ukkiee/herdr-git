@@ -687,7 +687,7 @@ function readMarkup(L, text, st, job) {
       continue;
     }
     if (m === RAW) {
-      const k = text.indexOf(c, i);
+      const k = closeTag(text, i, c);
       const end = k < 0 ? n : k;
       if (x && end > i) s = embedded(x, text, i, end, s, job);
       if (k < 0) return { m: RAW, c, e: false, d: 0, x, s };
@@ -745,6 +745,14 @@ function readMarkup(L, text, st, job) {
   }
   if ((m === TAG || m === RAW) && c) return { m, c, e: false, d: 0, x, s };
   return m === NORMAL ? START : state(m, c);
+}
+
+// The index of the closing tag c ("</script") from i, in any case (</SCRIPT> too), or -1.
+function closeTag(text, i, c) {
+  for (let k = text.indexOf("</", i); k >= 0; k = text.indexOf("</", k + 2)) {
+    if (text.slice(k, k + c.length).toLowerCase() === c) return k;
+  }
+  return -1;
 }
 
 // The rules a <script> or <style> body is read by, from the tag (close: "</script" or

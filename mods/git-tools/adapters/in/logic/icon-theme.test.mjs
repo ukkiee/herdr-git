@@ -64,7 +64,7 @@ const O = (name) => `mods/git-tools/icons/theme/foldersOpen/${name}.svg`;
 
 // "Svelte" (".*\.svelte(-kit)?(\.[cm]?[jt]s)?", 100) takes .svelte files and their .js and .ts
 // modules: the generator writes this pattern in place of the source's, which requires "-kit"
-// (PATTERN_FIXES in tools/gen-icon-theme.mjs).
+// (tools/icon-pattern-fixes.mjs).
 {
   assert.equal(fileIcon("Widget.svelte"), F("svelte"));
   assert.equal(fileIcon("src/lib/Widget.svelte"), F("svelte"));
@@ -77,6 +77,42 @@ const O = (name) => `mods/git-tools/icons/theme/foldersOpen/${name}.svg`;
   assert.equal(fileIcon("svelte.config.js"), F("svelte_config"));
   // "Index" (100) comes before "Svelte" in the source, so it keeps index.svelte.
   assert.equal(fileIcon("index.svelte"), F("index"));
+}
+
+// The other source patterns that miss a name their own rule lists are replaced the same way, so
+// those names get the rule's icon. A rule whose listed name is the mistake keeps its pattern.
+{
+  assert.equal(fileIcon("SKILL.md"), F("skill"));
+  assert.equal(fileIcon("skills.md"), F("skill"));
+  assert.equal(fileIcon("bunfig.toml"), F("bun"));
+  assert.equal(fileIcon(".bun-version"), F("bun"));
+  assert.equal(fileIcon("redwood.toml"), F("redwood"));
+  assert.equal(fileIcon("DEPS"), F("deps"));
+  assert.equal(fileIcon("PklProject"), F("pkl"));
+  assert.equal(fileIcon(".remarkrc.json"), F("remark"));
+  assert.equal(fileIcon("stryker.config.json"), F("stryker"));
+  assert.equal(fileIcon("default.project.json"), F("rojo"));
+  assert.equal(fileIcon("elasticsearch.yml"), F("elasticconf"));
+  assert.equal(fileIcon("src/FooTest.java"), F("testjava"));
+  assert.equal(fileIcon("MyTest.java"), F("testjava"));
+  // In a test folder too: "Test Java" (100) ranks above "Test Java Folder" (50).
+  assert.equal(fileIcon("test/FooTest.java"), F("testjava"));
+  assert.equal(fileIcon("Foo.java"), F("java"));
+  // A class that only ends in "test" is not a test: Test Java and Test Kotlin take a name ending
+  // in "Test", or "test" alone.
+  assert.equal(fileIcon("Latest.java"), F("java"));
+  assert.equal(fileIcon("Contest.kt"), F("kotlin"));
+  assert.equal(folderIcon("macos"), D("mac"));
+  assert.equal(folderIcon("mac"), D("mac"));
+  assert.equal(folderIcon(".macos"), D("mac"));
+  assert.equal(folderIcon("adrs"), D("adr"));
+  // "Automator" takes "_automations" but leaves "_workflows" to "Tasks".
+  assert.equal(folderIcon("_automations"), D("automator"));
+  assert.equal(folderIcon("_workflows"), D("tasks"));
+  // ESLint Config lists eslint.config.json, but ESLint reads no JSON flat config: its pattern
+  // stays, and the JSON rule takes the name.
+  assert.equal(fileIcon("eslint.config.json"), F("json"));
+  assert.equal(fileIcon("eslint.config.mjs"), F("eslintconfig"));
 }
 
 // Equal priorities go to the rule that comes first in the source: "VSCode Settings" (100) is

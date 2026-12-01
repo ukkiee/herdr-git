@@ -155,6 +155,43 @@ const tab = (pane) => ({ pane, terminal: null, mod: "git-tools", tab: `tab-${pan
   assert.equal(registerTab({}, { props: { ...first, tabName: "x" }, focused: { pane: "p1" }, panes: [term("p1", "/a"), ...twins], tabs: same }), null);
 }
 
+// A Diff pane Keep Beside split off (diff-popup.js besideSplit): never alone in its tab, so
+// it finds its pane by the pane it was split beside (props.beside), among the unrecorded
+// panes of this mod in that pane's tab, whether or not the focus moved to it yet.
+{
+  const split = (pane, tabId = "tab1") => ({ pane, terminal: null, mod: "git-tools", tab: tabId, cwd: null });
+  const props = { view: "diff", root: "/r5", on: "box", beside: "p1" };
+  const panes = [term("p1", "/a"), split("p5"), term("p8", "/b", { tab: "tab2" }), split("p9", "tab2")];
+  // The focus still on the terminal it was split beside, or already on the new pane.
+  assert.deepEqual(registerTab({}, { props, focused: { pane: "p1" }, panes }), { pane: "p5", record: { p5: { root: "/r5", on: "box" } } });
+  assert.equal(registerTab({}, { props, focused: { pane: "p5" }, panes }).pane, "p5");
+  // The focus on another tab's unrecorded pane of this mod: never that one.
+  assert.equal(registerTab({}, { props, focused: { pane: "p9" }, panes }).pane, "p5");
+  // A remote anchor keeps its machine prefix.
+  const remote = [term("box/p1", "/a"), split("box/p5")];
+  assert.equal(registerTab({}, { props: { ...props, beside: "box/p1" }, focused: { pane: "box/p1" }, panes: remote }).pane, "box/p5");
+  // The new pane isn't listed yet: no guess, not another pane of the tab.
+  assert.equal(registerTab({}, { props, focused: { pane: "p1" }, panes: [term("p1", "/a")] }), null);
+  // Two split off the same terminal, both unrecorded: the focused one, else none; once one
+  // is recorded, the other is the only one left.
+  const two = [term("p1", "/a"), split("p5"), split("p6")];
+  assert.equal(registerTab({}, { props, focused: { pane: "p6" }, panes: two }).pane, "p6");
+  assert.equal(registerTab({}, { props, focused: { pane: "p1" }, panes: two }), null);
+  assert.equal(registerTab({ p6: { root: "/r5", on: "box" } }, { props, focused: { pane: "p1" }, panes: two }).pane, "p5");
+  // A recorded screen of this mod in the same tab (a compare tab it was split beside) is
+  // never taken.
+  assert.equal(registerTab({ p5: { root: "/x", on: null } }, { props: { ...props, beside: "p5" }, focused: { pane: "p5" }, panes: [split("p5"), split("p6")] }).pane, "p6");
+  // The terminal it was split beside is closed: the pane is alone now, and the lone guess
+  // takes it while it has the focus.
+  assert.equal(registerTab({}, { props, focused: { pane: "p5" }, panes: [split("p5")] }).pane, "p5");
+  assert.equal(registerTab({}, { props, focused: { pane: "p7" }, panes: [split("p5")] }), null);
+  // While it has the focus, the panels follow its repository.
+  const got = registerTab({}, { props, focused: { pane: "p5" }, panes });
+  assert.deepEqual(whereFocused({ space, focused: { pane: "p5" }, panes, tabs: got.record }), { folder: "/r5", on: "box", space: "s1" });
+  // It closes: its entry goes, as a tab's does.
+  assert.deepEqual(forgetTab(got.record, "p5"), {});
+}
+
 // A tab's screen that closes takes its entry out; nothing to take: nothing to store.
 {
   const record = { p2: { root: "/r2", on: null }, p5: { root: "/r5", on: "box" } };

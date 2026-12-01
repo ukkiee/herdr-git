@@ -1,10 +1,12 @@
 // Which folder the Log and Commit panels follow: the focused terminal's, or, when the
-// focus is on a tab this mod opened (Update Info, a Diff, a comparison), the repository
-// that tab was opened on. No `herdr` import: node tests it (focus-repo.test.mjs).
+// focus is on a tab this mod opened (Update Info, a Diff, a comparison) or on a Diff pane
+// Keep Beside split off (diff-popup.js), the repository it was opened on. No `herdr`
+// import: node tests it (focus-repo.test.mjs).
 //
-// Herdr tells a mod which pane has the focus but not a mod pane's props, so the tabs are
-// recorded in a shared value, { pane: { root, on } }: each tab's screen records its own
-// pane (registerTab, from main.js), and newTab (ui.js) notes which pane tab.new added.
+// Herdr tells a mod which pane has the focus but not a mod pane's props, so the tabs and
+// panes are recorded in a shared value, { pane: { root, on } }: each such screen records its
+// own pane (registerTab, from main.js), and newTab and splitPane (ui.js) note which pane
+// tab.new or pane.split added.
 // Without the record a tab has no folder of its own, and the panels would follow the
 // space's folder: the wrong repository once the terminals have moved to another one.
 
@@ -14,7 +16,7 @@ const str = (v) => (typeof v === "string" && v ? v : null);
 // whereFocused({ space, focused, panes, tabs }) → { folder, on, space }
 //   space: the active space ({ id, folder, machine }). focused: Herdr's focused(). panes:
 //   Herdr's panes(). tabs: the record ({ pane: { root, on } }).
-//   folder: the recorded repository for a git-tools tab, else the focused pane's live
+//   folder: the recorded repository for a git-tools tab or pane, else the focused pane's live
 //   folder, else the focused layout block's, else the space's. on: the machine git runs on
 //   (null: this computer): a recorded tab's own, a layout terminal block's from its
 //   address, else the space's.
@@ -59,9 +61,10 @@ const TAB_ONLY = new Set(["console", "icon-sheet"]);
 // Log tab was opened on (props.folder), which the panels follow like any folder.
 const tabRoot = (p) => str(p?.root) ?? str(p?.folder);
 
-// isTabScreen(props) → whether a copy with these props is a tab's screen: no dialog or
-// menu (props.overlay), and either of a repository (a root or a chosen folder) or a
-// tab-only screen. Layout blocks (the panels) have none of these.
+// isTabScreen(props) → whether a copy with these props is a tab's screen (or a pane's, as a
+// tab's screen split beside a terminal): no dialog, menu or Diff popup (props.overlay), and
+// either of a repository (a root or a chosen folder) or a tab-only screen. Layout blocks
+// (the panels) have none of these.
 export function isTabScreen(p) {
   return Boolean(p && !p.overlay && (tabRoot(p) || TAB_ONLY.has(p.view)));
 }
@@ -79,11 +82,17 @@ export function isTabScreen(p) {
 //   A screen newTab opened knows its tab's name (props.tabName), and the guess is then
 //   among the panes of tabs of that name: tabs opened one after another all record
 //   themselves while the focus sits on the last one. tabList: the tabs, [{ id, name }].
+//   A screen Keep Beside split off knows the pane it was split beside (props.beside), and
+//   the guess is then among the panes of that pane's tab: a split pane is never alone in
+//   its tab, and the focus may still be on the pane it was split beside.
 export function registerTab(record, { props: p, focused, panes = [], tabs: tabList = [] } = {}) {
   if (!isTabScreen(p)) return null;
   const repo = entryOf(tabRoot(p), p.on);
   const tabs = record && typeof record === "object" ? record : {};
-  const pane = str(p.pane) ?? (str(p.tabName) ? paneNamed(tabs, focused, panes, tabList, p.tabName) : guessPane(tabs, focused, panes));
+  const pane = str(p.pane)
+    ?? (str(p.tabName) ? paneNamed(tabs, focused, panes, tabList, p.tabName)
+      : str(p.beside) ? paneBeside(tabs, focused, panes, p.beside)
+        : guessPane(tabs, focused, panes));
   if (!pane) return null;
   const had = tabs[pane];
   if (had && had.root === repo.root && (had.on ?? null) === repo.on) return null;
@@ -110,6 +119,18 @@ function guessPane(tabs, focused, panes) {
 function paneNamed(tabs, focused, panes, tabList, name) {
   const ids = new Set(tabList.filter((tab) => tab?.name === name).map((tab) => tab.id));
   const hits = unrecordedAlone(tabs, panes).filter((p) => ids.has(p.tab));
+  if (hits.length === 1) return hits[0].pane;
+  return hits.find((p) => p.pane === focused?.pane)?.pane ?? null;
+}
+
+// The one unrecorded pane of this mod in the tab that holds `beside`; with several, the
+// focused one of them. A pane of another tab is never taken, even when it has the focus.
+// Once `beside` is gone (closed since, or its id written for another screen), the pane
+// split off may be alone in its tab: the guess for a lone pane.
+function paneBeside(tabs, focused, panes, beside) {
+  const tab = panes.find((p) => p.pane === beside)?.tab;
+  if (!tab) return guessPane(tabs, focused, panes);
+  const hits = panes.filter((p) => p.mod === MOD && p.tab === tab && p.pane !== beside && !tabs[p.pane]);
   if (hits.length === 1) return hits[0].pane;
   return hits.find((p) => p.pane === focused?.pane)?.pane ?? null;
 }

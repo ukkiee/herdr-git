@@ -137,7 +137,7 @@ mods/git-tools/
 | `adapters/in/tabs` | `view-diff.js`, `view-console.js`, `view-compare-files.js`, `view-compare-branches.js`, `view-revision-tree.js`, `view-history-tab.js`, `view-update-info.js`, `view-icon-sheet.js` | 탭 화면: Diff tab, Git console, 비교 탭, 리비전의 저장소 보기, 기록, Update Info tab, Icon sheet |
 | `adapters/in/dialogs` | 나머지 `view-*.js`(34개) | 대화상자와 팝업. 팝업은 `view-menu.js`, `view-vcs-popup.js`, `view-vcs-ops.js`, `view-go-to-hash.js`, `view-checkout-ref.js` |
 | `adapters/in/shared` | `ui.js`, `serve-actions.js`, `space-tabs.js` | `ui.js`: 저장소 찾기, 행·버튼·체크박스, 보이는 행만 그리는 `WindowedList`, 창과 메뉴 열기, 툴팁(`tip`), Progress bar, 로딩 스켈레톤(`skeleton`), `uiGlyph`·`iconButton`, 쓰기 잠금과 창 요청의 화면 쪽, git-tools 탭의 저장소 기록, 실패 띠의 "콘솔에서 보기". 창이 패널에 요청하는 쓰기의 표(`SERVE_ACTIONS`), 종류마다 하나인 space 탭 |
-| `adapters/in/logic` | `graph.js`, `read-turns.js`, `later.js`, `one-at-a-time.js`, `icon-theme.js`, `icon-theme-data.js`, `files-tree.js`, `editor-language.js`, `conflicts-model.js`, `merge-revisions-model.js`, `log-menus.js`, `log-select.js`, `log-options.js`, `vcs-ops.js`, `ui-icons.js`, `pick-notes.js`, `ui-size.js`, `focus-repo.js`, `let-go.js`, `skeleton.js`, `recent.js`, `popup-press.js`, `hand-over.js`, `diff-colors.js`, `facts-cache.js` | 화면 쪽 순수 계산과 데이터: 그래프 배치, 되풀이하는 읽기의 차례, 타이머·작업으로 미룬 일과 머문 폴더 판정, 한 번에 하나만 도는 느린 읽기, 아이콘 고르기와 생성한 아이콘 규칙, Files panel의 줄·표시·찾기 순위·키, 미리보기의 구문 색, 두 충돌 창이 보일 것과 켜질 것, Log panel의 메뉴·툴바 표, 여러 커밋 고르기, 그래프·표시 옵션 값, VCS Operations popup의 항목, UI icon 대응, Cherry-Pick·Revert 결과의 알림, 메뉴 너비·팝업 자리·창이 자리를 채우는지·위젯 블록 폭, 패널이 따를 저장소와 탭 기록, 닫히는 화면이 쥔 데이터 비우기, 로딩 스켈레톤의 행과 조각 자리, 떠난 폴더의 기억(최근 N개)과 Commit list의 첫 묶음, 팝업을 닫은 누름과 여는 누름 가르기, 여는 쪽이 읽은 것을 팝업에 넘기기, Diff tab의 행 색, 커밋 메뉴가 읽은 편집 사실의 기억 |
+| `adapters/in/logic` | `graph.js`, `read-turns.js`, `later.js`, `one-at-a-time.js`, `icon-theme.js`, `icon-theme-data.js`, `files-tree.js`, `editor-language.js`, `conflicts-model.js`, `merge-revisions-model.js`, `log-menus.js`, `log-select.js`, `log-options.js`, `vcs-ops.js`, `ui-icons.js`, `pick-notes.js`, `ui-size.js`, `focus-repo.js`, `let-go.js`, `skeleton.js`, `recent.js`, `popup-press.js`, `hand-over.js`, `diff-colors.js`, `facts-cache.js`, `diff-popup.js` | 화면 쪽 순수 계산과 데이터: 그래프 배치, 되풀이하는 읽기의 차례, 타이머·작업으로 미룬 일과 머문 폴더 판정, 한 번에 하나만 도는 느린 읽기, 아이콘 고르기와 생성한 아이콘 규칙, Files panel의 줄·표시·찾기 순위·키, 미리보기의 구문 색, 두 충돌 창이 보일 것과 켜질 것, Log panel의 메뉴·툴바 표, 여러 커밋 고르기, 그래프·표시 옵션 값, VCS Operations popup의 항목, UI icon 대응, Cherry-Pick·Revert 결과의 알림, 메뉴 너비·팝업 자리·창이 자리를 채우는지·위젯 블록 폭, 패널이 따를 저장소와 탭 기록, 닫히는 화면이 쥔 데이터 비우기, 로딩 스켈레톤의 행과 조각 자리, 떠난 폴더의 기억(최근 N개)과 Commit list의 첫 묶음, 팝업을 닫은 누름과 여는 누름 가르기, 여는 쪽이 읽은 것을 팝업에 넘기기, Diff tab의 행 색, 커밋 메뉴가 읽은 편집 사실의 기억, Diff popup의 여는 값과 나가는 길 |
 
 저장소 루트에는 레이아웃 변환 `layout.mjs`, 설치 `install.mjs`, 키 `keys.json`, 린트 설정
 `.oxlintrc.json`이 있고, `tools/`에 아이콘 생성기 `gen-icon-theme.mjs`와 검사 스크립트가 있다. 각 모듈의 책임과 함정은 그 파일의 머리 주석에 있다.
@@ -253,11 +253,11 @@ mods/git-tools/
     않는다(5절의 "툴팁"). 값을 쓰면 모든 사본이 다시 그려져 메뉴를 연 요소의 툴팁이 빠진다.
   - `git-tools.menu-rows`: 열린 메뉴에서 연 뒤에 정해진 행의 상태, `{key, states}`. 이벤트가 아니라 공유 값인
     것은 메뉴 사본이 시작하기 전에 답이 올 수 있어서다. 메뉴가 닫히면 비운다.
-  - `git-tools.tabs`: git-tools가 연 탭의 창과 그 저장소, `{<pane>: {root, on}}`. 그 탭에 포커스가
-    있으면 Log panel, Commit panel, VCS widget이 그 저장소를 따른다(아래 "패널이 따르는 저장소").
+  - `git-tools.tabs`: git-tools가 연 탭과 옆에 둔 Diff의 창과 그 저장소, `{<pane>: {root, on}}`. 그 창에
+    포커스가 있으면 Log panel, Commit panel, VCS widget이 그 저장소를 따른다(아래 "패널이 따르는 저장소").
 - **패널이 따르는 저장소**: 패널은 포커스된 창의 폴더를 따른다. 포커스가 git-tools가 연 탭(Diff tab,
-  비교 탭, 기록, 저장소 보기, Update Info tab, `props.folder`로 연 Commit panel·Log 탭)에 있으면 그 탭의
-  저장소를 따르고, 터미널로
+  비교 탭, 기록, 저장소 보기, Update Info tab, `props.folder`로 연 Commit panel·Log 탭)이나 Diff popup이
+  옆에 둔 Diff 창에 있으면 그 저장소를 따르고, 터미널로
   돌아가면 다시 터미널의 폴더를 따른다(`focus-repo.js`의 `whereFocused`). 탭은 space 폴더와 다른
   저장소에서 열렸을 수 있고, space 폴더로 옮겨 가면 이어 누른 메뉴가 엉뚱한 저장소에 쓰기
   때문이다.
@@ -269,7 +269,14 @@ mods/git-tools/
     창을 제 것으로 기록하고 제 창은 끝내 기록되지 않기 때문이다. 같은 이름의 탭이 함께 열리지 않게
     병합 커밋의 "상위 항목 변경"은 탭 이름에 부모 해시를 붙인다. 탭을 여는 쪽도 `tab.new` 앞뒤의
     `panes()`를 견주어 먼저 기록해 본다.
-  - 대화상자·메뉴(overlay)와 root가 없는 화면(Git console, 레이아웃 블록)은 기록하지 않는다. 콘솔
+  - Keep Beside가 나눈 Diff 창은 탭에 혼자가 아니어서 위의 짐작에 들지 않는다. 그래서 props에 옆에 둔
+    창의 id(`beside`)를 갖고, 그 창이 있는 탭의 기록 없는 git-tools 창 가운데 하나뿐인 것을 찾는다(여럿이면
+    그중 포커스된 것, 다른 탭의 창은 포커스가 있어도 잡지 않는다). 나눈 직후에는 포커스가 아직 옆 창에
+    있을 수 있어 포커스만으로는 고를 수 없기 때문이다. `beside` 창이 그사이 닫혔으면 Diff 창이 탭에 혼자일
+    수 있어 위의 짐작을 쓴다. 나누는 쪽(`ui.js` `splitPane`)도 `pane.split` 앞뒤의 `panes()`로 먼저 기록해
+    본다. 닫힐 때 지우는 것은 탭과 같다.
+  - 대화상자·메뉴·Diff popup(overlay)과 root가 없는 화면(Git console, 레이아웃 블록)은 기록하지 않는다.
+    Diff popup이 떠 있는 동안 패널은 그 밑에서 포커스가 있던 창을 그대로 따른다. 콘솔
     탭에 포커스가 있으면 패널은 space 폴더를 따른다. 닫힌 창의 기록은 다음 기록 때 함께 지운다.
 - **떠난 폴더의 화면 기억**: Commit panel, Log panel, VCS widget, Files panel은 다른 폴더로 옮길 때
   떠나는 폴더에서 보이던 것을 기억하고, 다시 오면 그것을 스켈레톤 없이 바로 보인 뒤 이어지는 읽기로
@@ -1019,6 +1026,28 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
 
 ### Diff tab
 
+- **여는 흐름.** 파일을 더블클릭하거나 Enter, Show Diff(메뉴와 버튼)를 누르면 `openDiff`(비교 탭과
+  Commit details의 비교는 `openFileDiff`)가 창 위에 Diff popup을 연다. 창의 0.8×0.8 dialog이고 modal이
+  아니라 바깥 클릭과 Esc에 닫힌다(`diff-popup.js` `popupOverlay`). 누를 때마다 탭이 쌓이지 않고, 대화
+  옆에 두고 볼 diff만 pane이나 탭으로 옮기게 하려는 것이다. 머리줄의 Keep Beside는 기준 창 오른쪽에
+  `pane.split`으로 같은 화면을 열고, Open in New Tab은 지금까지의 Diff tab을 연 뒤 팝업을 닫는다.
+  - **기준 창**은 팝업을 열 때 포커스가 있던 창(패널이 따르던 창, 보통 터미널)이다(`anchorPane`). 누를
+    때는 포커스가 팝업이나 다른 곳에 있을 수 있어 열 때 잡는다. 레이아웃 블록의 터미널처럼 포커스된
+    창이 없으면 Keep Beside를 그리지 않는다. 누를 때 기준 창이 `panes()`에 없거나 Herdr가 나누기를
+    거절하면 알림을 띄우고 팝업은 남긴다. 원격 창은 `panes()`가 주는 머신 접두사 그대로 쓴다: 팝업의
+    props는 저장되지 않는다.
+  - 팝업만의 props(overlay id, 기준 창 `anchor`, 언어 `lang`)는 옮기는 pane·탭에 넘기지 않는다
+    (`movedProps`). 저장되는 props에 언어가 남으면 시스템 언어를 바꾼 뒤에도 그대로이기 때문이다.
+  - 대화상자(Restore dialog, Interactive Rebase dialog)에서 연 Diff, Commit details와 Stash 탭의 "새 탭에
+    Diff 표시", 병합 커밋의 "상위 항목 변경"(부모마다 하나)은 곧바로 탭으로 연다(`openDiff`의 `tab`).
+    dialog 위에 dialog가 뜨는지는 확인하지 않았고, 팝업 여럿이 겹쳐 뜨면 앞의 것을 볼 수 없다.
+  - 팝업과 옮긴 pane·탭은 다른 사본이다. 옮긴 쪽은 diff를 다시 읽는다. 옮기는 누름이 같은 mod의 팝업
+    사본을 닫으면서 새 사본을 열므로, 새 사본이 `init`에서 곧바로 띄운 읽기는 답을 받지 못할 수 있다
+    ([플랫폼](herdr-mod-platform.md)). 그래서 Diff 화면은 첫 읽기를 타이머(`cx.timer.after(0)`)에서
+    시작하고, 6초(`FIRST_LOOK`) 뒤에도 읽은 것이 없으면 한 번 더 읽는다.
+  - 팝업 사본은 탭 기록을 하지 않고(`props.overlay`), 닫히면 다른 사본처럼 폴더 감시를 멈추고(`close`)
+    쥔 데이터를 놓는다(`main.js` `close`의 `letGo`). 팝업은 열리자마자 키보드를 받아 ↑ ↓, PageUp
+    PageDown, Home End가 탭에서처럼 움직인다.
 - **이름이 바뀐 파일.** Commit details는 이름 변경을 감지해(`diff-tree -M`) 옛 경로를 Diff tab에
   넘긴다. Diff tab은 경로로 묻지 않고 두 파일 자체를 비교한다
   (`git diff <부모>:<옛 경로> <커밋>:<경로>`). git이 둘을 다시 짝짓는지에 기대지 않으려는
@@ -1382,6 +1411,10 @@ mods/git-tools`가 통과한다(그 명령이 없으면 skip으로 적는다). `
 찍는다.
 
 ## 7. 알려진 한계
+
+- Diff popup을 옆에 두거나 새 탭으로 옮기면 새 사본이라 diff를 다시 읽고 스크롤과 가로 위치가 처음으로
+  돌아간다. Restore dialog와 Interactive Rebase dialog의 Diff는 dialog 위 dialog가 뜨는지 확인하지 않아
+  팝업이 아니라 탭으로 열린다.
 
 - 답하지 않는 git 호출의 상한은 시계를 실행기에 건네는 곳에만 있다. 모든 화면과 Commit panel이 대신
   돌리는 작업은 시계를 건네고, Files panel의 읽기(`files-data.js`, 화면 밖 모듈 함수)만 건네지 않아 그런

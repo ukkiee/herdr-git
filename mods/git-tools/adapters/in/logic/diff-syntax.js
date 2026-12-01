@@ -759,13 +759,15 @@ function closeTag(text, i, c) {
 // "</style") and its lang or type attribute: JavaScript (TypeScript and JSX too) or JSON for
 // a script, CSS (SCSS and Less too) for a style; null for another language (a template, Sass,
 // Stylus), drawn in one color. x: the rules so far, for an attribute that says nothing.
+const SCRIPT_LANGS = new Set(["js", "jsx", "ts", "tsx", "javascript", "typescript"]);
+
 function bodyRules(close, attr, value, x) {
   if (close === "</style") {
     if (attr !== "lang" || !value) return LANGUAGES.get("css");
     return value === "css" || value === "scss" || value === "less" || value === "postcss" ? LANGUAGES.get("css") : null;
   }
   if (!attr) return LANGUAGES.get("js");
-  if (attr === "lang") return /^(js|jsx|ts|tsx|javascript|typescript)$/.test(value) ? LANGUAGES.get("js") : null;
+  if (attr === "lang") return SCRIPT_LANGS.has(value) ? LANGUAGES.get("js") : null;
   if (value.includes("json")) return LANGUAGES.get("json");
   if (value === "module" || value.endsWith("javascript") || value.endsWith("ecmascript") || value.endsWith("babel") || value.endsWith("typescript")) return LANGUAGES.get("js");
   return value ? null : x;

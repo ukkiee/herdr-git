@@ -422,7 +422,8 @@ assert.equal(layered("a.js", 's = "😀" + x;'), null, "an emoji");
 // and runs long alternations slowly.
 {
   const samples = [["a.ts", largestDiff(SOURCE, 80)], ["a.py", largestDiff(SOURCE, 60)], ["i.html", largestDiff(SOURCE, 70)],
-    ["x.yml", largestDiff(SOURCE, 50)], ["README.md", largestDiff(SOURCE, 50)], ["x.sql", largestDiff(SOURCE, 40)], ["run.sh", largestDiff(SOURCE, 40)]];
+    ["x.yml", largestDiff(SOURCE, 50)], ["README.md", largestDiff(SOURCE, 50)], ["x.sql", largestDiff(SOURCE, 40)], ["run.sh", largestDiff(SOURCE, 40)],
+    ["App.vue", ['<script setup lang="ts">', "const a = 1;", "</script>", '<style lang="scss">', ".a { b: 1 }", "</style>"].map((text) => ({ kind: "add", text }))]];
   const syntaxes = samples.map(([path]) => diffSyntax(path));
   const exec = RegExp.prototype.exec;
   let runs = 0;

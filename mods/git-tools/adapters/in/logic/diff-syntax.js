@@ -27,6 +27,45 @@ const PLAIN = 0, KEYWORD = 1, STRING = 2, COMMENT = 3, FUNCTION = 4, TYPE = 5, N
 export const pieceStart = (n) => n >> 3;
 export const pieceKind = (n) => n & 7;
 
+// Found with a regular expression: in the app's engine it is several times faster than a
+// loop over the characters, and layers runs for every row on screen at every draw.
+const NOT_ASCII = /[^\x20-\x7e]/g;
+
+// layers(text, colors, from, to) → the columns from..to of a painted line as one text per
+// kind ([{ kind, text }], in the order the kinds first show), each from column from with the
+// other kinds' characters as spaces: drawn over each other from the same place, they show
+// every character in its column, in its color. Only printable ASCII is known to be as wide
+// as a space; any other character can be wider (Hangul, CJK, emoji) or have no width (a
+// combining mark). So null, for drawing the pieces side by side instead, when the first such
+// character in view isn't in the last piece in view: a later piece's layer would hold a
+// space in its place. A comment or string at the end of the line may hold any character.
+export function layers(text, colors, from, to) {
+  if (to > text.length) to = text.length;
+  NOT_ASCII.lastIndex = from;
+  const found = NOT_ASCII.exec(text);
+  const wide = found && found.index < to ? found.index : to;
+  const kinds = [], texts = [], ends = [], at = [-1, -1, -1, -1, -1, -1, -1, -1];
+  const count = colors.length;
+  let k = 0;
+  while (k + 1 < count && colors[k + 1] >> 3 <= from) k++;
+  for (; k < count; k++) {
+    const piece = colors[k];
+    const s = Math.max(piece >> 3, from);
+    if (s >= to) break;
+    if (s > wide) return null;
+    const e = k + 1 < count ? Math.min(colors[k + 1] >> 3, to) : to;
+    const kind = piece & 7;
+    let n = at[kind];
+    if (n < 0) { n = at[kind] = kinds.length; kinds.push(kind); texts.push(""); ends.push(from); }
+    const gap = s - ends[n];
+    texts[n] += gap ? " ".repeat(gap) + text.slice(s, e) : text.slice(s, e);
+    ends[n] = e;
+  }
+  const out = [];
+  for (let n = 0; n < kinds.length; n++) out.push({ kind: kinds[n], text: texts[n] });
+  return out;
+}
+
 // A line longer than this (a minified file, a data blob) is drawn in one color and leaves
 // what its side carries as it was: reading it would hold up the rows around it.
 export const LONG_LINE = 4000;

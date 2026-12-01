@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { diffSyntax, paintJob, paintSome, KINDS, pieceStart, pieceKind, LONG_LINE, SLICE } from "./diff-syntax.js";
+import { diffSyntax, paintJob, paintSome, KINDS, pieceStart, pieceKind, layers, LONG_LINE, SLICE } from "./diff-syntax.js";
 import { letGo } from "./let-go.js";
 
 // Each line's colored pieces as "kind text" (text trimmed); plain pieces are left out.
@@ -235,6 +235,67 @@ function largestDiff(lines, width) {
   assert.deepEqual(job.colors, colors);
   assert.ok(parts > 50 && parts < 120, `${parts} parts`);
   assert.deepEqual(job.rows, [], "a finished paint lets go of the rows");
+}
+
+// ---- layers
+
+// A painted line as its layers, each "kind text".
+function layered(path, line, from = 0, to = 200) {
+  const parts = layers(line, paintAll(path, [{ kind: "context", text: line }])[0], from, to);
+  return parts && parts.map(({ kind, text }) => `${KINDS[kind]} ${text}`);
+}
+
+// One layer per kind, each from column from, with the other kinds' characters as spaces.
+assert.deepEqual(layered("a.js", 'const x = "a"; // c'),
+  ["keyword const", "plain       x =    ;", 'string           "a"', "comment                // c"]);
+// Only the columns from..to.
+assert.deepEqual(layered("a.js", 'const x = "a"; // c', 8, 12), ["plain =", 'string   "a']);
+assert.deepEqual(layered("a.js", 'const x = "a"; // c', 15, 99), ["comment // c"]);
+// The characters of a ligature (===, =>) are one kind, so they stay side by side.
+assert.deepEqual(layered("a.js", "if (a === b) f(x => x !== 0);"),
+  ["keyword if", "plain    (a === b)  (x => x !==  );", "function              f", "number                           0"]);
+
+// A character other than printable ASCII may only be in the last piece in view: a comment or
+// string in Korean at the end of a line is layered, one with code after it isn't.
+assert.deepEqual(layered("a.js", "x(); // 한글 주석"), ["function x", "plain  ();", "comment      // 한글 주석"]);
+assert.deepEqual(layered("a.js", "// 한글 주석 x = 1;"), ["comment // 한글 주석 x = 1;"]);
+assert.equal(layered("a.js", 't("저장");'), null);
+assert.deepEqual(layered("a.js", 't("저장");', 0, 5), ["function t", "plain  (", 'string   "저장'], "the code after it is out of view");
+assert.deepEqual(layered("a.js", 'x = "저장"; y = 1;', 9), ["plain  y =  ;", "number      1"], "scrolled past it");
+assert.equal(layered("a.js", 's = "e\u0301"; f(1);'), null, "a combining mark");
+assert.equal(layered("a.js", 's = "😀" + x;'), null, "an emoji");
+
+// Over each other, a line's layers show each character from..to once, in its column and in
+// its piece's kind, and nothing but spaces elsewhere; a line not layered has a character
+// other than printable ASCII with another piece after it.
+{
+  const rows = largestDiff(SOURCE.map((line, i) => (i % 9 === 4 ? line + " // 주석 " + i : i % 13 === 6 ? `t("저장 ${i}"); ` + line : line)), 140);
+  const colors = paintAll("a.js", rows);
+  let drawn = 0, pieced = 0;
+  for (const [from, to] of [[0, 140], [0, 60], [7, 51], [90, 300]]) {
+    colors.forEach((p, i) => {
+      if (!p) return;
+      const text = rows[i].text, end = Math.min(to, text.length);
+      const kindAt = (c) => { let k = 0; while (k + 1 < p.length && pieceStart(p[k + 1]) <= c) k++; return pieceKind(p[k]); };
+      const parts = layers(text, p, from, to);
+      if (!parts) {
+        pieced++;
+        let w = from;
+        while (w < end && text.charCodeAt(w) >= 32 && text.charCodeAt(w) <= 126) w++;
+        assert.ok(w < end && p.some((n) => pieceStart(n) > w && pieceStart(n) < end), `row ${i} ${from}..${to}`);
+        return;
+      }
+      drawn++;
+      assert.equal(new Set(parts.map((l) => l.kind)).size, parts.length, `row ${i}: one layer per kind`);
+      for (const l of parts) assert.ok(l.text.length <= end - from, `row ${i}: a layer ends by ${to}`);
+      for (let c = from; c < end; c++) {
+        const shown = parts.filter((l) => l.text[c - from] !== undefined && l.text[c - from] !== " ");
+        if (text[c] === " ") assert.equal(shown.length, 0, `row ${i} column ${c}`);
+        else assert.deepEqual(shown.map((l) => [l.text[c - from], l.kind]), [[text[c], kindAt(c)]], `row ${i} column ${c}`);
+      }
+    });
+  }
+  assert.ok(drawn > 10000 && pieced > 300, `${drawn} layered, ${pieced} pieced`);
 }
 
 // A closed screen's paint is emptied by let-go.js: the colors, the rows and the marks go.

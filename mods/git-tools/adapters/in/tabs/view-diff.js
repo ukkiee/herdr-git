@@ -31,7 +31,7 @@ import { popupExits } from "../logic/diff-popup.js";
 import { makeGit } from "../../out/git.js";
 import { readDiff, touchesDiff, MAX_ROWS, MAX_CHARS } from "../../../core/app/git-diff.js";
 import { rowColor } from "../logic/diff-colors.js";
-import { diffSyntax, paintJob, paintSome, KINDS, pieceStart, pieceKind } from "../logic/diff-syntax.js";
+import { diffSyntax, paintJob, paintSome, KINDS, pieceStart, pieceKind, layers } from "../logic/diff-syntax.js";
 
 // openDiff({ root, on, path, commit?, status?, oldPath? }, { tab? })
 //   Opens the file's diff in a Diff popup over the window, or with tab: true a Diff tab in
@@ -84,8 +84,17 @@ const DEL = "ansi1";
 // The theme color of each kind of text, as the Files panel's preview colors code.
 const SYNTAX = { plain: "foreground", keyword: "ansi5", string: "ansi2", comment: "dim", function: "ansi4", type: "ansi3", number: "ansi1", constant: "ansi6" };
 
-// The colored pieces of a line (diff-syntax.js) that fall in the columns from..to, each its
-// own element: the font is monospace, so the pieces line up as one run of text would.
+// A colored line as one text per color (diff-syntax.js layers), drawn over each other from
+// the same place, so every column is where a one-color line has it. Pieces side by side
+// don't line up: each text element's width is rounded up to a whole pixel, and a line of 60
+// pieces ends 4 to 5 columns right of where it should.
+function stacked(parts, palette) {
+  return div().relative().flex_1().min_w(0).whitespace_nowrap().overflow_hidden()
+    .children(parts.map((p, n) => (n ? div().absolute().top_0().left_0() : div()).text_color(palette[p.kind]).child(p.text)));
+}
+
+// The colored pieces of a line that fall in the columns from..to, side by side, for a line
+// layers can't draw: each later piece is a little right of its column (stacked).
 function painted(text, colors, from, to, palette) {
   const out = [];
   for (let k = 0; k < colors.length; k++) {
@@ -320,6 +329,7 @@ export default class DiffView {
     // as a short one, and sideways scrolling is a different slice.
     const to = this.left + look.columns + 8;
     const colors = r.kind === "note" ? null : this.paint?.colors[i];
+    const parts = colors ? layers(r.text, colors, this.left, to) : null;
     const text = colors ? null : r.text.slice(this.left, to);
     return h_flex().h(LINE).w_full().flex_none().items_center()
       .when(r.kind === "add", (el) => el.bg(look.addBg))
@@ -328,8 +338,8 @@ export default class DiffView {
       .when(this.news, (el) => el.child(number(r.new)))
       .child(div().w(18).flex_none().pl(6).text_color(mark)
         .child(r.kind === "add" ? "+" : r.kind === "del" ? "-" : ""))
-      .child(colors
-        ? h_flex().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().children(painted(r.text, colors, this.left, to, look.palette))
+      .child(parts ? stacked(parts, look.palette)
+        : colors ? h_flex().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().children(painted(r.text, colors, this.left, to, look.palette))
         : div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden()
           .text_color(r.kind === "note" ? t.dim : t.foreground)
           .child(r.kind === "note" ? `\\ ${r.text}` : text));

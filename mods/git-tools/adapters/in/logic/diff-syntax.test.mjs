@@ -68,6 +68,9 @@ assert.deepEqual(one("package.json", '{ "name": "x", "n": -1.5e3, "ok": true, "v
 assert.deepEqual(colored("ci.yml", ["# comment", "name: build", "on: [push]", "  - run: |", '      echo "hi"', "      echo bye", "  - uses: actions/checkout@v4 # pin", "    with: { a: 1, b: true }", "    'quoted key': ~"]),
   [["comment # comment"], ["keyword name"], ["keyword on"], ["keyword run"], ['string echo "hi"'], ["string echo bye"],
     ["keyword uses", "comment # pin"], ["keyword with", "number 1", "constant true"], ["keyword 'quoted key'", "constant ~"]]);
+// A block in a list item ends at the item's next key, deeper than the dash.
+assert.deepEqual(colored("ci.yml", ["    steps:", "      - run: |", "          npm ci", "        env:", "          CI: true", "        shell: bash", "      - name: next", "- |", "  text", "x"]),
+  [["keyword steps"], ["keyword run"], ["string npm ci"], ["keyword env"], ["keyword CI", "constant true"], ["keyword shell"], ["keyword name"], [], ["string text"], []]);
 assert.deepEqual(colored("Cargo.toml", ["[package]", 'name = "x"', "edition = 2021  # c", "enabled = true"]),
   [["type [package]"], ["keyword name", 'string "x"'], ["keyword edition", "number 2021", "comment # c"], ["keyword enabled", "constant true"]]);
 

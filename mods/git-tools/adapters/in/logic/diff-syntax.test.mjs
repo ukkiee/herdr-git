@@ -81,6 +81,12 @@ assert.deepEqual(colored("s.scss", [".btn-primary:hover, #main > a {", "  color:
   [["type .btn-primary", "type #main"], ["keyword color", "number #fff"], ["keyword margin", "number -10px 0 1.5em"],
     ["keyword background", "function url", "function rgba", "number 0", "number 0", "number 0", "number .5", "keyword !important"], [],
     ["keyword @media", "number 600px", "keyword b", "number 1"], ["comment /* note */", "constant $gap", "number 4px", "comment // scss"]]);
+// A hunk that starts inside a rule: a declaration outside every rule is inside one, also
+// after a nested rule closes; a selector with a colon is none.
+assert.deepEqual(colored("a.css", ["  color: #fff;", "  margin: 0 auto;", "}", ".a { color: red; }"]),
+  [["keyword color", "number #fff"], ["keyword margin", "number 0"], [], ["type .a", "keyword color"]]);
+assert.deepEqual(colored("c.scss", ["    color: #abc;", "  }", "  margin: 0;", "}", "a:hover,", "b::before {"]),
+  [["keyword color", "number #abc"], [], ["keyword margin", "number 0"], [], [], []]);
 
 // HTML and XML: tags, attributes, entities, comments over lines; a script's body stays plain.
 assert.deepEqual(colored("i.html", ["<!DOCTYPE html>", "<div class=\"a\" data-x='1'>Hi &amp; bye <!-- c", "d --></div>", "<script>if (a<b) x();</script>", "<p", '  id="x">text</p>']),

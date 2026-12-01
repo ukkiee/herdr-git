@@ -257,6 +257,7 @@ function readCode(L, text, st, job) {
   const lastOpen = L.css ? text.lastIndexOf("{") : -1;
   // No rule at the top holds a declaration ("color: red;"), so one there means the hunk
   // started inside a rule (its context lines usually do) and the depth read so far is short.
+  // An SCSS map's "xs: 0," has no ";" and doesn't count.
   if (L.css && d === 0 && i === 0 && lastOpen < 0 && declaration(L, text)) d = 1;
   if (L.targets && i === 0) i = makeTarget(text, job);
   while (i < n) {
@@ -549,8 +550,8 @@ function regexEnd(text, i) {
   return j;
 }
 
-// "name: value" or "name:value;" from the line's start: a CSS declaration, not a selector
-// ("a:hover,", "a::before").
+// "name: value;" from the line's start: a CSS declaration. Not a selector ("a:hover,",
+// "a::before"), nor an SCSS map's entry ("xs: 0," or its last, "lg: 1px) !default;").
 function declaration(L, text) {
   let i = 0;
   while (text.charCodeAt(i) === 32) i++;
@@ -558,10 +559,18 @@ function declaration(L, text) {
   if (!(c < 128 && L.start[c])) return false;
   let j = nameEnd(L, text, i);
   while (text.charCodeAt(j) === 32) j++;
-  if (text.charCodeAt(j) !== 58) return false;
-  const next = text.charCodeAt(j + 1);
-  if (next === 32 || j + 1 === text.length) return true;
-  return next !== 58 && text.trimEnd().endsWith(";");
+  if (text.charCodeAt(j) !== 58 || text.charCodeAt(j + 1) === 58) return false;
+  const semi = text.lastIndexOf(";");
+  if (semi < j) return false;
+  let depth = 0;
+  for (let k = j + 1; k < semi; k++) {
+    const t = text.charCodeAt(k);
+    if (t === 40) depth++;
+    else if (t === 41 && --depth < 0) return false;
+  }
+  let k = semi + 1;
+  while (text.charCodeAt(k) === 32) k++;
+  return k === text.length || text.charCodeAt(k) === 125 || text.startsWith("//", k) || text.startsWith("/*", k);
 }
 
 // Whether ":" follows (spaces between): a JSON key, a CSS property, a Ruby "key: value".

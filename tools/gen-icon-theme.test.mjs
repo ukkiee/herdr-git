@@ -8,7 +8,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:f
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DATA_FILE, PATTERN_FIXES, fixPatterns, generate, hintOf } from "./gen-icon-theme.mjs";
+import { DATA_FILE, PATTERN_FIXES, assertFixesKept, fixPatterns, generate, hintOf } from "./gen-icon-theme.mjs";
 
 // Would the mod try this rule for `name`? Filed under the whole name or the last extension
 // (when it is filed at all), and holding one of the needles (when it has any).
@@ -51,8 +51,8 @@ const tried = (hint, name) => {
   assert.deepEqual(hintOf(".*\\.(md|x-y)$"), { sure: true, exts: ["md", "x-y"] });
 }
 
-// A pattern fix replaces the one rule of its kind and name, and only while that rule holds the
-// source pattern the fix names; anything else stops the run.
+// A pattern fix replaces the one rule of its kind and name, only while that rule holds the
+// source pattern the fix names, and that rule must not be left out; anything else stops the run.
 {
   const fix = { kind: "file", name: "A", source: "a(b)", pattern: "a(b)?", why: "" };
   assert.deepEqual(
@@ -63,6 +63,9 @@ const tried = (hint, name) => {
   assert.throws(() => fixPatterns("file", [{ name: "A", pattern: "a(b)c" }], [fix]), /the source pattern is "a\(b\)c"/);
   assert.throws(() => fixPatterns("file", [{ name: "B", pattern: "a(b)" }], [fix]), /0 in the source/);
   assert.throws(() => fixPatterns("file", [{ name: "A", pattern: "a(b)" }, { name: "A", pattern: "a(b)" }], [fix]), /2 in the source/);
+  assert.throws(() => fixPatterns("file", [{ name: "A", pattern: "a(b)" }], [{ ...fix, kind: "files" }]), /neither "file" nor "folder"/);
+  assert.throws(() => assertFixesKept([{ kind: "file", name: "A", reason: "missing icon /icons/files/a.svg" }], [fix]), /left out \(missing icon/);
+  assert.doesNotThrow(() => assertFixesKept([{ kind: "folder", name: "A", reason: "missing icon /icons/folders/a.svg" }], [fix]));
   // Each shipped fix matches a name its source pattern misses.
   const whole = (pattern) => new RegExp(`^(?:${pattern})$`);
   const svelte = PATTERN_FIXES.find((f) => f.kind === "file" && f.name === "Svelte");

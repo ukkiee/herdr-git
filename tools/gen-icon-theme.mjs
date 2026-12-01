@@ -48,8 +48,14 @@ export const PATTERN_FIXES = [
 ];
 
 // Rules of one kind ("file" or "folder"), in source order → the same rules with `fixes` applied.
-// Throws when a fix's rule is not in the list exactly once or holds another pattern than `source`.
+// Throws when a fix's kind is neither of those, or its rule is not in the list exactly once or
+// holds another pattern than `source`.
 export function fixPatterns(kind, rules, fixes = PATTERN_FIXES) {
+  for (const fix of fixes) {
+    if (fix.kind !== "file" && fix.kind !== "folder") {
+      throw new Error(`PATTERN_FIXES ${fix.name}: kind ${JSON.stringify(fix.kind)} is neither "file" nor "folder"`);
+    }
+  }
   const out = rules.slice();
   for (const fix of fixes.filter((f) => f.kind === kind)) {
     const at = rules.flatMap((r, i) => (r.name === fix.name ? [i] : []));
@@ -61,6 +67,15 @@ export function fixPatterns(kind, rules, fixes = PATTERN_FIXES) {
     out[at[0]] = { ...rule, pattern: fix.pattern };
   }
   return out;
+}
+
+// Throws when a rule `fixes` replaces is among the rules left out (its icon missing, its pattern
+// not compiling): NOTICE.md would list a replacement the rules don't hold.
+export function assertFixesKept(skipped, fixes = PATTERN_FIXES) {
+  for (const fix of fixes) {
+    const out = skipped.find((s) => s.kind === fix.kind && s.name === fix.name);
+    if (out) throw new Error(`${fix.kind} rule ${fix.name}: PATTERN_FIXES replaces it, but it is left out (${out.reason})`);
+  }
 }
 
 const decode = (s) =>
@@ -411,6 +426,7 @@ export function generate(src, modDir) {
     }
     if (compiles(r)) folderRules.push(toRule(r, file.slice(0, -4)));
   }
+  assertFixesKept(skipped);
 
   const darkFiles = icons.files
     .filter((f) => f.endsWith("_dark.svg") && has.files.has(f.replace(/_dark\.svg$/, ".svg")))

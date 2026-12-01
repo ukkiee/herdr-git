@@ -131,7 +131,7 @@ export const PATTERN_FIXES = [
     source: raw`^mootools[^.]*\d+\.\d+(\.\d+)?[^.]*\.[cm]?[jt]s$`,
     pattern: raw`^mootools[^.]*(\d+\.\d+(\.\d+)?[^.]*)?(\.min)?\.[cm]?[jt]s$`,
     misses: ["mootools.js", "mootools.min.js", "mootools-nocompat.cjs"],
-    why: "it requires a version number",
+    why: "it requires a version number, and after one it takes no `.min`, as in `mootools-1.6.0.min.js`",
   },
   {
     kind: "file",

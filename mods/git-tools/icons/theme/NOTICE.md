@@ -36,7 +36,7 @@ File rules:
 - **Japa**: `^japa[Ff]ile(\.[cm]?js|ts)?$` → `^japa[Ff]ile(\.[cm]?js|\.?ts)?$`. Its `ts` branch has no dot.
 - **Modernizr**: `^\.?modernizr(rc)?(\.[cm]?js)?$|^modernizr([-.]custom|-\d\.\d+)(\.\d+)?\.[cm]?[jt]s$` → `^\.?modernizr(rc)?(\.[cm]?js)?$|^modernizr([-.](custom|dev)|-\d\.\d+)(\.\d+)?\.[cm]?[jt]s$`. It lacks the `-dev` build.
 - **Monotone**: `^\.(monotone|mtn(-ignore)?)$` → `^.*\.(monotone|mtn(-ignore)?)$`. It takes only the bare dot names, not monotone's `.mtn` database files.
-- **Mootools**: `^mootools[^.]*\d+\.\d+(\.\d+)?[^.]*\.[cm]?[jt]s$` → `^mootools[^.]*(\d+\.\d+(\.\d+)?[^.]*)?(\.min)?\.[cm]?[jt]s$`. It requires a version number.
+- **Mootools**: `^mootools[^.]*\d+\.\d+(\.\d+)?[^.]*\.[cm]?[jt]s$` → `^mootools[^.]*(\d+\.\d+(\.\d+)?[^.]*)?(\.min)?\.[cm]?[jt]s$`. It requires a version number, and after one it takes no `.min`, as in `mootools-1.6.0.min.js`.
 - **NCU**: `^\.ncurc\.(json|[cm]?js|ts|ya?ml)$` → `^\.ncurc(\.(json|[cm]?js|ts|ya?ml))?$`. It requires an extension, and npm-check-updates reads `.ncurc` without one.
 - **OpenOffice**: `.*\.(f?od[fspgb]|ot[tspg])$` → `.*\.(f?od[fspgb]|fodt|ot[tspg])$`. It lacks `fodt` (flat text document); `odt` stays with the Word rule.
 - **PKL**: `^PklProject(\.deps\.json)$` → `^PklProject(\.deps\.json)?$`. Its group lacks a `?`, so the project file itself is missed.

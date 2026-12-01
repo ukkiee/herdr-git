@@ -2292,11 +2292,11 @@ at the pinned commit (`git archive` or GitHub's tarball; its head comment has bo
 commands). It refuses another version (the two rule files' SHA-256 are pinned), leaves out
 the four `<type>` rules (IDE file types, not names) and rules whose icon is missing
 (`Groovyfile`), replaces the source patterns listed in `PATTERN_FIXES`
-(`tools/icon-pattern-fixes.mjs`: 33 file rules and 8 folder rules whose pattern misses a
+(`tools/icon-pattern-fixes.mjs`: 34 file rules and 8 folder rules whose pattern misses a
 name the rule itself lists, such as `Skill`'s `^skills?\.md$`, which becomes
 `^(skills?|SKILLS?)\.md$` for `SKILL.md`; each replacement still takes every name the
-source pattern took, and a rule whose listed name is the mistake keeps the source's
-pattern), adds each rule's
+source pattern took, and a rule that misses only names that are the mistake keeps the
+source's pattern), adds each rule's
 lookup hints and rank, and writes the same bytes for the same input (hint lists sorted by
 code point). It stops when a listed rule is not in the source exactly once, its source pattern is not the
 one written there, its kind is neither `file` nor `folder`, or the rule is left out.

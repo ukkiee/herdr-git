@@ -1552,7 +1552,7 @@ out adapters (`makeGit`, the locks, the bus) directly; an out adapter never impo
 screen. A file's name is unique across the folders, so the rest of this brief names files
 alone. Every `*.test.mjs` sits beside the module it tests; one that reads several
 files sits with them (`commit-move`, `commit-press` in `adapters/in/panels/`;
-`screen-fields`, `space-tab-reads`, `ui-ids` in `adapters/in/shared/`).
+`screen-fields`, `space-tab-reads`, `tab-storage`, `ui-ids` in `adapters/in/shared/`).
 
 ```text
 mods/git-tools/
@@ -1641,7 +1641,7 @@ what it holds.
 For a git-tools tab or pane (a screen with `props.root` or `props.folder` and no
 `props.overlay`, so never a Diff popup), `main.js`
 records the tab's pane with its repository (`claimTab` in `init`, again from `render`
-while it isn't recorded, `releaseTab` in `close`). A screen that finds its pane
+while the record lacks its pane, nothing in `close`; see `git-tools.tabs` below). A screen that finds its pane
 there also names it when it has no name yet (`ownPaneRename`): a Diff kept beside after its
 file, any other after its tab when the tab is named, so a tab's pane header reads the tab's
 name, not the mod's id. `newTab` and `splitPane` name the pane first when `panes()` lists
@@ -1770,7 +1770,10 @@ shows it: with `<folder name>: ` in front when the screen no longer shows `repo`
 `takeWrite(screen, repo, work)` → bool (takes the lock with the work and its words, sets
 `screen.busy` to the work and `screen.held`), `releaseWrite(screen)`,
 `copyId(key)` (the copy's id for its scratch index: lower-case hex kept in
-`localStorage` under `key`, or made for the run without storage);
+`localStorage` under `key`, or made for the run without storage), `appCopyId()` (the
+same kind of id, one for the app, kept in the shared value `git-tools.copy`: for the
+screens `newTab` and `splitPane` open, whose props, and so whose `localStorage`, are new
+each time; the compare tabs' Get and Get from Revision in Commit details use it);
 dialog requests: `ASK_WITHIN` (3000), `askOwner(screen, action, args, who, cx, done)`
 (from a dialog; `done(r, cx)` gets `{ ok, err, moved? }`, or `{ ok: false, err,
 unheard: true }` when the owner didn't take it in time),
@@ -1864,21 +1867,26 @@ takes the element's id where the text can change under a resting pointer (Commit
 Amend Commit, Push naming another branch, every `button` and `iconButton`): it names the
 element `<id>~<a short hash of the text>`, and a new text drops the old tooltip and
 builds a new one at the next rest. `git-tools.tabs`:
-`{ <pane id>: { root, on } }`, the git-tools tabs and the repository each was opened on
-(`focus-repo.js`: `registerTab`, `forgetTab`, `whereFocused`); `location()` in `ui.js`
-follows a recorded pane's repository while it has the focus. A pane id is Herdr's
-`props().pane` when there is one, else the focused pane when it is the only git-tools
-pane of its tab and not recorded yet. A tab `newTab` opened carries its name in
-`props.tabName`, and its screen takes the one unrecorded lone git-tools pane of a tab of
-that name (with several, the focused one of them), never another tab's: tabs opened one
-after another (Show Changes to Parents) each record their own pane while the focus is on
-the last. `newTab` also notes the pane `tab.new` added (`panes()` before and after) and
-names it after the tab.
+`{ <pane id>: { root, on, claim } }`, the git-tools tabs and the repository each was opened on
+(`focus-repo.js`: `noteOpened`, `registerTab`, `whereFocused`); `location()` in `ui.js`
+follows a recorded pane's repository while it has the focus. `newTab` and `splitPane` put a
+key no other screen has in the screen's props (`props.claim`, saved with the tab) and note
+the pane `tab.new` or `pane.split` added (`panes()` before and after) under it, when there
+is exactly one; they name it too, after the tab or the file. A screen's pane is Herdr's
+`props().pane` when there is one, else the pane recorded under its claim, else a guess,
+recorded under its claim: the focused pane when it is the only git-tools pane of its tab
+and not recorded yet. A guess never takes a recorded pane. A tab `newTab` opened carries
+its name in `props.tabName`, and the guess takes the one unrecorded lone git-tools pane of a
+tab of that name (with several, the focused one of them), never another tab's: tabs opened
+one after another (Show Changes to Parents) each record their own pane while the focus is
+on the last.
 A Diff kept beside a pane is recorded too: its props carry the pane it was split beside
-(`props.beside`), and its screen takes the one unrecorded git-tools pane of that pane's tab
-(with several, the focused one of them; with that pane gone, the lone-pane guess), never
-another tab's. `splitPane` notes the pane `pane.split` added the same way.
-Panes that closed drop out on the next write.
+(`props.beside`), and the guess takes the one unrecorded git-tools pane of that pane's tab,
+none when there are several (with that pane gone, the lone-pane guess), never another
+tab's. An entry without a claim reads the same and is never claimed.
+No screen takes its pane out when it closes: `close` runs when the app quits too, and a
+copy started again with the same props (the app restarted, or a layout switch) finds its
+pane by its claim while the pane keeps its id. Panes that closed drop out on the next write.
 
 **A dialog's write.** Push, Rollback, Restore, New Branch and Delete Branch never run a git write
 themselves. The dialog calls `askOwner`, which posts a `request` to `props.owner` and
@@ -1958,7 +1966,7 @@ repositories):
 | `git-compare.js`, `git-revision.js`, `git-worktree.js` | comparisons, patches, Get from, Show Changes to Parents (`parentDiffs`); a revision's files, history, child commits; new worktrees and Checkout Tag or Revision |
 | `git-patch.js` | `readPatchFiles(text)` (pure: a patch's files, statuses and names as `git apply -p1` takes them), `applyPatch(git, root, { file, paths })` (checked files only, always named with `--include`, in parts when there are many; a 3-way retry; conflicts from `ls-files -u`), `READ_LIMIT`, `readMayBeCut(text)` (the 1 MiB read limit in UTF-8 bytes), `homePath(typed, home)` (a leading `~` or `~/` as that machine's home), `changesCommit(git, root, { paths, message })` (a commit of the checked local changes on HEAD, no ref) |
 | `git-console.js`, `log-menus.js`, `log-select.js`, `log-options.js`, `branch-order.js`, `vcs-ops.js`, `ui-icons.js` | console records, with a URL's credentials hidden; the Log panel's menus; picking commits; graph and view options; branch order and favorites (the widget popup's favorites first) and the Branch tree's rows (`treeRows`, a tag's row made when asked for); the VCS Operations popup's items; UI icons |
-| `ui-size.js`, `focus-repo.js` | `textWidth`, `menuWidth`, `menuChecks`, `menuStates`, `MENU_TEXT`, `HINT_TEXT`, `MENU_GAP`, `MENU_CHECK`, `belowSpot`, `pressSpot`, `sideOf`, `dialogFills`, `dialogRoom`, `ERROR_BOX`, `ERROR_ROOM`, `widgetBlockWidth`; `whereFocused`, `newPanes`, `rememberTab`, `isTabScreen`, `registerTab`, `forgetTab`, `paneRename(added, name)` → `{ pane, name }` for `pane.rename` when the new panes' ids hold exactly one and the name isn't empty, else null, `ownPaneRename(props, pane, panes, tabs)` → the same for a screen naming the pane it found, only while `panes()` lists that pane with no name: a Diff kept beside (`props.beside`) after its file, any other after its tab when the tab is named, else null |
+| `ui-size.js`, `focus-repo.js` | `textWidth`, `menuWidth`, `menuChecks`, `menuStates`, `MENU_TEXT`, `HINT_TEXT`, `MENU_GAP`, `MENU_CHECK`, `belowSpot`, `pressSpot`, `sideOf`, `dialogFills`, `dialogRoom`, `ERROR_BOX`, `ERROR_ROOM`, `widgetBlockWidth`; `whereFocused`, `newPanes`, `rememberTab`, `noteOpened(record, { before, after, props })` → `{ added, record }` (the new panes' ids, and the record with the pane noted under `props.claim` when they hold exactly one), `isTabScreen`, `registerTab` (→ `{ pane, record }`, `record` null when nothing changes), `paneRename(added, name)` → `{ pane, name }` for `pane.rename` when the new panes' ids hold exactly one and the name isn't empty, else null, `ownPaneRename(props, pane, panes, tabs)` → the same for a screen naming the pane it found, only while `panes()` lists that pane with no name: a Diff kept beside (`props.beside`) after its file, any other after its tab when the tab is named, else null |
 | `recent.js` | `keepRecent(map, key, value, limit)` (the newest last; past `limit` the oldest go: what a panel keeps of the folders it left), `takeRecent(map, key)` (taken out as it is used), `moveRecent(map, from, kept, to, limit)` (a move: the folder come back to is taken out before the one left goes in, so `limit` folders are kept besides the one shown), `firstBatch({ commits, seen, through }, batch)` → the Commit list's first `batch` commits, or null under No Merges with merges left out past one batch (where they end in git's order is lost) |
 | `diff-colors.js` | `DARK_ROW` (0.12: a row's lightness on a dark background), `LIGHT_ROW` (0.92: on a light one), `rowColor(color, dark)` → `#rrggbb` (a Diff tab row: `color`'s hue at full saturation and that lightness; a gray stays gray; null for what isn't `#rgb`, `#rrggbb`, `#rrggbbaa` or `rgb(…)`) |
 | `diff-popup.js` | `POPUP_SIZE` (0.8: the Diff popup's share of the window's width and height), `anchorPane({ focused, panes })` → the focused pane as `panes()` lists it, or null (the pane Keep Beside splits), `popupOverlay(view, props, { anchor, lang })` → the `openOverlay` spec (a dialog, not modal, `POPUP_SIZE` each way, the props with `view`, `anchor` and `lang`), `movedProps(props)` (the props without `overlay`, `anchor`, `lang`), `besideSplit(props, panes)` → `{ pane, direction: "right", mod, props }` with `beside` the anchor, or null once the anchor is gone, `diffName(props)` → the file's name (`""` without a path), `newTabOf(props)` → `{ view, props, name }` (`diffName`), `popupExits(host)` → `{ keepBeside, toTab, close }`, each returning whether it did anything (Keep Beside splits, passing `diffName` for the pane's name, then closes, or posts `dialogs.diff.besideFailed` and stays; Open in New Tab opens the tab then closes; once one has moved the diff or closed the popup, none does anything more) |
@@ -2040,7 +2048,7 @@ preview, a compare Diff tab's working-tree side, the Conflicts dialog's working-
 Apply Patch's patch file, and the app home's `console.jsonl` and `settings.json`),
 `openOverlay` (with `at` for the Push dialog's ▾ menu), `closeOverlay`, the app action
 `overlay.close` (Esc; answered with `on_action`), `shared`,
-`setShared` (keys `git-tools.bus`, `git-tools.lock`, `git-tools.lang`, `git-tools.menu-rows`, `git-tools.menus`
+`setShared` (keys `git-tools.bus`, `git-tools.copy`, `git-tools.lock`, `git-tools.lang`, `git-tools.menu-rows`, `git-tools.menus`
 and `git-tools.tabs`), `window` (its `platform`, for reading the system language, the
 Files panel's folder reads and Reveal in Finder) and `settings().dark` (Herdr's look, for
 the dark icon variants only when the theme's color can't be read). Also
@@ -2082,7 +2090,10 @@ before its first write, under the Rollback's write lock:
    `<git dir>/git-tools-rollback-index-<copy>`. `<copy>` is the id of the Commit panel copy
    that runs the Rollback (or Restore): 20 random lower-case hex digits made once and kept
    in that copy's `localStorage` (`commit.copy`), or made for the run when there is no
-   storage. Copies of another Herdr app have other ids, so none of them writes this file;
+   storage. A compare tab's Get and Get from Revision in Commit details take the app's
+   id instead (`appCopyId`, the shared value `git-tools.copy`): a tab's props carry a
+   new claim each time it opens, and `localStorage` is kept per props, so an id kept there
+   would be new, and leave one more file, each time. Copies of another Herdr app have other ids, so none of them writes this file;
    copies of one app that share the storage take turns under the write lock. `record`
    and `restore` take the id as an argument and refuse anything but lower-case hex, and
    a missing id, before any git call:
@@ -2770,7 +2781,8 @@ in English.
   `refs/git-tools/deleted-branches`. Each Rollback leaves the
   emptied file `<git dir>/git-tools-rollback-index-<copy>` (65 bytes in a SHA-1
   repository, 89 in a SHA-256 one) in the git folder, one for each Commit panel copy that
-  rolled back or restored there. A history edit writes `rebase-merge/gittools-vars` in
+  rolled back or restored there, and one for the app's id once a compare tab's Get or
+  Get from Revision ran there. A history edit writes `rebase-merge/gittools-vars` in
   the git folder while its rebase runs or is stopped (the new messages and the picked
   paths, as shell assignments); git removes it with that folder when the rebase ends.
   Restore
@@ -2778,11 +2790,11 @@ in English.
   is written only by a deleted branch's Restore, putting back that branch's
   `branch.<name>.remote` and `.merge`. The Files panel writes nothing.
 - **Outside the mod folder**: the clipboard (Copy Revision Number, Copy Path, Copy
-  Relative Path, Create Patch to the clipboard), six keys of the app
+  Relative Path, Create Patch to the clipboard), seven keys of the app
   home's `shared.json` (through `setShared`): `git-tools.bus` (the last 8 events),
-  `git-tools.lock` (`{}` when nothing writes), `git-tools.lang` (`"en"` or `"ko"`),
-  `git-tools.menu-rows` (the open menu's settled rows), `git-tools.menus` (the open menus' count) and `git-tools.tabs` (the open git-tools tabs'
-  panes and repositories), `localStorage`, and the app home's `git-tools/` folder:
+  `git-tools.copy` (the app's scratch index id, `appCopyId`), `git-tools.lock` (`{}` when nothing writes), `git-tools.lang` (`"en"` or `"ko"`),
+  `git-tools.menu-rows` (the open menu's settled rows), `git-tools.menus` (the open menus' count) and `git-tools.tabs` (the git-tools tabs'
+  panes and repositories; a closed pane's entry stays until the next write), `localStorage`, and the app home's `git-tools/` folder:
   `console.jsonl` (at most 512 KiB), `settings.json`, and a `git-tools-result.XXXXXXXX`
   file (mode 0600) while a merge result is saved or a clipboard patch is applied, removed
   after. Create Patch to a file writes where the person says, on the space's machine. The
@@ -3167,12 +3179,14 @@ in English.
   (its id from `localStorage`, `commit.copy`), reused by every snapshot and Restore it
   runs there: a repository keeps one small file per id that rolled back or restored in
   it. Copies with the same props share their storage and so one id and one file; a copy
-  without storage makes a new id each run, so it leaves one more file per run.
+  without storage makes a new id each run, so it leaves one more file per run. The
+  compare tabs and Get from Revision share the app's one id (`git-tools.copy`) and its
+  file.
 - The file is per copy because the write lock is per Herdr app (shared state): two apps
   on different machines rolling back the same repository at the same moment would
   otherwise write one file between each other's steps and record the wrong tree. With
   their own files they don't meet; copies of one app share an id only when they share
-  storage, and then the lock makes them take turns. Two apps can still hold the same id
+  storage or take the app's id, and then the lock makes them take turns. Two apps can still hold the same id
   when Herdr's app home is copied to another computer or kept in sync between two: if such apps roll back the same repository at the same
   moment, their snapshots can get mixed up. The tree is still checked outside
   the recorded paths (it must be HEAD), and a mismatch stops the Rollback with
@@ -3385,7 +3399,7 @@ Each line is one check: do what it says, see what follows.
 **Offline**
 
 1. Run `bun layout.test.mjs` and `bun install.test.mjs` at the root, `bun <file>` for
-   every `*.test.mjs` in `mods/git-tools` (75 files), `bun tools/gen-icon-theme.test.mjs`
+   every `*.test.mjs` in `mods/git-tools` (76 files), `bun tools/gen-icon-theme.test.mjs`
    and `bun tools/docs.test.mjs`: each exits 0 and prints `ok` (`docs: pass` for the last; the
    icon theme's after `skip: …` unless `ICON_THEME_SOURCE` is set). `node layout.test.mjs`
    and `node install.test.mjs` pass too: the install runs on node.
@@ -4310,8 +4324,10 @@ and `b.txt` and a new file `c.txt`)
      repository while the tab has the focus; click the terminal: they follow it. The
      same with a Diff tab, a Diff kept beside a pane, a Compare tab, History up to, and
      Show Repository at Revision.
-     The app home's `shared.json` has the tab's pane under `git-tools.tabs` until the tab
-     closes.
+     The app home's `shared.json` has the tab's pane under `git-tools.tabs`; after the tab
+     closes, its entry goes once another git-tools tab or pane opens. Keep two files' Diffs
+     beside one terminal, quit the app and start it again: with either Diff focused, the
+     panels show that Diff's repository, and `git-tools.tabs` still has both panes.
 269. With an untracked file at a path an older commit has, Hard Reset to that commit:
      Restore Rolled-Back Changes… lists `Reset` with that file; move HEAD back and Restore
      brings the file back.

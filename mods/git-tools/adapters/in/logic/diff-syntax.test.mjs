@@ -45,6 +45,9 @@ assert.deepEqual(colored("a.js", ["const s = `a ${b}", "c`; /* open", "  still *
 assert.deepEqual(colored("a.tsx", ['return <li><a href="/x">x</a></li>;', "<p>Hello <b>world</b></p>"]), [["keyword return", 'string "/x"'], ["type Hello"]]);
 // Nor a slash in JSX text after "}" or a tag's ">"; after "=>" it does.
 assert.deepEqual(colored("a.tsx", ["<span>{count}/{total}</span>", "<span>/</span>", "xs.filter((s) => /^a/.test(s));"]), [[], [], ["function filter", "string /^a/", "function test"]]);
+// A first line's #! is a comment; Rust's #![ is an attribute.
+assert.deepEqual(colored("a.js", ["#!/usr/bin/env node", "const x = /re/;"]), [["comment #!/usr/bin/env node"], ["keyword const", "string /re/"]]);
+assert.deepEqual(one("lib.rs", "#![allow(dead_code)]"), ["function allow"]);
 
 // Python.
 assert.deepEqual(colored("a.py", ["@decorator", "def run(self, n=10):", '    """doc', '    more"""', "    return None if n > 0 else MAX_SIZE  # c", "class Foo(Base):", "    match x:", "match = re.match(x)"]),
@@ -95,6 +98,9 @@ assert.deepEqual(colored("ci.yml", ["# comment", "name: build", "on: [push]", " 
 assert.deepEqual(colored("ci.yml", ["    steps:", "      - run: |", "          npm ci", "        env:", "          CI: true", "        shell: bash", "      - name: next", "- |", "  text", "x"]),
   [["keyword steps"], ["keyword run"], ["string npm ci"], ["keyword env"], ["keyword CI", "constant true"], ["keyword shell"], ["keyword name"], [], ["string text"], []]);
 assert.deepEqual(colored("compose.yml", ["environment:", "  - FOO=bar"]), [["keyword environment"], []]);
+// Anchors, aliases and tags only where a node starts: not "&&", "*.txt" or "!" in a command.
+assert.deepEqual(colored("ci.yml", ["- run: npm ci && npm test", "run: ls *.txt || true", "run: test ! -f x", "base: &base", "  <<: *base", "y: !Ref Name", "l: [*a, &b c, *d]", "files: *.txt"]),
+  [["keyword run"], ["keyword run", "constant true"], ["keyword run"], ["keyword base", "type &base"], ["keyword <<", "type *base"], ["keyword y", "type !Ref"], ["keyword l", "type *a", "type &b", "type *d"], ["keyword files"]]);
 // TOML: keys end at "=", with or without spaces; """ and ''' strings run over lines.
 assert.deepEqual(colored("Cargo.toml", ["[package]", 'name = "x"', "edition = 2021  # c", "enabled = true"]),
   [["type [package]"], ["keyword name", 'string "x"'], ["keyword edition", "number 2021", "comment # c"], ["keyword enabled", "constant true"]]);
@@ -116,13 +122,38 @@ assert.deepEqual(colored("c.scss", ["    color: #abc;", "  }", "  margin: 0;", "
 assert.deepEqual(colored("a.scss", ["$grid-breakpoints: (", "  xs: 0,", "  lg: 1px", ") !default;", ".container {", "  padding: 0;", "}", "#main .nav, .bar {", "  color: red;", "}", "$m: (", "  xs: 0,", "  lg: 1px) !default;", "#fade {"]),
   [["constant $grid-breakpoints"], ["number 0"], ["number 1px"], [], ["type .container"], ["keyword padding", "number 0"], [], ["type #main .nav", "type .bar"], ["keyword color"], [], ["constant $m"], ["number 0"], ["number 1px"], ["type #fade"]]);
 assert.deepEqual(colored("d.css", ["  margin: 0; /* c */", "}", "#fade {"]), [["keyword margin", "number 0", "comment /* c */"], [], ["type #fade"]]);
+// After ": " comes a value, also outside a rule; before the line's "{" a selector, also inside one.
+assert.deepEqual(colored("a.scss", ["$primary: #3366ff;", "@media (min-width: 1px) {", "  .grid .item, .card > p {", "    #fade { color: #fade; }", "  }", "}"]),
+  [["constant $primary", "number #3366ff"], ["keyword @media", "number 1px"], ["type .grid .item", "type .card"], ["type #fade", "keyword color", "number #fade"], [], []]);
+// A value right after ":" and an at-rule's prelude hold no selector; a "{" in a string or #{ } opens nothing.
+assert.deepEqual(colored("a.css", [".a{color:#fff}.b{color:#000}"]), [["type .a", "number #fff", "type .b", "keyword color", "number #000"]]);
+assert.deepEqual(colored("a.scss", ["@include mq.up(md) {", '@return string.unquote("\\"#{ $var }\\"");', "@if $a == #fff {", "  #{$sel} .b, .c {"]),
+  [["keyword @include", "function up"], ["keyword @return", "function unquote", 'string "\\"#{ $var }\\""'], ["keyword @if", "constant $a", "number #fff"], ["constant $sel", "type .b", "type .c"]]);
+// In an at-rule's prelude a selector still is one.
+assert.deepEqual(colored("a.css", ["@custom-variant dark (&:where(.dark, .dark *));", "@scope (.card) to (.content) {", "@supports selector(.a > .b) {"]),
+  [["keyword @custom-variant", "function where", "type .dark", "type .dark"], ["keyword @scope", "type .card", "type .content"], ["keyword @supports", "function selector", "type .a", "type .b"]]);
+assert.deepEqual(one("a.scss", "@at-root .channel-content & {"), ["keyword @at-root", "type .channel-content"]);
 
-// HTML and XML: tags, attributes, entities, comments over lines; a script's body stays plain.
+// HTML and XML: tags, attributes, entities, comments over lines; a script's body is JavaScript.
 assert.deepEqual(colored("i.html", ["<!DOCTYPE html>", "<div class=\"a\" data-x='1'>Hi &amp; bye <!-- c", "d --></div>", "<script>if (a<b) x();</script>", "<p", '  id="x">text</p>']),
   [["keyword DOCTYPE", "type html"], ["keyword div", "type class", 'string "a"', "type data-x", "string '1'", "constant &amp;", "comment <!-- c"],
-    ["comment d -->", "keyword div"], ["keyword script", "keyword script"], ["keyword p"], ["type id", 'string "x"', "keyword p"]]);
+    ["comment d -->", "keyword div"], ["keyword script", "keyword if", "function x", "keyword script"], ["keyword p"], ["type id", 'string "x"', "keyword p"]]);
 assert.deepEqual(colored("a.xml", ['<?xml version="1.0"?>', "<a><![CDATA[ x < y ]]></a>"]),
   [["keyword xml", "type version", 'string "1.0"'], ["keyword a", "string <![CDATA[ x < y ]]>", "keyword a"]]);
+// A <script> or <style> body is read by its lang or type: JavaScript, JSON or CSS, or one
+// color for another language; what it leaves open carries over lines.
+assert.deepEqual(colored("App.vue", ["<template>", '<script setup lang="ts">', "import { ref } from 'vue';", "const count = ref<number>(0); // c", "/* open", "still */ let x = 1;", "</script>",
+  '<style scoped lang="scss">', ".a { color: #fff; }", "</style>", '<style lang="stylus">', "  color red", "</style>"]),
+  [["keyword template"], ["keyword script", "type setup lang", 'string "ts"'], ["keyword import", "keyword from", "string 'vue'"], ["keyword const", "type number", "number 0", "comment // c"],
+    ["comment /* open"], ["comment still */", "keyword let", "number 1"], ["keyword script"],
+    ["keyword style", "type scoped lang", 'string "scss"'], ["type .a", "keyword color", "number #fff"], ["keyword style"], ["keyword style", "type lang", 'string "stylus"'], [], ["keyword style"]]);
+assert.deepEqual(one("index.html", '<script type="application/json">{ "a": 1 }</script>'), ["keyword script", "type type", 'string "application/json"', 'keyword "a"', "number 1", "keyword script"]);
+// In XML a <style> is an element like any other; SVG's is CSS.
+assert.deepEqual(colored("themes.xml", ['<style name="AppTheme">', "<item name=\"label\">Don't {stop}</item>", "</style>"]),
+  [["keyword style", "type name", 'string "AppTheme"'], ["keyword item", "type name", 'string "label"', "keyword item"], ["keyword style"]]);
+assert.deepEqual(one("a.svg", "<style>.b { fill: #fff }</style>"), ["keyword style", "type .b", "keyword fill", "number #fff", "keyword style"]);
+// A closing tag in capitals closes the body too.
+assert.deepEqual(colored("i.html", ["<SCRIPT>", 'var a = "x";', "</SCRIPT>", '<p class="a">after</p>']), [["keyword SCRIPT"], ["keyword var", 'string "x"'], ["keyword SCRIPT"], ["keyword p", "type class", 'string "a"', "keyword p"]]);
 
 // Shell: comments start a word, variables, heredocs, quotes over lines; Dockerfile and .env.
 assert.deepEqual(colored("run.sh", ["#!/bin/bash", 'echo "$HOME ${PATH}" $1 ${#a} # note', "cat <<EOF", "it's text", "EOF", "if [ -f x ]; then foo() { :; }; fi", "a=b#c", "x='multi", "line'"]),
@@ -138,6 +169,16 @@ assert.deepEqual(colored("run.sh", ['echo "((" ; cat <<EOF', "x $y", "EOF", "ech
 assert.deepEqual(colored("a.ps1", ["<# Don't", "  use #>", "$x = 1 # c"]), [["comment <# Don't"], ["comment use #>"], ["constant $x", "number 1", "comment # c"]]);
 // 1'2' in the shell is two words joined, not a number with a separator.
 assert.deepEqual(colored("run.sh", ["x=1'2'", "echo next", "echo 'q'"]), [["number 1", "string '2'"], [], ["string 'q'"]]);
+// A Dockerfile instruction needs a space or the line's end after it: USER=x assigns.
+assert.deepEqual(colored(".env", ["USER=$(whoami)", "ENV=production", "SHELL=/bin/zsh"]), [[], [], []]);
+assert.deepEqual(colored("Dockerfile", ["USER app", "ENV A=1"]), [["keyword USER"], ["keyword ENV", "number 1"]]);
+assert.deepEqual(colored("Makefile", ["else", "endif"]), [["keyword else"], ["keyword endif"]]);
+// A quote after an odd run of backslashes is a character.
+assert.deepEqual(colored("run.sh", ['echo \\"hi\\" > out', "next=1", "echo don\\'t stop", "next line", 'echo \\\\"real" x']), [[], ["number 1"], [], [], ['string "real"']]);
+// $'…' escapes a quote with a backslash, over lines too.
+assert.deepEqual(colored("run.sh", ["echo $'it\\'s' x", "x=1", "y=$'a", "b\\'c'", "z=1"]), [["string $'it\\'s'"], ["number 1"], ["string $'a"], ["string b\\'c'"], ["number 1"]]);
+// $$ is the shell's PID: a quote after it opens a plain string, after $$$ a $'…'.
+assert.deepEqual(colored("run.sh", ["echo $$'a' q", "echo $$$'b\\'c' z", "y=1"]), [["constant $$", "string 'a'"], ["constant $$", "string $'b\\'c'"], ["number 1"]]);
 assert.deepEqual(one(".env.local", 'API_KEY="x" # c'), ['string "x"', "comment # c"]);
 
 // Ruby: an append is no heredoc; symbols, =begin blocks, regular expressions, // is one.
@@ -164,6 +205,12 @@ assert.deepEqual(colored("x.hpp", ["template <typename T> class Box : public Bas
   [["keyword template", "keyword typename", "keyword class", "type Box", "keyword public", "type Base"], ["type int", "keyword auto", "constant nullptr"]]);
 // C++14 digit separators.
 assert.deepEqual(one("x.cpp", "int x = 1'000; long m = 0xFF'FF; char c = 'a';"), ["type int", "number 1'000", "type long", "number 0xFF'FF", "type char", "string 'a'"]);
+// C++ raw strings, over lines.
+assert.deepEqual(colored("x.cpp", ['auto s = R"(he said "hi")";', 'auto m = R"js(', '  // not a comment "q"', ')js"; int n = 1;']),
+  [["keyword auto", 'string R"(he said "hi")"'], ["keyword auto", 'string R"js('], ['string // not a comment "q"'], ['string )js"', "type int", "number 1"]]);
+// A .h header is read as C++.
+assert.deepEqual(colored("a.h", ["class A : public B { virtual void f(); };", "namespace x { T* p = nullptr; }"]),
+  [["keyword class", "type A", "keyword public", "keyword virtual", "type void", "function f"], ["keyword namespace", "constant nullptr"]]);
 
 // PHP 8's #[ ] attribute is code, not a comment.
 assert.deepEqual(colored("a.php", ['#[Route("/a")]', "function f() {} # c"]), [["function Route", 'string "/a"'], ["keyword function", "function f", "comment # c"]]);
@@ -379,7 +426,8 @@ assert.equal(layered("a.js", 's = "😀" + x;'), null, "an emoji");
 // and runs long alternations slowly.
 {
   const samples = [["a.ts", largestDiff(SOURCE, 80)], ["a.py", largestDiff(SOURCE, 60)], ["i.html", largestDiff(SOURCE, 70)],
-    ["x.yml", largestDiff(SOURCE, 50)], ["README.md", largestDiff(SOURCE, 50)], ["x.sql", largestDiff(SOURCE, 40)], ["run.sh", largestDiff(SOURCE, 40)]];
+    ["x.yml", largestDiff(SOURCE, 50)], ["README.md", largestDiff(SOURCE, 50)], ["x.sql", largestDiff(SOURCE, 40)], ["run.sh", largestDiff(SOURCE, 40)],
+    ["App.vue", ['<script setup lang="ts">', "const a = 1;", "</script>", '<style lang="scss">', ".a { b: 1 }", "</style>"].map((text) => ({ kind: "add", text }))]];
   const syntaxes = samples.map(([path]) => diffSyntax(path));
   const exec = RegExp.prototype.exec;
   let runs = 0;

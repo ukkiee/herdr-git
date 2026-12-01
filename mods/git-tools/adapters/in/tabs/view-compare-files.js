@@ -22,7 +22,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, Editor, EditorState } from "gpui-base";
 import { exec, theme, settings, readTextFile } from "herdr";
-import { tip, ROW, ICON, uiGlyph, fileGlyph, folderGlyph, darkLook, row, toolbar,spacer, iconButton, notice, skeleton, skeletonSize, errorStrip, openMenu, openTab, openDiffPopup, broadcast, takeWrite, releaseWrite, writeBlock, copyId, sentence, WindowedList, panelFrame } from "../shared/ui.js";
+import { tip, ROW, ICON, uiGlyph, fileGlyph, folderGlyph, darkLook, row, toolbar,spacer, iconButton, notice, skeleton, skeletonSize, errorStrip, openMenu, openTab, openDiffPopup, broadcast, takeWrite, releaseWrite, writeBlock, appCopyId, sentence, WindowedList, panelFrame } from "../shared/ui.js";
 import { makeGit } from "../../out/git.js";
 import { readTurns } from "../logic/read-turns.js";
 import { buildRows } from "../../../core/domain/tree.js";
@@ -38,8 +38,6 @@ const short = (hash) => String(hash ?? "").slice(0, SHORT);
 const INDENT = 14;
 const POLL = 10000;
 const FIRST_LOOK = 6000; // ms: the first read still unanswered then is made again once
-// The scratch index of the Rollback snapshots this copy records before a Get (ui.js copyId).
-const COPY_KEY = "compare.copy";
 const PREVIEW_CHARS = 400000;
 const GETTING = { key: "compare.getting" };
 
@@ -161,13 +159,15 @@ export function repositoryVersion(host, m) {
   openFileView(host.t, { root: host.repo.root, on: host.repo.on, path: m.path, rev: commitOf(host, m) });
 }
 
-// Get from Revision: the file as the commit has it, under the panel's write lock.
+// Get from Revision: the file as the commit has it, under the panel's write lock. The
+// Rollback snapshot it records first is built in the app's scratch index (ui.js appCopyId),
+// as the compare tab's Get is.
 export function getFromCommit(host, m, cx) {
   if (!usable(host, m) || !host.setBusy(GETTING, cx)) return;
   const repo = host.repo, rev = commitOf(host, m);
   spawnOrUndo(cx, () => host.setBusy(null, cx), async (cx) => {
     let r;
-    try { r = await getFromRevision(repo.git, repo.root, { rev, paths: [m.path], copy: copyId(COPY_KEY) }); }
+    try { r = await getFromRevision(repo.git, repo.root, { rev, paths: [m.path], copy: appCopyId() }); }
     catch (error) { r = { ok: false, err: String(error?.message ?? error) }; }
     host.setBusy(null, cx);
     if (!r.ok) host.failedOn(repo, sentence(host.t, r.msg, r.err) || host.t("ui.gitFailed"), cx);
@@ -273,7 +273,7 @@ export default class CompareFiles {
     if (!takeWrite(this, repo, GETTING)) return;
     cx.spawn(async (cx) => {
       let r;
-      try { r = await getFromRevision(this.git(), repo.root, { rev: this.ref, paths, copy: copyId(COPY_KEY) }); }
+      try { r = await getFromRevision(this.git(), repo.root, { rev: this.ref, paths, copy: appCopyId() }); }
       catch (error) { r = { ok: false, err: String(error?.message ?? error) }; }
       releaseWrite(this);
       this.error = r.ok ? null : sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");

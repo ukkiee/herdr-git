@@ -4,9 +4,14 @@
 // import: node tests it (focus-repo.test.mjs).
 //
 // Herdr tells a mod which pane has the focus but not a mod pane's props, so the tabs and
-// panes are recorded in a shared value, { pane: { root, on } }: each such screen records its
-// own pane (registerTab, from main.js), and newTab and splitPane (ui.js) note which pane
-// tab.new or pane.split added.
+// panes are recorded in a shared value, { pane: { root, on, claim } }: newTab and splitPane
+// (ui.js) note which pane tab.new or pane.split added (noteOpened), and each such screen
+// finds and records its own pane (registerTab, from main.js). The opener puts a key no other
+// screen has in the props (claim) and notes the pane under it, so the screen takes that pane
+// rather than guessing: a guess never takes a recorded pane, and could take another's.
+// No screen takes its entry out when it closes: Herdr closes every copy when the app quits
+// too, and the copy that starts again finds its pane by that entry. A closed pane's entry
+// goes at the next write (rememberTab keeps the panes panes() lists).
 // Without the record a tab has no folder of its own, and the panels would follow the
 // space's folder: the wrong repository once the terminals have moved to another one.
 //
@@ -53,8 +58,8 @@ export function paneRename(added = [], name) {
 
 // ownPaneRename(props, pane, panes, tabs) → the pane.rename a tab's or pane's screen runs on
 // its own pane once it has found it (registerTab, from ui.js claimTab), or null. It covers
-// a pane newTab or splitPane couldn't name: panes() right after tab.new or pane.split may
-// not list it yet. A Diff kept beside (props.beside) goes by its file's name, any other by
+// a pane newTab or splitPane didn't name: panes() right after tab.new or pane.split may
+// not list it yet, or Herdr refused the name then. A Diff kept beside (props.beside) goes by its file's name, any other by
 // its tab's name when someone named the tab (tab.new { name } does; an unnamed tab's name
 // is its position). Only for a pane `panes` lists, and only while it has no name: a name
 // it has, the opener's or one someone gave it, stays.
@@ -68,21 +73,39 @@ export function ownPaneRename(props, pane, panes = [], tabs = []) {
 }
 
 // An entry: { root, on } for a tab of a repository, { root: null, on: null } for a tab of
-// this mod with none (it is recorded only so no other tab takes its pane for its own).
-const entryOf = (root, on) => (str(root) ? { root, on: str(on) } : root === null ? { root: null, on: null } : null);
+// this mod with none (it is recorded only so no other tab takes its pane for its own), and
+// the claim of the screen it is when known. An entry without one (a screen opened without a
+// claim, or a record written before claims) reads the same and is never claimed.
+const entryOf = (root, on, claim) => {
+  const entry = str(root) ? { root, on: str(on) } : root === null ? { root: null, on: null } : null;
+  return entry && str(claim) ? { ...entry, claim } : entry;
+};
 
-// rememberTab(record, added, { root, on }, panes) → the record to store: entries for panes
-// that are gone dropped, malformed ones too, and each added pane noted with the tab's
-// repository (root null: a tab with none; undefined: not noted).
-export function rememberTab(record, added, { root, on } = {}, panes = []) {
+// rememberTab(record, added, { root, on, claim }, panes) → the record to store: entries for
+// panes that are gone dropped, malformed ones too, and each added pane noted with the tab's
+// repository (root null: a tab with none; undefined: not noted) and claim.
+export function rememberTab(record, added, { root, on, claim } = {}, panes = []) {
   const live = new Set(panes.map((p) => p.pane)), out = {};
   for (const [pane, v] of Object.entries(record && typeof record === "object" ? record : {})) {
-    const kept = live.has(pane) && v && typeof v === "object" ? entryOf(v.root, v.on) : null;
+    const kept = live.has(pane) && v && typeof v === "object" ? entryOf(v.root, v.on, v.claim) : null;
     if (kept) out[pane] = kept;
   }
-  const noted = entryOf(root, on);
+  const noted = entryOf(root, on, claim);
   if (noted) for (const pane of added) out[pane] = { ...noted };
   return out;
+}
+
+// noteOpened(record, { before, after, props }) → { added, record } for what tab.new or
+// pane.split just did (ui.js newTab, splitPane). added: this mod's panes in `after` and not
+// in `before` (newPanes). record: the record to store, panes that are gone dropped, and the
+// added pane noted with props' repository and claim when there is exactly one. With several
+// there is no telling which is ours: noted under this screen's claim, another screen's pane
+// would be taken by this one, and that screen, finding its pane recorded, never takes it.
+// With none, panes() doesn't list it yet. Either way each screen records its own pane.
+export function noteOpened(record, { before = [], after = [], props = {} } = {}) {
+  const added = newPanes(before, after);
+  const noted = added.length === 1 ? added : [];
+  return { added, record: rememberTab(record, noted, { root: props?.root, on: props?.on ?? null, claim: props?.claim }, after) };
 }
 
 // The screens only ever opened as a tab of their own that have no repository.
@@ -100,14 +123,19 @@ export function isTabScreen(p) {
   return Boolean(p && !p.overlay && (tabRoot(p) || TAB_ONLY.has(p.view)));
 }
 
-// registerTab(record, { props, focused, panes }) → { pane, record } to store for a copy
-// that is a tab's screen, or null when there is nothing to store.
+// registerTab(record, { props, focused, panes }) → { pane, record } for a copy that is a
+// tab's screen and found its pane: record is the record to store, or null when it holds
+// that pane so already. Null when it is no tab's screen or its pane isn't known yet.
 //   props: the copy's props(); its repository is props.root (or props.folder) and
 //   props.on. A dialog or a menu (props.overlay) and a screen without either (a layout
 //   block, the console) are no tab of a repository.
 //   The copy's pane: props.pane when Herdr gives one, and that replaces whatever is
-//   recorded for it. Without it, a guess: the focused pane, when it is the only pane of
-//   its tab, this mod's, and nothing is recorded for it (a tab just opened has the focus).
+//   recorded for it. Else the pane recorded under props.claim (the opener noted it, or this
+//   screen did in a copy before: after the app quits, or a layout switch, copies start
+//   again with the same props, and the entry is still there while the pane keeps its id).
+//   Without either, a guess, and the pane guessed is recorded under props.claim: the
+//   focused pane, when it is the only pane of its tab, this mod's, and nothing is recorded
+//   for it (a tab just opened has the focus).
 //   Never a recorded pane: right after tab.new the focus may still be on the tab before,
 //   which is why the tabs with no repository record themselves too.
 //   A screen newTab opened knows its tab's name (props.tabName), and the guess is then
@@ -118,23 +146,24 @@ export function isTabScreen(p) {
 //   its tab, and the focus may still be on the pane it was split beside.
 export function registerTab(record, { props: p, focused, panes = [], tabs: tabList = [] } = {}) {
   if (!isTabScreen(p)) return null;
-  const repo = entryOf(tabRoot(p), p.on);
+  const repo = entryOf(tabRoot(p), p.on, p.claim);
   const tabs = record && typeof record === "object" ? record : {};
-  const pane = str(p.pane)
+  const pane = str(p.pane) ?? claimed(tabs, panes, p.claim)
     ?? (str(p.tabName) ? paneNamed(tabs, focused, panes, tabList, p.tabName)
       : str(p.beside) ? paneBeside(tabs, focused, panes, p.beside)
         : guessPane(tabs, focused, panes));
   if (!pane) return null;
   const had = tabs[pane];
-  if (had && had.root === repo.root && (had.on ?? null) === repo.on) return null;
-  return { pane, record: rememberTab(tabs, [pane], repo, panes) };
+  const same = had && had.root === repo.root && (had.on ?? null) === repo.on && (had.claim ?? null) === (repo.claim ?? null);
+  return { pane, record: same ? null : rememberTab(tabs, [pane], repo, panes) };
 }
 
-// forgetTab(record, pane) → the record without `pane`, or null when it has no entry.
-export function forgetTab(record, pane) {
-  if (!str(pane) || !record || typeof record !== "object" || !(pane in record)) return null;
-  const { [pane]: _gone, ...rest } = record;
-  return rest;
+// The one pane recorded under `claim` that panes() lists as this mod's. One not listed is
+// an entry of a pane gone (the next write drops it): the screen then guesses.
+function claimed(tabs, panes, claim) {
+  if (!str(claim)) return null;
+  const hits = Object.keys(tabs).filter((pane) => tabs[pane]?.claim === claim && panes.some((p) => p.pane === pane && p.mod === MOD));
+  return hits.length === 1 ? hits[0] : null;
 }
 
 // This mod's unrecorded panes that are alone in their tab.
@@ -154,14 +183,16 @@ function paneNamed(tabs, focused, panes, tabList, name) {
   return hits.find((p) => p.pane === focused?.pane)?.pane ?? null;
 }
 
-// The one unrecorded pane of this mod in the tab that holds `beside`; with several, the
-// focused one of them. A pane of another tab is never taken, even when it has the focus.
-// Once `beside` is gone (closed since, or its id written for another screen), the pane
-// split off may be alone in its tab: the guess for a lone pane.
+// The one unrecorded pane of this mod in the tab that holds `beside`, whichever has the
+// focus; with several, none. The focus tells which pane is newest, not which screen is
+// asking: each screen of two such panes would take the focused one, and the one asking
+// first would record and name the other's pane as its own. A pane of another tab is never
+// taken, even when it has the focus. Once `beside` is gone (closed since, or its id written
+// for another screen), the pane split off may be alone in its tab: the guess for a lone
+// pane.
 function paneBeside(tabs, focused, panes, beside) {
   const tab = panes.find((p) => p.pane === beside)?.tab;
   if (!tab) return guessPane(tabs, focused, panes);
   const hits = panes.filter((p) => p.mod === MOD && p.tab === tab && p.pane !== beside && !tabs[p.pane]);
-  if (hits.length === 1) return hits[0].pane;
-  return hits.find((p) => p.pane === focused?.pane)?.pane ?? null;
+  return hits.length === 1 ? hits[0].pane : null;
 }

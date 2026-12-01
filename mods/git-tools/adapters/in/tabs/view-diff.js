@@ -86,8 +86,8 @@ const SYNTAX = { plain: "foreground", keyword: "ansi5", string: "ansi2", comment
 
 // A colored line as one text per color (diff-syntax.js layers), drawn over each other from
 // the same place, so every column is where a one-color line has it. Pieces side by side
-// don't line up: each text element's width is rounded up to a whole pixel, and a line of 60
-// pieces ends 4 to 5 columns right of where it should.
+// don't line up: a line of 60 pieces ends 4 to 5 columns right of where it should (each text
+// element's width seems to be rounded up to a whole pixel; not confirmed in the source).
 function stacked(parts, palette) {
   return div().relative().flex_1().min_w(0).whitespace_nowrap().overflow_hidden()
     .children(parts.map((p, n) => (n ? div().absolute().top_0().left_0() : div()).text_color(palette[p.kind]).child(p.text)));
@@ -141,13 +141,15 @@ export default class DiffView {
     this.opened = this.overlay ? p : null;
     this.exits = null;
     // The popup's Keep Beside and Open in New Tab close it in the same click that opens
-    // this copy, and a copy opened so gets no answer to a read init starts directly
-    // (docs/herdr-mod-platform.md); one started from a timer answers. Should the first read
-    // still get none, once, a little later, it reads again beside it. A first read that is
-    // only slow (past FIRST_LOOK on a large repository or another machine) then runs
-    // alongside the second: both only read, each draws its diff as it lands and the one
-    // that lands last stays, so a working file can show the older of the two until the
-    // next read (the watch, POLL).
+    // this copy. A new copy's first read started directly in init went unanswered when one
+    // press closed a popup and opened another, and when one command closed a tab of this
+    // mod and opened another, while one started from a timer answered
+    // (docs/herdr-mod-platform.md). This move is the same shape, though untested for that
+    // gap, so the first read starts from a timer. Should it still get no answer, once, a
+    // little later, it reads again beside it. A first read that is only slow (past
+    // FIRST_LOOK on a large repository or another machine) then runs alongside the second:
+    // both only read, each draws its diff as it lands and the one that lands last stays, so
+    // a working file can show the older of the two until the next read (the watch, POLL).
     cx.timer.after(0, (cx) => { if (this.closed) return; this.load(cx); cx.notify(); });
     cx.timer.after(FIRST_LOOK, (cx) => { if (!this.result && !this.closed) { this.loading = false; this.load(cx); } });
     this.follow(cx);

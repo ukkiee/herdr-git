@@ -124,9 +124,11 @@ export function paintSome(job, budget = SLICE) {
 // m: the mode, c: the text that closes it, e: a backslash escapes that text, d: brace depth
 // (CSS) or the indent a block scalar's lines are deeper than (YAML).
 const NORMAL = 0, BLOCK = 1, LONG_STRING = 2, HEREDOC = 3, TAG = 4, TAG_STRING = 5, RAW = 6, FENCE = 7, YAML_BLOCK = 8;
+// In markup, x: the rules a <script> or <style> body is read by, s: what its last line left
+// open (TAG and RAW only).
 const START = Object.freeze({ m: NORMAL, c: "", e: false, d: 0 });
 const state = (m, c = "", e = false, d = 0) => (m === NORMAL && d === 0 ? START : { m, c, e, d });
-const same = (a, b) => a === b || (a.m === b.m && a.c === b.c && a.e === b.e && a.d === b.d);
+const same = (a, b) => a === b || (a.m === b.m && a.c === b.c && a.e === b.e && a.d === b.d && a.x === b.x && (a.s === b.s || (a.s !== undefined && b.s !== undefined && same(a.s, b.s))));
 
 // A colored stretch of the line being read, kept in the job's own list (start, end, kind).
 function mark(job, s, e, kind) {
@@ -179,6 +181,21 @@ function closeAt(text, from, close, escapes) {
     if ((k - 1 - b) % 2 === 0) return k + close.length;
     j = k + 1;
   }
+}
+
+// Whether the quote at i opens $'…': an odd run of "$" before it, $$ being the shell's PID
+// ($$$' is the PID and then $'), and an escaped first "$" a plain character (\$'q').
+function ansiQuote(text, i) {
+  let b = i - 1;
+  while (b >= 0 && text.charCodeAt(b) === 36) b--;
+  return (i - 1 - b - (escaped(text, b + 1) ? 1 : 0)) % 2 === 1;
+}
+
+// Whether the character at i follows an odd run of backslashes.
+function escaped(text, i) {
+  let b = i - 1;
+  while (b >= 0 && text.charCodeAt(b) === 92) b--;
+  return (i - 1 - b) % 2 === 1;
 }
 
 // The index after the name that starts at i.
@@ -253,14 +270,24 @@ function readCode(L, text, st, job) {
     mark(job, 0, n, STRING);
     return text.trim() === st.c ? state(NORMAL, "", false, d) : st;
   }
+  // A script's first line, #!/usr/bin/env node: a comment in every language (#![ in Rust is
+  // an attribute).
+  if (i === 0 && text.charCodeAt(0) === 35 && text.charCodeAt(1) === 33 && (text.charCodeAt(2) === 47 || text.charCodeAt(2) === 32)) {
+    mark(job, 0, n, COMMENT);
+    return state(NORMAL, "", false, d);
+  }
   // prev: the last character that wasn't a space (0 at the start), for regular expressions
   // and member names. after: the kind the next name takes ("class" Name). first: no token
   // yet on this line.
   let prev = 0, prevKeyword = false, after = 0, first = i === 0, head = null;
   // Shell arithmetic, $(( )) and (( )), open on this line: "<<" in it is a shift.
   let arith = 0;
-  // A CSS name before ":" is a property, unless a "{" follows on the line (a:hover {).
-  const lastOpen = L.css ? text.lastIndexOf("{") : -1;
+  // A CSS name before ":" is a property, unless a "{" follows on the line (a:hover {). After
+  // ": " comes a value ($primary: #36f;) until the next "{", "}" or ";".
+  // atRule: in an at-rule's prelude, where a selector may stand (@at-root .x {, @scope (.a)),
+  // but a.b is a module's member (@include mq.up(md)) and #fff after an operator a color.
+  const lastOpen = L.css ? blockOpen(text) : -1;
+  let value = false, atRule = false;
   // No rule at the top holds a declaration ("color: red;"), so one there means the hunk
   // started inside a rule (its context lines usually do) and the depth read so far is short.
   // An SCSS map's "xs: 0," has no ";" and doesn't count.
@@ -287,6 +314,16 @@ function readCode(L, text, st, job) {
       }
       if (f & 1 && lineCommentAt(L, text, i, first)) { mark(job, i, n, COMMENT); break; }
       if (f & 4) {
+        // The shell's $'…' (ANSI-C quoting), where a backslash escapes, \' too.
+        if (L.escapedQuotes && c === 39 && i > 0 && text.charCodeAt(i - 1) === 36 && ansiQuote(text, i)) {
+          const end = closeAt(text, i + 1, "'", true);
+          if (end < 0) { mark(job, i - 1, n, STRING); return state(LONG_STRING, "'", true, d); }
+          mark(job, i - 1, end, STRING);
+          i = end; prev = 34; prevKeyword = false; after = 0; first = false;
+          continue;
+        }
+        // In the shell a quote after an odd run of backslashes is a character: echo \"hi\".
+        if (L.escapedQuotes && i > 0 && text.charCodeAt(i - 1) === 92 && escaped(text, i)) { i++; prev = c; prevKeyword = false; after = 0; first = false; continue; }
         if (L.charQuote && c === 39) {
           // Julia's transpose: x', A[1]', (a)'.
           const before = i > 0 ? text.charCodeAt(i - 1) : 32;
@@ -310,6 +347,11 @@ function readCode(L, text, st, job) {
         }
         if (open >= 0) { prev = 34; prevKeyword = false; after = 0; first = false; continue; }
       }
+    }
+    // A C++ raw string: R"(…)", u8R"x(…)x", over lines.
+    if (L.cppRaw && (c === 82 || c === 117 || c === 85 || c === 76) && !(i > 0 && L.part[text.charCodeAt(i - 1)])) {
+      const end = cppRawAt(text, i, job, d);
+      if (end) { if (typeof end === "object") return end; i = end; prev = 34; prevKeyword = false; first = false; continue; }
     }
     // A raw string: r"…", r#"…"#, br"…".
     if (L.rawStrings && (c === 114 || (c === 98 && text.charCodeAt(i + 1) === 114))) {
@@ -341,6 +383,7 @@ function readCode(L, text, st, job) {
     if (L.at && c === 64 && i + 1 < n && (L.start[text.charCodeAt(i + 1)] || text.charCodeAt(i + 1) >= 128)) {
       const end = nameEnd(L, text, i + 1);
       mark(job, i, end, L.at);
+      if (L.css) atRule = true;
       i = end; prev = 97; first = false;
       continue;
     }
@@ -352,24 +395,29 @@ function readCode(L, text, st, job) {
     }
     // A selector's #id and .class are types, a value's #hex color a number.
     if (L.css) {
-      const selector = d === 0 || first;
+      // A selector: outside every rule, a line's start, or before the line's "{" (".a .b, .c {"
+      // in @media).
+      const beforeOpen = i < lastOpen;
+      const selector = !value && prev !== 58 && (d === 0 || first || beforeOpen || atRule);
       if (c === 35 && L.part[text.charCodeAt(i + 1)]) {
         const end = nameEnd(L, text, i + 1);
-        let hex = d > 0 && [4, 5, 7, 9].includes(end - i);
+        let hex = (value || prev === 58 || (atRule && prev !== 97) || (d > 0 && !beforeOpen)) && [4, 5, 7, 9].includes(end - i);
         for (let k = i + 1; hex && k < end; k++) hex = isHex(text.charCodeAt(k));
         if (hex || selector) mark(job, i, end, hex ? NUMBER : TYPE);
         i = end; prev = 97; first = false;
         continue;
       }
-      if (c === 46 && selector && L.start[text.charCodeAt(i + 1)]) {
+      if (c === 46 && selector && L.start[text.charCodeAt(i + 1)] && !(atRule && i > 0 && L.part[text.charCodeAt(i - 1)])) {
         const end = nameEnd(L, text, i + 1);
         mark(job, i, end, TYPE);
         i = end; prev = 97; first = false;
         continue;
       }
       if (c === 33 && text.startsWith("important", i + 1)) { mark(job, i, i + 10, KEYWORD); i += 10; continue; }
-      if (c === 123) d++;
-      else if (c === 125 && d > 0) d--;
+      if (c === 123) { d++; value = atRule = false; }
+      else if (c === 125) { if (d > 0) d--; value = atRule = false; }
+      else if (c === 59) value = atRule = false;
+      else if (c === 58 && text.charCodeAt(i + 1) === 32) value = true;
     }
     if (isDigit(c) || (c === 46 && isDigit(text.charCodeAt(i + 1)) && prev !== 97) || (L.css && c === 45 && isDigit(text.charCodeAt(i + 1)) && prev !== 97)) {
       const end = numberEnd(text, i, L.digitQuotes);
@@ -386,7 +434,7 @@ function readCode(L, text, st, job) {
       if (!member && j - i <= L.longest) {
         const word = L.caseless ? text.slice(i, j).toLowerCase() : text.slice(i, j);
         if (first) head = L.lineKeywords.get(word) ?? null;
-        if (L.keywords.has(word) || (head && head.has(word)) || (first && L.lead.has(word)) || (L.soft.has(word) && softHere(text, j, L.softBrace))) {
+        if (L.keywords.has(word) || (head && head.has(word)) || (first && L.lead.has(word) && (j === n || text.charCodeAt(j) === 32 || text.charCodeAt(j) === 9)) || (L.soft.has(word) && softHere(text, j, L.softBrace))) {
           kind = KEYWORD;
           after = L.defs.get(word) ?? 0;
           if (after && !nameNext(L, text, j)) after = 0;
@@ -452,6 +500,26 @@ function rawStringAt(text, i, job, d) {
   if (text.charCodeAt(k) !== 34) return 0;
   const close = '"' + "#".repeat(hashes);
   const end = text.indexOf(close, k + 1);
+  if (end < 0) { mark(job, i, text.length, STRING); return state(LONG_STRING, close, false, d); }
+  mark(job, i, end + close.length, STRING);
+  return end + close.length;
+}
+
+// R"delim(…)delim" with an optional u8, u, U or L before it: the index after it, its open
+// state when it runs on, or 0 when none starts at i.
+function cppRawAt(text, i, job, d) {
+  let j = i;
+  if (text.charCodeAt(j) === 117 && text.charCodeAt(j + 1) === 56) j += 2;
+  else if (text.charCodeAt(j) !== 82) j++;
+  if (text.charCodeAt(j) !== 82 || text.charCodeAt(j + 1) !== 34) return 0;
+  const open = text.indexOf("(", j + 2);
+  if (open < 0 || open - j - 2 > 16) return 0;
+  for (let k = j + 2; k < open; k++) {
+    const t = text.charCodeAt(k);
+    if (t === 32 || t === 92 || t === 41 || t === 34) return 0;
+  }
+  const close = ")" + text.slice(j + 2, open) + '"';
+  const end = text.indexOf(close, open + 1);
   if (end < 0) { mark(job, i, text.length, STRING); return state(LONG_STRING, close, false, d); }
   mark(job, i, end + close.length, STRING);
   return end + close.length;
@@ -562,6 +630,25 @@ function regexEnd(text, i) {
   return j;
 }
 
+// The line's last "{" that opens a block: not one in a string or a comment, nor Sass's #{ }.
+function blockOpen(text) {
+  let last = -1, quote = 0;
+  for (let k = 0; k < text.length; k++) {
+    const t = text.charCodeAt(k);
+    if (quote) {
+      if (t === 92) k++;
+      else if (t === quote) quote = 0;
+    } else if (t === 34 || t === 39) quote = t;
+    else if (t === 123) { if (text.charCodeAt(k - 1) !== 35) last = k; }
+    else if (t === 47 && text.charCodeAt(k + 1) === 42) {
+      const end = text.indexOf("*/", k + 2);
+      if (end < 0) break;
+      k = end + 1;
+    } else if (t === 47 && text.charCodeAt(k + 1) === 47 && (k === 0 || text.charCodeAt(k - 1) === 32)) break;
+  }
+  return last;
+}
+
 // "name: value;" from the line's start: a CSS declaration. Not a selector ("a:hover,",
 // "a::before"), nor an SCSS map's entry ("xs: 0," or its last, "lg: 1px) !default;").
 function declaration(L, text) {
@@ -605,7 +692,7 @@ for (const ch of " =>/\"'<") NAME_STOP[ch.charCodeAt(0)] = 1;
 
 function readMarkup(L, text, st, job) {
   const n = text.length;
-  let i = 0, m = st.m, c = st.c;
+  let i = 0, m = st.m, c = st.c, x = st.x ?? null, s = st.s ?? START, attr = "";
   while (i < n) {
     if (m === BLOCK || m === LONG_STRING) {
       const k = text.indexOf(c, i);
@@ -616,9 +703,11 @@ function readMarkup(L, text, st, job) {
       continue;
     }
     if (m === RAW) {
-      const k = text.indexOf(c, i);
-      if (k < 0) return state(RAW, c);
-      i = k; m = NORMAL;
+      const k = closeTag(text, i, c);
+      const end = k < 0 ? n : k;
+      if (x && end > i) s = embedded(x, text, i, end, s, job);
+      if (k < 0) return { m: RAW, c, e: false, d: 0, x, s };
+      i = k; m = NORMAL; x = null; s = START;
       continue;
     }
     if (m === TAG_STRING) {
@@ -631,18 +720,20 @@ function readMarkup(L, text, st, job) {
     const ch = text.charCodeAt(i);
     if (m === TAG) {
       if (ch === 32 || ch === 61) { i++; continue; }
-      if (ch === 62) { i++; m = c ? RAW : NORMAL; continue; }
-      if ((ch === 47 || ch === 63) && text.charCodeAt(i + 1) === 62) { i += 2; m = NORMAL; c = ""; continue; }
+      if (ch === 62) { i++; m = c ? RAW : NORMAL; s = START; if (!c) x = null; continue; }
+      if ((ch === 47 || ch === 63) && text.charCodeAt(i + 1) === 62) { i += 2; m = NORMAL; c = ""; x = null; continue; }
       if (ch === 34 || ch === 39) {
         const k = text.indexOf(text[i], i + 1);
         if (k < 0) { mark(job, i, n, STRING); return state(TAG_STRING, text[i]); }
         mark(job, i, k + 1, STRING);
-        i = k + 1;
+        if (c && (attr === "lang" || attr === "type")) x = bodyRules(c, attr, text.slice(i + 1, k).toLowerCase(), x);
+        i = k + 1; attr = "";
         continue;
       }
       let j = i + 1;
       while (j < n && !(text.charCodeAt(j) < 128 && NAME_STOP[text.charCodeAt(j)])) j++;
       mark(job, i, j, TYPE);
+      if (c) attr = text.slice(i, j).toLowerCase();
       i = j;
       continue;
     }
@@ -656,7 +747,8 @@ function readMarkup(L, text, st, job) {
         while (j < n && !(text.charCodeAt(j) < 128 && NAME_STOP[text.charCodeAt(j)])) j++;
         mark(job, s, j, KEYWORD);
         const name = next === 47 ? "" : text.slice(s, j).toLowerCase();
-        c = name === "script" || name === "style" ? "</" + name : "";
+        c = L.bodies && (name === "script" || name === "style") ? "</" + name : "";
+        x = c ? bodyRules(c, "", "", null) : null;
         m = TAG; i = j;
         continue;
       }
@@ -667,7 +759,43 @@ function readMarkup(L, text, st, job) {
     }
     i++;
   }
+  if ((m === TAG || m === RAW) && c) return { m, c, e: false, d: 0, x, s };
   return m === NORMAL ? START : state(m, c);
+}
+
+// The index of the closing tag c ("</script") from i, in any case (</SCRIPT> too), or -1.
+function closeTag(text, i, c) {
+  for (let k = text.indexOf("</", i); k >= 0; k = text.indexOf("</", k + 2)) {
+    if (text.slice(k, k + c.length).toLowerCase() === c) return k;
+  }
+  return -1;
+}
+
+// The rules a <script> or <style> body is read by, from the tag (close: "</script" or
+// "</style") and its lang or type attribute: JavaScript (TypeScript and JSX too) or JSON for
+// a script, CSS (SCSS and Less too) for a style; null for another language (a template, Sass,
+// Stylus), drawn in one color. x: the rules so far, for an attribute that says nothing.
+const SCRIPT_LANGS = new Set(["js", "jsx", "ts", "tsx", "javascript", "typescript"]);
+
+function bodyRules(close, attr, value, x) {
+  if (close === "</style") {
+    if (attr !== "lang" || !value) return LANGUAGES.get("css");
+    return value === "css" || value === "scss" || value === "less" || value === "postcss" ? LANGUAGES.get("css") : null;
+  }
+  if (!attr) return LANGUAGES.get("js");
+  if (attr === "lang") return SCRIPT_LANGS.has(value) ? LANGUAGES.get("js") : null;
+  if (value.includes("json")) return LANGUAGES.get("json");
+  if (value === "module" || value.endsWith("javascript") || value.endsWith("ecmascript") || value.endsWith("babel") || value.endsWith("typescript")) return LANGUAGES.get("js");
+  return value ? null : x;
+}
+
+// Reads text's columns from..to by the rules x after what state s left open, its marks
+// moved to those columns; what it leaves open.
+function embedded(x, text, from, to, s, job) {
+  const count = job.count;
+  const after = x.read(x, from === 0 && to === text.length ? text : text.slice(from, to), s, job);
+  if (from) for (let k = count; k < job.count; k += 3) { job.marks[k] += from; job.marks[k + 1] += from; }
+  return after;
 }
 
 // ---- Markdown
@@ -795,10 +923,19 @@ function readYaml(L, text, st, job) {
 // block indicator ("|", ">") ending the line opens a block deeper than indent.
 function readValue(L, text, i, job, indent) {
   const n = text.length;
-  let blockAt = -1;
+  // node: a node starts here, where an anchor (&a), alias (*a) or tag (!t) may stand; it
+  // does at the value's start and after "[", "{", "," or ":" in a flow collection.
+  let blockAt = -1, node = true, flow = 0;
   while (i < n) {
     const k = text.charCodeAt(i);
-    if (k === 32 || k === 44 || k === 91 || k === 93 || k === 123 || k === 125 || k === 58 || k === 61) { i++; continue; }
+    if (k === 32) { i++; continue; }
+    if (k === 44 || k === 91 || k === 93 || k === 123 || k === 125 || k === 58 || k === 61) {
+      if (k === 91 || k === 123) flow++;
+      else if ((k === 93 || k === 125) && flow > 0) flow--;
+      node = flow > 0 && k !== 93 && k !== 125;
+      i++;
+      continue;
+    }
     if (k === 35 && (i === 0 || text.charCodeAt(i - 1) === 32)) { mark(job, i, n, COMMENT); break; }
     if (k === 34 || k === 39) {
       if (L.toml && text.charCodeAt(i + 1) === k && text.charCodeAt(i + 2) === k) {
@@ -812,7 +949,7 @@ function readValue(L, text, i, job, indent) {
       const end = closeAt(text, i + 1, text[i], k === 34);
       const stop = end < 0 ? n : end;
       mark(job, i, stop, STRING);
-      i = stop;
+      i = stop; node = false;
       continue;
     }
     let j = i + 1;
@@ -821,12 +958,16 @@ function readValue(L, text, i, job, indent) {
       if (t === 32 || t === 44 || t === 93 || t === 125) break;
       j++;
     }
-    if (k === 38 || k === 42 || k === 33) mark(job, i, j, TYPE);
-    else if ((k === 124 || k === 62) && blockAt < 0 && indent >= 0) blockAt = i;
+    const t = text.charCodeAt(i + 1);
+    if (node && ((k === 38 || k === 42) ? isLetter(t) || isDigit(t) || t === 95 || t === 45 : k === 33 && (t === 33 || t === 60 || isLetter(t)))) {
+      mark(job, i, j, TYPE);
+      node = k !== 42;
+    } else if ((k === 124 || k === 62) && blockAt < 0 && indent >= 0) blockAt = i;
     else {
       const word = text.slice(i, j);
       if (YAML_CONSTANTS.has(word)) mark(job, i, j, CONSTANT);
       else if (isNumber(word)) mark(job, i, j, NUMBER);
+      node = false;
     }
     i = j;
   }
@@ -952,8 +1093,10 @@ const JAVA_KEYWORDS = "abstract assert break case catch class continue default d
 const JS_KEYWORDS = "break case catch class const continue debugger default delete do else enum export extends finally for function if implements import in instanceof interface let new private protected public return static super switch this throw try typeof var void while with yield await";
 
 const SH = {
-  line: ["#"], lineAt: WORD, strings: [DQ_LONG, SQ_RAW_LONG], heredoc: "sh", dollar: "sh", calls: true,
+  line: ["#"], lineAt: WORD, strings: [DQ_LONG, SQ_RAW_LONG], heredoc: "sh", dollar: "sh", escapedQuotes: true, calls: true,
   keywords: "if then else elif fi case esac for select while until do done in function time coproc return exit break continue local export readonly declare typeset unset shift source alias eval exec set trap wait",
+  // Dockerfile instructions, keywords as a line's first word with a space after it: not in
+  // USER=$(whoami) or ENV=production, which assign shell variables.
   lead: "FROM RUN CMD LABEL EXPOSE ENV ADD COPY ENTRYPOINT VOLUME USER WORKDIR ARG ONBUILD STOPSIGNAL HEALTHCHECK SHELL MAINTAINER",
 };
 
@@ -973,7 +1116,7 @@ const FAMILIES = {
     defs: { struct: TYPE, enum: TYPE, union: TYPE },
   },
   cpp: {
-    ...C_COMMENTS, strings: [DQ, SQ], preproc: true, digitQuotes: true, camel: true, caps: true, calls: true,
+    ...C_COMMENTS, strings: [DQ, SQ], preproc: true, digitQuotes: true, cppRaw: true, camel: true, caps: true, calls: true,
     keywords: CPP_KEYWORDS, soft: "override final import module", types: C_TYPES + " char8_t char16_t char32_t", constants: "NULL true false nullptr",
     defs: { struct: TYPE, enum: TYPE, union: TYPE, class: TYPE },
   },
@@ -1065,7 +1208,7 @@ const FAMILIES = {
   },
   sh: SH,
   // PowerShell borrows the shell's editor syntax; <# #> is its block comment.
-  ps: { ...SH, block: [["<#", "#>"]] },
+  ps: { ...SH, block: [["<#", "#>"]], escapedQuotes: false },
   make: {
     line: ["#"], strings: [DQ, SQ], dollar: "make", targets: true,
     lead: "include -include sinclude ifeq ifneq ifdef ifndef else endif define endef export unexport override undefine vpath set alias import mod",
@@ -1130,7 +1273,10 @@ const FAMILIES = {
     constants: "true false null TRUE FALSE NULL",
     defs: { function: FUNCTION, class: TYPE, interface: TYPE, trait: TYPE, enum: TYPE },
   },
-  markup: { read: readMarkup },
+  // HTML (and Vue, Svelte, Astro through it) and SVG read a <script> or <style> body by its
+  // language; in XML they are elements like any other (an Android <style name="…">).
+  markup: { read: readMarkup, bodies: true },
+  xml: { read: readMarkup },
   md: { read: readMarkdown },
   yaml: { read: readYaml },
   // TOML borrows YAML's editor syntax: keys end at "=", strings in """ or ''' run over lines.
@@ -1150,11 +1296,11 @@ const EXTENSIONS = {
 
 // editorLanguage names → a family.
 const NAMES = {
-  js: ["js"], json: ["json"], c: ["c", "h"], cpp: ["cpp", "cc", "cxx", "c++", "hpp", "hh", "hxx", "h++", "inl"], cs: ["cs", "csx"],
+  js: ["js"], json: ["json"], c: ["c"], cpp: ["cpp", "cc", "cxx", "c++", "h", "hpp", "hh", "hxx", "h++", "inl"], cs: ["cs", "csx"],
   java: ["java"], scala: ["scala", "sc"], groovy: ["groovy", "gradle"], go: ["go"], rs: ["rs"], py: ["py", "pyw", "pyi"],
   rb: ["rb", "rake", "gemspec"], sh: ["sh", "bash", "zsh", "fish"], make: ["make", "mk", "mak"], css: ["css"], sql: ["sql"],
   lua: ["lua"], hs: ["hs"], ml: ["ml", "mli"], lisp: ["clj", "lisp", "el", "scm", "ss"], erl: ["erl", "hrl"], r: ["r"],
-  pl: ["pl", "pm"], php: ["php", "phtml"], markup: ["html", "htm", "xhtml", "xml", "svg", "xsd", "rss", "atom"],
+  pl: ["pl", "pm"], php: ["php", "phtml"], markup: ["html", "htm", "xhtml", "svg"], xml: ["xml", "xsd", "rss", "atom"],
   md: ["md", "markdown", "mdown"], yaml: ["yaml", "yml"], properties: ["properties"],
 };
 
@@ -1173,6 +1319,7 @@ function compile(spec) {
     dollar: spec.dollar ?? "", css: Boolean(spec.css), targets: Boolean(spec.targets), charQuote: Boolean(spec.charQuote), rawStrings: Boolean(spec.rawStrings),
     transpose: Boolean(spec.transpose), charSlash: Boolean(spec.charSlash), hashAttributes: Boolean(spec.hashAttributes), toml: Boolean(spec.toml),
     digitQuotes: Boolean(spec.digitQuotes), softBrace: Boolean(spec.softBrace),
+    escapedQuotes: Boolean(spec.escapedQuotes), cppRaw: Boolean(spec.cppRaw), bodies: Boolean(spec.bodies),
     lineKeywords: new Map(Object.entries(spec.lineKeywords ?? {}).map(([head, list]) => [head, words(list)])),
     first: new Uint8Array(128), start: new Uint8Array(128), part: new Uint8Array(128), longest: 0,
   };

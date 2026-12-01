@@ -71,6 +71,8 @@ const O = (name) => `mods/git-tools/icons/theme/foldersOpen/${name}.svg`;
   assert.equal(fileIcon("x.svelte-kit"), F("svelte"));
   assert.equal(fileIcon("store.svelte.ts"), F("svelte"));
   assert.equal(fileIcon("store.svelte.js"), F("svelte"));
+  // In a test folder too: "Svelte" (100) ranks above "Test TypeScript Folder" (50).
+  assert.equal(fileIcon("tests/store.svelte.ts"), F("svelte"));
   // Not a ".svelte" name: "Svelte Config" keeps it.
   assert.equal(fileIcon("svelte.config.js"), F("svelte_config"));
   // "Index" (100) comes before "Svelte" in the source, so it keeps index.svelte.

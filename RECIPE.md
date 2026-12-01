@@ -2284,8 +2284,12 @@ never downloads) builds `icons/theme/` and `icon-theme-data.js` from the source 
 at the pinned commit (`git archive` or GitHub's tarball; its head comment has both
 commands). It refuses another version (the two rule files' SHA-256 are pinned), leaves out
 the four `<type>` rules (IDE file types, not names) and rules whose icon is missing
-(`Groovyfile`), adds each rule's lookup hints and rank, and writes the same bytes for the
-same input (hint lists sorted by code point).
+(`Groovyfile`), replaces the source patterns listed in its `PATTERN_FIXES` (`Svelte`'s
+`.*\.svelte(-kit)(\.[cm]?[jt]s)?` becomes `.*\.svelte(-kit)?(\.[cm]?[jt]s)?`, so `.svelte`
+files get the Svelte icon; every other rule keeps the source's pattern), adds each rule's
+lookup hints and rank, and writes the same bytes for the same input (hint lists sorted by
+code point). It stops when a listed rule's source pattern is not the one written there, its
+kind is neither `file` nor `folder`, or the rule is left out.
 `ICON_THEME_SOURCE=<folder> bun tools/gen-icon-theme.test.mjs` regenerates into a
 temporary folder and compares every byte; without the variable it prints `skip: …`
 and `ok`.

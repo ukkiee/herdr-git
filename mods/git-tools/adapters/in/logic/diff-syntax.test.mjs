@@ -111,6 +111,9 @@ assert.deepEqual(colored("run.sh", ["#!/bin/bash", 'echo "$HOME ${PATH}" $1 ${#a
   [["comment #!/bin/bash"], ['string "$HOME ${PATH}"', "constant $1 ${#a}", "comment # note"], [], ["string it's text"], ["string EOF"],
     ["keyword if", "keyword then", "function foo", "keyword fi"], [], ["string 'multi"], ["string line'"]]);
 assert.deepEqual(colored("Dockerfile", ["FROM node:18 AS build", "RUN npm ci # c"]), [["keyword FROM", "number 18"], ["keyword RUN", "comment # c"]]);
+// "<<" in arithmetic is a shift, not a heredoc.
+assert.deepEqual(colored("run.sh", ["echo $(( x << n ))", "echo done", "n", "(( y <<= 2 ))", "cat <<EOF", "it's", "EOF"]),
+  [[], ["keyword done"], [], ["number 2"], [], ["string it's"], ["string EOF"]]);
 // PowerShell borrows the shell's rules, with <# #> block comments.
 assert.deepEqual(colored("a.ps1", ["<# Don't", "  use #>", "$x = 1 # c"]), [["comment <# Don't"], ["comment use #>"], ["constant $x", "number 1", "comment # c"]]);
 assert.deepEqual(one(".env.local", 'API_KEY="x" # c'), ['string "x"', "comment # c"]);

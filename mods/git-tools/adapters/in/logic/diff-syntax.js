@@ -253,6 +253,8 @@ function readCode(L, text, st, job) {
   // and member names. after: the kind the next name takes ("class" Name). first: no token
   // yet on this line.
   let prev = 0, prevKeyword = false, after = 0, first = i === 0;
+  // Shell arithmetic, $(( )) and (( )), open on this line: "<<" in it is a shift.
+  let arith = 0;
   // A CSS name before ":" is a property, unless a "{" follows on the line (a:hover {).
   const lastOpen = L.css ? text.lastIndexOf("{") : -1;
   // No rule at the top holds a declaration ("color: red;"), so one there means the hunk
@@ -318,7 +320,13 @@ function readCode(L, text, st, job) {
       continue;
     }
     if (L.preproc && c === 35 && first) { i = preprocessor(text, i, job); first = false; prev = 0; continue; }
-    if (L.heredoc && c === 60 && text.charCodeAt(i + 1) === 60) {
+    if (L.heredoc === "sh" && (c === 40 || c === 41) && text.charCodeAt(i + 1) === c) {
+      if (c === 40) arith++;
+      else if (arith > 0) arith--;
+      i += 2; after = 0; prevKeyword = false; prev = c; first = false;
+      continue;
+    }
+    if (L.heredoc && c === 60 && text.charCodeAt(i + 1) === 60 && arith === 0) {
       const h = heredocAt(text, i, L.heredoc === "sh");
       if (h) { heredoc = h.close; i = h.end; prev = 60; first = false; continue; }
     }
@@ -467,14 +475,6 @@ function preprocessor(text, i, job) {
 // shell takes a space before the word; elsewhere "list << item" is an append, so the word
 // follows at once and is quoted or starts with a capital.
 function heredocAt(text, i, shell) {
-  // In the shell, "<<" inside $(( )) or (( )) is a shift.
-  if (shell) {
-    const open = text.lastIndexOf("((", i);
-    if (open >= 0) {
-      const close = text.indexOf("))", open);
-      if (close < 0 || close > i) return null;
-    }
-  }
   let j = i + 2;
   const c = text.charCodeAt(j);
   if (c === 60 || c === 61) return null;

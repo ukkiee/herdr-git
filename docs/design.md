@@ -1066,10 +1066,12 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   - 대화상자(Restore dialog, Interactive Rebase dialog)에서 연 Diff, Commit details와 Stash 탭의 "새 탭에
     Diff 표시", 병합 커밋의 "상위 항목 변경"(부모마다 하나)은 곧바로 탭으로 연다(`openDiff`의 `tab`).
     dialog 위에 dialog가 뜨는지는 확인하지 않았고, 팝업 여럿이 겹쳐 뜨면 앞의 것을 볼 수 없다.
-  - 팝업과 옮긴 pane·탭은 다른 사본이다. 옮긴 쪽은 diff를 다시 읽는다. 옮기는 누름이 같은 mod의 팝업
-    사본을 닫으면서 새 사본을 열므로, 새 사본이 `init`에서 곧바로 띄운 읽기는 답을 받지 못할 수 있다
-    ([플랫폼](herdr-mod-platform.md)). 그래서 Diff 화면은 첫 읽기를 타이머(`cx.timer.after(0)`)에서
-    시작하고, 6초(`FIRST_LOOK`) 뒤에도 읽은 것이 없으면 한 번 더 읽는다.
+  - 팝업과 옮긴 pane·탭은 다른 사본이다. 옮긴 쪽은 diff를 다시 읽는다. 옮기는 누름은 같은 mod의 팝업
+    사본을 닫으면서 새 사본을 연다. [플랫폼](herdr-mod-platform.md)에는 한 누름이 옛 팝업을 닫고 새
+    팝업을 열 때와, 한 명령이 같은 mod의 탭을 닫고 새 탭을 열 때 새 사본이 `init`에서 곧바로 띄운 첫
+    읽기가 답을 받지 못한 경우가 있다. 옮기기에서도 그런지는 확인하지 않았지만 같은 꼴이라 같은 틈이
+    있을 수 있다고 보고, Diff 화면은 첫 읽기를 타이머(`cx.timer.after(0)`)에서 시작하고 6초
+    (`FIRST_LOOK`) 뒤에도 읽은 것이 없으면 한 번 더 읽는다.
   - 팝업 사본은 탭 기록을 하지 않고(`props.overlay`), 닫히면 다른 사본처럼 폴더 감시를 멈추고(`close`)
     쥔 데이터를 놓는다(`main.js` `close`의 `letGo`).
     `letGo`는 한 번뿐이라, 닫힌 사본은 새로 읽지 않고 닫힌 뒤 도착한 읽기 결과도 버린다: `load`의

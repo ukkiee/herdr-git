@@ -104,13 +104,15 @@ export default class DiffView {
     this.opened = this.overlay ? p : null;
     this.exits = null;
     // The popup's Keep Beside and Open in New Tab close it in the same click that opens
-    // this copy, and a copy opened so gets no answer to a read init starts directly
-    // (docs/herdr-mod-platform.md); one started from a timer answers. Should the first read
-    // still get none, once, a little later, it reads again beside it. A first read that is
-    // only slow (past FIRST_LOOK on a large repository or another machine) then runs
-    // alongside the second: both only read, each draws its diff as it lands and the one
-    // that lands last stays, so a working file can show the older of the two until the
-    // next read (the watch, POLL).
+    // this copy. A new copy's first read started directly in init went unanswered when one
+    // press closed a popup and opened another, and when one command closed a tab of this
+    // mod and opened another, while one started from a timer answered
+    // (docs/herdr-mod-platform.md). This move is the same shape, though untested for that
+    // gap, so the first read starts from a timer. Should it still get no answer, once, a
+    // little later, it reads again beside it. A first read that is only slow (past
+    // FIRST_LOOK on a large repository or another machine) then runs alongside the second:
+    // both only read, each draws its diff as it lands and the one that lands last stays, so
+    // a working file can show the older of the two until the next read (the watch, POLL).
     cx.timer.after(0, (cx) => { if (this.closed) return; this.load(cx); cx.notify(); });
     cx.timer.after(FIRST_LOOK, (cx) => { if (!this.result && !this.closed) { this.loading = false; this.load(cx); } });
     this.follow(cx);

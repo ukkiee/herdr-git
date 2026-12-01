@@ -409,7 +409,11 @@ A tab in the shown space, titled with the file name, `background`:
   from `ansi1` (graphite `#3d0007`, paper `#ffd6d6`). Other rows' numbers are `dim`. (Blue,
   not green: red and green rows can't be told apart with red-green color blindness.)
   Hunk headers (`@@ … @@`) on `raised` in `dim`. Git's own
-  `\ No newline at end of file` in `dim`. No syntax colors, no side-by-side view.
+  `\ No newline at end of file` in `dim`. The text is in the file's language colors, the Files
+  preview's: keywords `ansi5`, strings `ansi2`, comments `dim`, functions `ansi4`, types
+  `ansi3`, numbers `ansi1`, constants `ansi6`, the rest `foreground`. A language without
+  rules, a line over 4,000 characters, and a line not colored yet (a large diff's, for a
+  moment after a read) are `foreground`. No side-by-side view.
 - States: the skeleton, `Binary file`, `Contents are identical`, `Empty file`,
   `Can't show this diff.`, and git's words in an error strip.
 

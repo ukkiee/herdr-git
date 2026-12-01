@@ -25,7 +25,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { exec, theme, settings, panes, notify } from "herdr";
-import { openTab, openDiffPopup, splitPane, close, watchSettled, notice, skeleton, skeletonSize, iconButton, button, errorStrip, spacer, fileGlyph, darkLook, WindowedList, sentence } from "../shared/ui.js";
+import { openTab, openDiffPopup, splitPane, close, watchSettled, notice, skeleton, skeletonSize, iconButton, errorStrip, spacer, fileGlyph, darkLook, WindowedList, sentence } from "../shared/ui.js";
 import { oneTimer, spawnOrUndo } from "../logic/later.js";
 import { popupExits } from "../logic/diff-popup.js";
 import { makeGit } from "../../out/git.js";
@@ -234,8 +234,8 @@ export default class DiffView {
     // once the first has moved the diff or closed the popup.
     const exits = () => (this.exits ??= popupExits({ props: this.opened, panes, split: splitPane, openTab, notify, close: () => close(this.overlay), t: this.t }));
     return [
-      ...(this.anchor ? [button("diff-beside", this.t("dialogs.diff.keepBeside"), t, { onClick: () => { exits().keepBeside(); } })] : []),
-      button("diff-new-tab", this.t("dialogs.diff.newTab"), t, { onClick: () => { exits().toTab(); } }),
+      ...(this.anchor ? [iconButton("diff-beside", "beside", t, { title: this.t("dialogs.diff.keepBeside"), onClick: () => { exits().keepBeside(); } })] : []),
+      iconButton("diff-new-tab", "new-tab", t, { title: this.t("dialogs.diff.newTab"), onClick: () => { exits().toTab(); } }),
       iconButton("diff-close", "x", t, { title: this.t("ui.close"), onClick: () => { exits().close(); } }),
     ];
   }

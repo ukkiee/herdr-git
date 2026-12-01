@@ -456,6 +456,14 @@ function preprocessor(text, i, job) {
 // shell takes a space before the word; elsewhere "list << item" is an append, so the word
 // follows at once and is quoted or starts with a capital.
 function heredocAt(text, i, shell) {
+  // In the shell, "<<" inside $(( )) or (( )) is a shift.
+  if (shell) {
+    const open = text.lastIndexOf("((", i);
+    if (open >= 0) {
+      const close = text.indexOf("))", open);
+      if (close < 0 || close > i) return null;
+    }
+  }
   let j = i + 2;
   const c = text.charCodeAt(j);
   if (c === 60 || c === 61) return null;

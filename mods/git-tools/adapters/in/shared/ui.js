@@ -14,7 +14,8 @@ import { fileIcon, folderIcon, darkColor } from "../logic/icon-theme.js";
 import { iconShape, iconDraw } from "../logic/ui-icons.js";
 import { menuWidth, dialogFills, dialogRoom, MENU_CHECK, MENU_GAP } from "../logic/ui-size.js";
 import { skeletonRows, skeletonCount, skeletonFills, skeletonSize, checkSize, HEIGHT as SKELETON_HEIGHT } from "../logic/skeleton.js";
-import { whereFocused, newPanes, rememberTab, registerTab, forgetTab } from "../logic/focus-repo.js";
+import { whereFocused, noteOpened, registerTab, paneRename, ownPaneRename } from "../logic/focus-repo.js";
+import { anchorPane, popupOverlay } from "../logic/diff-popup.js";
 import { watchSettled as watchFolderSettled } from "../../out/folder-watch.js";
 import { spawnOrUndo } from "../logic/later.js";
 import { en as consoleEn, ko as consoleKo } from "../../../core/i18n/messages-console.js";
@@ -283,15 +284,33 @@ export function releaseWrite(screen) {
 // kept in localStorage under `key`, so a copy keeps one file per repository across
 // restarts. Copies of another Herdr app have other ids and never write that file; copies
 // of this app that share the storage take turns under the write lock. Without storage,
-// an id for this run only.
+// an id for this run only. Only for a copy whose props stay the same from one opening to
+// the next (a layout's panels): localStorage is kept per props, so a screen newTab or
+// splitPane opens, whose props carry a new claim each time, takes appCopyId.
 const COPY_ID = /^[0-9a-f]{16,64}$/;
+const newCopyId = () => Array.from({ length: 20 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
 export function copyId(key) {
   try {
     const kept = localStorage.getItem(key);
     if (COPY_ID.test(kept ?? "")) return kept;
   } catch { /* no storage: a new id below */ }
-  const id = Array.from({ length: 20 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+  const id = newCopyId();
   try { localStorage.setItem(key, id); } catch { /* kept for this run only */ }
+  return id;
+}
+
+// appCopyId(): an id of the same kind, one for the whole app, kept in the shared values
+// (Herdr keeps them in the app home), for the screens newTab and splitPane open. With
+// copyId such a screen would make a new id each time it opens, and every id leaves its
+// own scratch index file in the git folder of each repository it wrote to. Copies of
+// another Herdr app have their own shared values, so their own id; the copies of this app
+// all write the one file per repository, taking turns under the write lock.
+const APP_COPY = "git-tools.copy";
+export function appCopyId() {
+  const kept = shared(APP_COPY);
+  if (typeof kept === "string" && COPY_ID.test(kept)) return kept;
+  const id = newCopyId();
+  setShared(APP_COPY, id);
   return id;
 }
 
@@ -416,36 +435,80 @@ export function openTab(view, props = {}, name) {
 // panes() may not show the new pane yet, and the tab's screen records itself (claimTab).
 const TABS = "git-tools.tabs";
 
-// claimTab(props): a tab's screen records its own pane with its repository. Returns the
-// pane recorded, or null (not a tab's screen, or its pane not known yet).
+// A key for the props of a screen newTab or splitPane opens, no other screen's: the opener
+// notes the pane it added under it, and the screen finds that pane by it (focus-repo.js
+// registerTab). It is saved with the tab and the entry outlives the copy (main.js close
+// leaves it), so a copy started again with the same props, after the app quits or a layout
+// switch, finds its pane again while the pane keeps its id.
+const claimKey = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+// claimTab(props): a tab's screen finds its own pane and records it with its repository.
+// Returns that pane, or null (not a tab's screen, or its pane not known yet). It also names
+// the pane when it has no name yet (focus-repo.js ownPaneRename): newTab and splitPane name
+// it only when panes() lists it right after, and a name it has stays, so nothing is named
+// twice.
 export function claimTab(p) {
-  const tabs = spaces().flatMap((s) => s.tabs ?? []).map((tab) => ({ id: tab.id, name: tab.name }));
-  const got = registerTab(shared(TABS), { props: p, focused: focused(), panes: panes(), tabs });
-  if (got) setShared(TABS, got.record);
+  const all = panes();
+  const tabs = spaces().flatMap((s) => s.tabs ?? []).map((tab) => ({ id: tab.id, name: tab.name, named: Boolean(tab.named) }));
+  const got = registerTab(shared(TABS), { props: p, focused: focused(), panes: all, tabs });
+  if (got?.record) setShared(TABS, got.record);
+  namePane(got ? ownPaneRename(p, got.pane, all, tabs) : null);
   return got?.pane ?? null;
 }
 
-// releaseTab(pane): a tab's screen that closes takes its pane out of the record.
-export function releaseTab(pane) {
-  const next = forgetTab(shared(TABS), pane);
-  if (next) setShared(TABS, next);
+// Runs a pane.rename (paneRename, ownPaneRename). The pane is open by now: should Herdr
+// refuse the name, it keeps the mod's id rather than the opening failing (Keep Beside
+// would then leave the popup open over the new pane).
+function namePane(rename) {
+  if (rename) try { run("pane.rename", rename); } catch { /* unnamed */ }
 }
 
-// tabRecorded(pane) → whether the record has `pane`.
+// tabRecorded(pane) → whether the record has `pane`. main.js claims again from render until
+// it does: before the screen has found its pane, and should a write have dropped its entry.
 export function tabRecorded(pane) {
   const record = shared(TABS);
   return Boolean(pane && record && typeof record === "object" && record[pane]);
 }
 
-// The tab's name goes in its props (tabName): the screen finds its own pane by it when
-// several tabs open at once (focus-repo.js registerTab).
+// The tab's name goes in its props (tabName): should panes() not list the pane right
+// after, the screen guesses its own pane by it when several tabs open at once
+// (focus-repo.js registerTab). The pane gets the tab's name too, here or from its screen
+// (claimTab).
 export function newTab(name, props) {
   const before = panes();
-  if (typeof name === "string" && name) props = { ...props, tabName: name };
+  props = { ...props, claim: claimKey() };
+  if (typeof name === "string" && name) props.tabName = name;
   run("tab.new", { name, mod: MOD, props });
-  const after = panes();
-  const record = rememberTab(shared(TABS), newPanes(before, after), { root: props.root, on: props.on ?? null }, after);
+  namePane(paneRename(notePanes(before, props), name));
+}
+
+// splitPane(args, name): pane.split { pane, direction, mod, props } for one of this mod's
+// screens, and, as newTab does, a claim in the props, a first try at recording the pane it
+// added with its repository and that claim, and one at naming it `name` (a tab's name, as
+// tab.new names a tab): a mod pane with no name shows the mod's id. When panes() doesn't
+// list the pane yet, the pane's own screen does both (claimTab). Throws when Herdr refuses
+// the split.
+export function splitPane(args, name = null) {
+  const before = panes();
+  const props = { ...args.props, claim: claimKey() };
+  run("pane.split", { ...args, props });
+  namePane(paneRename(notePanes(before, props), name));
+}
+
+// Records the pane of this mod that wasn't in `before` with the repository and claim of
+// `props` (focus-repo.js noteOpened), and returns the ids of all such panes.
+function notePanes(before, props) {
+  const { added, record } = noteOpened(shared(TABS), { before, after: panes(), props });
   if (JSON.stringify(record) !== JSON.stringify(shared(TABS) ?? {})) setShared(TABS, record);
+  return added;
+}
+
+// openDiffPopup(view, props): the Diff popup (diff-popup.js) of the Diff tab's screen `view`
+// ("diff" or "compare-diff") with `props`, over the window, in the language openDialog
+// gives a dialog. Its anchor is the pane that has the focus now: by the time Keep Beside is
+// pressed the focus may be elsewhere.
+export function openDiffPopup(view, props) {
+  return openOverlay(popupOverlay(view, props, { anchor: anchorPane({ focused: focused(), panes: panes() }), lang: openingLang(props.lang) }));
 }
 
 const MENU_ROW = 28, MENU_PAD = 5, MENU_RULE = 9;

@@ -413,6 +413,15 @@ A tab in the shown space, titled with the file name, `background`:
 - States: the skeleton, `Binary file`, `Contents are identical`, `Empty file`,
   `Can't show this diff.`, and git's words in an error strip.
 
+The same screen shows in two more places: the **Diff popup**, a dialog over the window
+(centered, 0.8 of the window's width and height, the window dimmed behind it, Herdr's
+frame), and a pane right of another pane (Keep Beside), titled with the file's name as a
+Diff tab is: the split names it when `panes()` lists it right after, else its own screen
+does once it finds its pane, and a name the pane has by then (one someone gave it) stays.
+Unnamed, a pane would show the mod's id. In the popup the header ends
+after Refresh with `Keep Beside` (only when a pane had the focus when it opened) and
+`Open in New Tab` as text buttons (28px, `raised`), then `×` (tooltip `Close`).
+
 ### Push dialog
 
 A modal dialog, 760×480, `popover`. Every dialog has a 40px title bar (title semibold,
@@ -777,9 +786,10 @@ Progress bar.
 Both panels follow the focused pane's folder, else the space's folder. A space on
 another machine runs every git command on that machine. A panel opened with
 `props.folder` (and `props.on`) stays on that folder instead. While a tab git-tools
-opened has the focus (a Diff, Compare, History or Update Info tab, or a Commit panel or
-Log tab opened with `props.folder`), the side panels follow that tab's repository (and
-machine); back on a terminal, they follow its folder again.
+opened has the focus (a Diff, Compare, History or Update Info tab, a Commit panel or
+Log tab opened with `props.folder`, or a Diff kept beside a pane), the side panels follow
+that repository (and machine); back on a terminal, they follow its folder again. An open
+Diff popup changes nothing: they follow what had the focus under it.
 
 ### Language
 
@@ -853,7 +863,7 @@ machine); back on a terminal, they follow its folder again.
   the skeleton and nothing checked.
 - **A detached HEAD** shows its warning line for as long as it lasts; Commit stays one
   press (no second confirmation).
-- **Click** a row: selects it. **Double-click**: a file opens its Diff tab, a group or
+- **Click** a row: selects it. **Double-click**: a file opens its Diff popup, a group or
   folder folds. The arrow folds; the checkbox checks.
 - **Checkboxes** start off. A group or folder checks all its files, or unchecks all when
   every one is checked; it shows all / some / none. Checked files stay checked across
@@ -861,7 +871,7 @@ machine); back on a terminal, they follow its folder again.
 - **Keys** (after a click in the list, or once `cmd-k`, Commit in the VCS widget or the VCS
   Operations popup, or Fixup… / Squash Into… opened the panel; not the Changes button):
   ↑ ↓ move, ← folds (or goes to the parent), →
-  unfolds (or goes to the first child), Space checks, Enter opens the Diff tab or folds.
+  unfolds (or goes to the first child), Space checks, Enter opens the Diff popup or folds.
   Tab puts the keyboard in the commit message (not while a Fixup target, which has no
   message box, is set); Shift-Tab in the message comes back to the list.
 - **Right-click** a row: selects it and opens its menu.
@@ -877,7 +887,7 @@ machine); back on a terminal, they follow its folder again.
   succeeds turns Amend off and the group goes; turned on again, it shows the new commit.
   Moving to another repository turns Amend off, and the group goes with it. Its rows are
   never checked and never rolled back: Space does nothing on them. Double-click, Enter,
-  Show Diff and the row menu's Show Diff on one of its files open that commit's Diff tab
+  Show Diff and the row menu's Show Diff on one of its files open that commit's Diff popup
   (`<parent> → <commit>`, as Commit details opens it, a renamed file against its old
   path); on its group row or a folder they fold. A commit with no parent lists every
   file as added; a merge lists what it brought in against its first parent. When
@@ -894,7 +904,7 @@ machine); back on a terminal, they follow its folder again.
 - **Restore Rolled-Back Changes…**: opens the Restore dialog with the newest snapshot
   selected. It is on even when nothing was ever rolled back (the dialog says so), so the
   panel doesn't ask git about snapshots on every read.
-- **Show Diff**: the selected file's Diff tab.
+- **Show Diff**: the selected file's Diff popup.
 - **Commit** (or `cmd-enter` in the message box): commits exactly the checked files as
   they are on disk now, whatever git has staged; everything else staged stays staged.
   Unversioned files are committed too. Hooks run. While it runs the panel reads
@@ -973,7 +983,7 @@ machine); back on a terminal, they follow its folder again.
   its last read again and shows the text the file holds now, in the same editor; a
   hidden panel reads no file.
 - **Right-click** a row or a result: selects it and opens its menu. **Show Diff** (and
-  the preview header's Show Diff) opens the file's Diff tab against HEAD, as the Commit
+  the preview header's Show Diff) opens the file's Diff popup against HEAD, as the Commit
   panel opens a working file. **Copy Path** puts the absolute path on the clipboard
   (with `\` when the folder is written with `\` only). **Copy Relative Path** puts the
   path from the repository root with `/`, or from the panel's folder outside a
@@ -1124,19 +1134,37 @@ machine); back on a terminal, they follow its folder again.
     commits in between are missing). A branch limit alone keeps the lines.
 - **Commit details**: shows the selected commit at once from what the list knows; the
   files and full message follow, the containing branches last. Selecting fast through the
-  list only ever shows the last one. Double-click or Enter on a file opens the Diff tab of
+  list only ever shows the last one. Double-click or Enter on a file opens the Diff popup of
   that commit's change; a folder folds. Keys: ↑ ↓ ← → Enter. Right-click a file: Show Diff.
   The message area scrolls with the wheel to the end of the message, however long, and
   a newly selected commit starts at its top.
 
 ### Diff tab
 
+- Double-click, Enter and Show Diff (menus and buttons) on a file in the Commit panel,
+  the Files panel, Commit details, the Stash tab, a Compare tab, History, Update Info and
+  the branch compare tab open its Diff popup. In it: **Keep Beside** opens the diff in a
+  pane right of the pane that had the focus when the popup opened (usually the terminal
+  the panels follow), titled with the file's name, and closes the popup; **Open in New Tab** opens the Diff tab, named
+  after the file, and closes the popup; **×**, Esc and a click beside the popup close it.
+  With the focus on no pane (a layout block's terminal) there is no Keep Beside. When that
+  pane closed meanwhile, Keep Beside leaves the popup open and posts
+  `Can't keep the diff beside` / `The pane that had the focus when the diff opened is
+  closed. Open in New Tab still works.` (Herdr's words instead when it refuses the split).
+  The pane or tab is another copy: it reads the diff again and starts at the top. The
+  popup takes the keyboard when it opens. Once Keep Beside, Open in New Tab or × has moved
+  the diff or closed the popup, a second click (a double-click) does nothing: one tab or
+  pane opens. A Keep Beside that left the popup open can be pressed again.
+- These open a Diff tab directly: a double-click in the Restore dialog and the Rebasing
+  Commits dialog, `Show Diff in a New Tab` in Commit details, `Show Diff in New Tab` in
+  the Stash tab, and Show Changes to Parents on a merge commit (a tab per parent).
+- While a Diff kept beside has the focus, the panels follow its repository, as for a tab.
 - A working file is compared with HEAD; an unversioned file shows all added, a deleted
   one all removed. A commit's file is compared with the commit's first parent; a first
   commit shows all added. A file the commit renamed (opened from Commit details) is
   compared with the file it was under its old path, so only the changed lines show;
   renamed and nothing else, the body reads `Renamed only: contents are identical`.
-- Keys (after a click): ↑ ↓ one line, PageUp PageDown (and Space, Shift-Space) a page,
+- Keys (after a click; in the popup at once): ↑ ↓ one line, PageUp PageDown (and Space, Shift-Space) a page,
   Home End, ← → 8 columns sideways. Mouse wheel scrolls; a sideways swipe or
   shift-wheel scrolls sideways.
 - A working file's tab follows the file. It reads again when the folder watch on the
@@ -1516,7 +1544,7 @@ out adapters (`makeGit`, the locks, the bus) directly; an out adapter never impo
 screen. A file's name is unique across the folders, so the rest of this brief names files
 alone. Every `*.test.mjs` sits beside the module it tests; one that reads several
 files sits with them (`commit-move`, `commit-press` in `adapters/in/panels/`;
-`screen-fields`, `space-tab-reads`, `ui-ids` in `adapters/in/shared/`).
+`screen-fields`, `space-tab-reads`, `tab-storage`, `ui-ids` in `adapters/in/shared/`).
 
 ```text
 mods/git-tools/
@@ -1560,7 +1588,7 @@ copy's locks (`locks.releaseAll()`) before the screen's own `close`:
 | `files` | `view-files.js` | layout block `files` |
 | `log` | `view-log.js` (+ `log-branches.js`, `log-filters.js`, `log-list.js`, `log-details.js`) | layout block `git-log` |
 | `log-button` | `view-log-button.js` | layout block `git-log-button` |
-| `diff` | `view-diff.js` | `tab.new { name, mod, props }` |
+| `diff` | `view-diff.js` | Diff popup: dialog 0.8×0.8 of the window, not modal (`openDiffPopup` in `ui.js`); Keep Beside: `pane.split { pane, direction: "right", mod, props }`, then `pane.rename { pane, name }`; Open in New Tab and a dialog's Diff: `tab.new { name, mod, props }` |
 | `push` | `view-push.js` | modal dialog 760×480 |
 | `rollback` | `view-rollback.js` | modal dialog 520×460 |
 | `restore` | `view-restore.js` | modal dialog 760×480 |
@@ -1573,7 +1601,7 @@ copy's locks (`locks.releaseAll()`) before the screen's own `close`:
 | `vcs-ops` | `view-vcs-ops.js` | popup 300 wide, as tall as its rows |
 | `console` | `view-console.js` | space tab, one per space |
 | `compare-files`, `compare-branches` | `view-compare-files.js`, `view-compare-branches.js` | space tab, one per kind (`space-tabs.js`) |
-| `compare-diff`, `compare-file` | `view-compare-files.js` | `tab.new { name, mod, props }` |
+| `compare-diff`, `compare-file` | `view-compare-files.js` | `compare-diff` as `diff`; `compare-file`: `tab.new { name, mod, props }` |
 | `revision-tree`, `history`, `update-info` | `view-revision-tree.js`, `view-history-tab.js`, `view-update-info.js` | space tab, one per kind |
 | `conflicts` | `view-conflicts.js` | modal dialog 760×460 |
 | `merge-revisions` | `view-merge-revisions.js` | modal dialog 1100×680 |
@@ -1602,10 +1630,14 @@ unseen until an error shows, as the card is only as tall as what it holds. The
 conflict dialogs' questions are a 460px card over the dialog on a dark veil, as tall as
 what it holds.
 
-For a git-tools tab (a screen with `props.root` or `props.folder` and no
-`props.overlay`), `main.js`
+For a git-tools tab or pane (a screen with `props.root` or `props.folder` and no
+`props.overlay`, so never a Diff popup), `main.js`
 records the tab's pane with its repository (`claimTab` in `init`, again from `render`
-while it isn't recorded, `releaseTab` in `close`).
+while the record lacks its pane, nothing in `close`; see `git-tools.tabs` below). A screen that finds its pane
+there also names it when it has no name yet (`ownPaneRename`): a Diff kept beside after its
+file, any other after its tab when the tab is named, so a tab's pane header reads the tab's
+name, not the mod's id. `newTab` and `splitPane` name the pane first when `panes()` lists
+it right after; a name the pane has stays.
 
 A screen is a plain class: `init(props, cx)`, `render(cx)`, and optionally
 `command(name, cx)`, `event(e, cx)`, `close(cx)`, and `serve(e, cx)` (a dialog's request
@@ -1730,7 +1762,10 @@ shows it: with `<folder name>: ` in front when the screen no longer shows `repo`
 `takeWrite(screen, repo, work)` → bool (takes the lock with the work and its words, sets
 `screen.busy` to the work and `screen.held`), `releaseWrite(screen)`,
 `copyId(key)` (the copy's id for its scratch index: lower-case hex kept in
-`localStorage` under `key`, or made for the run without storage);
+`localStorage` under `key`, or made for the run without storage), `appCopyId()` (the
+same kind of id, one for the app, kept in the shared value `git-tools.copy`: for the
+screens `newTab` and `splitPane` open, whose props, and so whose `localStorage`, are new
+each time; the compare tabs' Get and Get from Revision in Commit details use it);
 dialog requests: `ASK_WITHIN` (3000), `askOwner(screen, action, args, who, cx, done)`
 (from a dialog; `done(r, cx)` gets `{ ok, err, moved? }`, or `{ ok: false, err,
 unheard: true }` when the owner didn't take it in time),
@@ -1742,7 +1777,11 @@ broadcasts `changed` when the write succeeded or `changed: true`, hands the fail
 success there leaves its strip alone), answers the dialog with git's words cut at 4,000
 characters); `scriptedRepo(git, root)` → Promise of
 true when `git config --local --type=bool --get gittools.scripted` says `true`;
-`openDialog(view, props, { width, height })`, `openTab(view, props, name)`;
+`openDialog(view, props, { width, height })`, `openTab(view, props, name)`,
+`openDiffPopup(view, props)` (the Diff popup, its anchor the pane focused now), `splitPane(args, name)`
+(`pane.split`, noting and naming the pane it added as `newTab` does: `pane.rename` to `name` when
+`paneRename` finds the pane; a refused rename is ignored; when `panes()` doesn't list the
+pane yet, the pane's screen names it from `claimTab`);
 `openMenu(bus, items, { width, at, lang })` → Promise of the picked `value` or null (`bus`: the
 opening copy's, `this.bus` on a screen, `host.bus` in a Log panel part; `at`: `{ x, y }`
 in window coordinates, a mouse event's `position`, passed to `openOverlay` as its `at`),
@@ -1820,16 +1859,26 @@ takes the element's id where the text can change under a resting pointer (Commit
 Amend Commit, Push naming another branch, every `button` and `iconButton`): it names the
 element `<id>~<a short hash of the text>`, and a new text drops the old tooltip and
 builds a new one at the next rest. `git-tools.tabs`:
-`{ <pane id>: { root, on } }`, the git-tools tabs and the repository each was opened on
-(`focus-repo.js`: `registerTab`, `forgetTab`, `whereFocused`); `location()` in `ui.js`
-follows a recorded pane's repository while it has the focus. A pane id is Herdr's
-`props().pane` when there is one, else the focused pane when it is the only git-tools
-pane of its tab and not recorded yet. A tab `newTab` opened carries its name in
-`props.tabName`, and its screen takes the one unrecorded lone git-tools pane of a tab of
-that name (with several, the focused one of them), never another tab's: tabs opened one
-after another (Show Changes to Parents) each record their own pane while the focus is on
-the last. `newTab` also notes the pane `tab.new` added (`panes()` before and after).
-Panes that closed drop out on the next write.
+`{ <pane id>: { root, on, claim } }`, the git-tools tabs and the repository each was opened on
+(`focus-repo.js`: `noteOpened`, `registerTab`, `whereFocused`); `location()` in `ui.js`
+follows a recorded pane's repository while it has the focus. `newTab` and `splitPane` put a
+key no other screen has in the screen's props (`props.claim`, saved with the tab) and note
+the pane `tab.new` or `pane.split` added (`panes()` before and after) under it, when there
+is exactly one; they name it too, after the tab or the file. A screen's pane is Herdr's
+`props().pane` when there is one, else the pane recorded under its claim, else a guess,
+recorded under its claim: the focused pane when it is the only git-tools pane of its tab
+and not recorded yet. A guess never takes a recorded pane. A tab `newTab` opened carries
+its name in `props.tabName`, and the guess takes the one unrecorded lone git-tools pane of a
+tab of that name (with several, the focused one of them), never another tab's: tabs opened
+one after another (Show Changes to Parents) each record their own pane while the focus is
+on the last.
+A Diff kept beside a pane is recorded too: its props carry the pane it was split beside
+(`props.beside`), and the guess takes the one unrecorded git-tools pane of that pane's tab,
+none when there are several (with that pane gone, the lone-pane guess), never another
+tab's. An entry without a claim reads the same and is never claimed.
+No screen takes its pane out when it closes: `close` runs when the app quits too, and a
+copy started again with the same props (the app restarted, or a layout switch) finds its
+pane by its claim while the pane keeps its id. Panes that closed drop out on the next write.
 
 **A dialog's write.** Push, Rollback, Restore, New Branch and Delete Branch never run a git write
 themselves. The dialog calls `askOwner`, which posts a `request` to `props.owner` and
@@ -1909,9 +1958,10 @@ repositories):
 | `git-compare.js`, `git-revision.js`, `git-worktree.js` | comparisons, patches, Get from, Show Changes to Parents (`parentDiffs`); a revision's files, history, child commits; new worktrees and Checkout Tag or Revision |
 | `git-patch.js` | `readPatchFiles(text)` (pure: a patch's files, statuses and names as `git apply -p1` takes them), `applyPatch(git, root, { file, paths })` (checked files only, always named with `--include`, in parts when there are many; a 3-way retry; conflicts from `ls-files -u`), `READ_LIMIT`, `readMayBeCut(text)` (the 1 MiB read limit in UTF-8 bytes), `homePath(typed, home)` (a leading `~` or `~/` as that machine's home), `changesCommit(git, root, { paths, message })` (a commit of the checked local changes on HEAD, no ref) |
 | `git-console.js`, `log-menus.js`, `log-select.js`, `log-options.js`, `branch-order.js`, `vcs-ops.js`, `ui-icons.js` | console records, with a URL's credentials hidden; the Log panel's menus; picking commits; graph and view options; branch order and favorites (the widget popup's favorites first) and the Branch tree's rows (`treeRows`, a tag's row made when asked for); the VCS Operations popup's items; UI icons |
-| `ui-size.js`, `focus-repo.js` | `textWidth`, `menuWidth`, `menuChecks`, `menuStates`, `MENU_TEXT`, `HINT_TEXT`, `MENU_GAP`, `MENU_CHECK`, `belowSpot`, `pressSpot`, `sideOf`, `dialogFills`, `dialogRoom`, `ERROR_BOX`, `ERROR_ROOM`, `widgetBlockWidth`; `whereFocused`, `newPanes`, `rememberTab`, `isTabScreen`, `registerTab`, `forgetTab` |
+| `ui-size.js`, `focus-repo.js` | `textWidth`, `menuWidth`, `menuChecks`, `menuStates`, `MENU_TEXT`, `HINT_TEXT`, `MENU_GAP`, `MENU_CHECK`, `belowSpot`, `pressSpot`, `sideOf`, `dialogFills`, `dialogRoom`, `ERROR_BOX`, `ERROR_ROOM`, `widgetBlockWidth`; `whereFocused`, `newPanes`, `rememberTab`, `noteOpened(record, { before, after, props })` → `{ added, record }` (the new panes' ids, and the record with the pane noted under `props.claim` when they hold exactly one), `isTabScreen`, `registerTab` (→ `{ pane, record }`, `record` null when nothing changes), `paneRename(added, name)` → `{ pane, name }` for `pane.rename` when the new panes' ids hold exactly one and the name isn't empty, else null, `ownPaneRename(props, pane, panes, tabs)` → the same for a screen naming the pane it found, only while `panes()` lists that pane with no name: a Diff kept beside (`props.beside`) after its file, any other after its tab when the tab is named, else null |
 | `recent.js` | `keepRecent(map, key, value, limit)` (the newest last; past `limit` the oldest go: what a panel keeps of the folders it left), `takeRecent(map, key)` (taken out as it is used), `moveRecent(map, from, kept, to, limit)` (a move: the folder come back to is taken out before the one left goes in, so `limit` folders are kept besides the one shown), `firstBatch({ commits, seen, through }, batch)` → the Commit list's first `batch` commits, or null under No Merges with merges left out past one batch (where they end in git's order is lost) |
 | `diff-colors.js` | `DARK_ROW` (0.12: a row's lightness on a dark background), `LIGHT_ROW` (0.92: on a light one), `rowColor(color, dark)` → `#rrggbb` (a Diff tab row: `color`'s hue at full saturation and that lightness; a gray stays gray; null for what isn't `#rgb`, `#rrggbb`, `#rrggbbaa` or `rgb(…)`) |
+| `diff-popup.js` | `POPUP_SIZE` (0.8: the Diff popup's share of the window's width and height), `anchorPane({ focused, panes })` → the focused pane as `panes()` lists it, or null (the pane Keep Beside splits), `popupOverlay(view, props, { anchor, lang })` → the `openOverlay` spec (a dialog, not modal, `POPUP_SIZE` each way, the props with `view`, `anchor` and `lang`), `movedProps(props)` (the props without `overlay`, `anchor`, `lang`), `besideSplit(props, panes)` → `{ pane, direction: "right", mod, props }` with `beside` the anchor, or null once the anchor is gone, `diffName(props)` → the file's name (`""` without a path), `newTabOf(props)` → `{ view, props, name }` (`diffName`), `popupExits(host)` → `{ keepBeside, toTab, close }`, each returning whether it did anything (Keep Beside splits, passing `diffName` for the pane's name, then closes, or posts `dialogs.diff.besideFailed` and stays; Open in New Tab opens the tab then closes; once one has moved the diff or closed the popup, none does anything more) |
 | `skeleton.js` | `HEIGHT` (720: the height a list fills before its column is measured), `ROOM` (24: the empty end of a bar that takes a row's rest), `LEAD` (the fixed places `slot`, `check`, `icon`, `file`, `mark`, `dot`: their width and what stands in for them), `skeletonRows(specs, { height })` → `[{ height, left, right, gap, pieces }]` (a skeleton list's rows from a screen's description of its real rows, as many as the height shows plus one; `ui.js` `skeleton` draws them), `skeletonCount(specs, height)` (that many rows without the pieces: a new height redraws only when it changes), `skeletonFills(specs)` (whether a section fills, so the height is measured), `skeletonSize(id)` (what a screen keeps for one list: the element id and the measured height), `checkSize(size)` (the size when it came from `skeletonSize` or is left out, else an error naming what it got) |
 | `popup-press.js` | `SAME_PRESS` (200 ms: a press this soon after the popup's answer is the press that closed it), `popupPress({ now })` → `{ opened, closed(shown), opens }` (whether a press on the control that opened a popup opens it or only closes it; a popup whose answer never comes costs one press) |
 | `hand-over.js` | `handOver(key, value)`, `takeOver(key)` (what an opener has read, handed to the popup it opens without copying it; one slot, emptied when taken) |
@@ -1983,13 +2033,13 @@ filter or read run everywhere.
 - The Files panel takes no commands.
 
 **Herdr and UI functions used.** `herdr`: `exec`, `run` (`layout.toggle`,
-`layout.select`, `layout.show`, `tab.new`), `props`, `nextCommand`, `theme`, `settings`,
+`layout.select`, `layout.show`, `tab.new`, `pane.split`, `pane.rename`), `props`, `nextCommand`, `theme`, `settings`,
 `layout`, `spaces`, `panes`, `focused`, `watchFolder`, `readTextFile` (the Files panel's
 preview, a compare Diff tab's working-tree side, the Conflicts dialog's working-tree file,
 Apply Patch's patch file, and the app home's `console.jsonl` and `settings.json`),
 `openOverlay` (with `at` for the Push dialog's ▾ menu), `closeOverlay`, the app action
 `overlay.close` (Esc; answered with `on_action`), `shared`,
-`setShared` (keys `git-tools.bus`, `git-tools.lock`, `git-tools.lang`, `git-tools.menu-rows`, `git-tools.menus`
+`setShared` (keys `git-tools.bus`, `git-tools.copy`, `git-tools.lock`, `git-tools.lang`, `git-tools.menu-rows`, `git-tools.menus`
 and `git-tools.tabs`), `window` (its `platform`, for reading the system language, the
 Files panel's folder reads and Reveal in Finder) and `settings().dark` (Herdr's look, for
 the dark icon variants only when the theme's color can't be read). Also
@@ -2031,7 +2081,10 @@ before its first write, under the Rollback's write lock:
    `<git dir>/git-tools-rollback-index-<copy>`. `<copy>` is the id of the Commit panel copy
    that runs the Rollback (or Restore): 20 random lower-case hex digits made once and kept
    in that copy's `localStorage` (`commit.copy`), or made for the run when there is no
-   storage. Copies of another Herdr app have other ids, so none of them writes this file;
+   storage. A compare tab's Get and Get from Revision in Commit details take the app's
+   id instead (`appCopyId`, the shared value `git-tools.copy`): a tab's props carry a
+   new claim each time it opens, and `localStorage` is kept per props, so an id kept there
+   would be new, and leave one more file, each time. Copies of another Herdr app have other ids, so none of them writes this file;
    copies of one app that share the storage take turns under the write lock. `record`
    and `restore` take the id as an argument and refuse anything but lower-case hex, and
    a missing id, before any git call:
@@ -2512,6 +2565,10 @@ in English.
 | `dialogs.diff.empty` | `Empty file` | `빈 파일` |
 | `dialogs.diff.cutLines` | `This diff is too large to show in full: it stops after {n} lines.` | `Diff가 너무 커서 전부 표시할 수 없습니다. {n}줄까지만 표시합니다.` |
 | `dialogs.diff.cutChars` | `This diff is too large to show in full: it stops after {n} characters.` | `Diff가 너무 커서 전부 표시할 수 없습니다. {n}자까지만 표시합니다.` |
+| `dialogs.diff.keepBeside` | `Keep Beside` | `옆에 두기` |
+| `dialogs.diff.newTab` | `Open in New Tab` | `새 탭으로 열기` |
+| `dialogs.diff.besideFailed` | `Can't keep the diff beside` | `Diff를 옆에 둘 수 없습니다` |
+| `dialogs.diff.anchorGone` | `The pane that had the focus when the diff opened is closed. Open in New Tab still works.` | `Diff를 열 때 포커스가 있던 pane이 닫혔습니다. 새 탭으로는 열 수 있습니다.` |
 | `dialogs.rollback.title` | `Rollback Changes` | `변경 내용 롤백` |
 | `dialogs.rollback.run` | `Rollback` | `롤백` |
 | `dialogs.rollback.running` | `Rolling back…` | `롤백 중…` |
@@ -2715,7 +2772,8 @@ in English.
   `refs/git-tools/deleted-branches`. Each Rollback leaves the
   emptied file `<git dir>/git-tools-rollback-index-<copy>` (65 bytes in a SHA-1
   repository, 89 in a SHA-256 one) in the git folder, one for each Commit panel copy that
-  rolled back or restored there. A history edit writes `rebase-merge/gittools-vars` in
+  rolled back or restored there, and one for the app's id once a compare tab's Get or
+  Get from Revision ran there. A history edit writes `rebase-merge/gittools-vars` in
   the git folder while its rebase runs or is stopped (the new messages and the picked
   paths, as shell assignments); git removes it with that folder when the rebase ends.
   Restore
@@ -2723,11 +2781,11 @@ in English.
   is written only by a deleted branch's Restore, putting back that branch's
   `branch.<name>.remote` and `.merge`. The Files panel writes nothing.
 - **Outside the mod folder**: the clipboard (Copy Revision Number, Copy Path, Copy
-  Relative Path, Create Patch to the clipboard), six keys of the app
+  Relative Path, Create Patch to the clipboard), seven keys of the app
   home's `shared.json` (through `setShared`): `git-tools.bus` (the last 8 events),
-  `git-tools.lock` (`{}` when nothing writes), `git-tools.lang` (`"en"` or `"ko"`),
-  `git-tools.menu-rows` (the open menu's settled rows), `git-tools.menus` (the open menus' count) and `git-tools.tabs` (the open git-tools tabs'
-  panes and repositories), `localStorage`, and the app home's `git-tools/` folder:
+  `git-tools.copy` (the app's scratch index id, `appCopyId`), `git-tools.lock` (`{}` when nothing writes), `git-tools.lang` (`"en"` or `"ko"`),
+  `git-tools.menu-rows` (the open menu's settled rows), `git-tools.menus` (the open menus' count) and `git-tools.tabs` (the git-tools tabs'
+  panes and repositories; a closed pane's entry stays until the next write), `localStorage`, and the app home's `git-tools/` folder:
   `console.jsonl` (at most 512 KiB), `settings.json`, and a `git-tools-result.XXXXXXXX`
   file (mode 0600) while a merge result is saved or a clipboard patch is applied, removed
   after. Create Patch to a file writes where the person says, on the space's machine. The
@@ -3112,12 +3170,14 @@ in English.
   (its id from `localStorage`, `commit.copy`), reused by every snapshot and Restore it
   runs there: a repository keeps one small file per id that rolled back or restored in
   it. Copies with the same props share their storage and so one id and one file; a copy
-  without storage makes a new id each run, so it leaves one more file per run.
+  without storage makes a new id each run, so it leaves one more file per run. The
+  compare tabs and Get from Revision share the app's one id (`git-tools.copy`) and its
+  file.
 - The file is per copy because the write lock is per Herdr app (shared state): two apps
   on different machines rolling back the same repository at the same moment would
   otherwise write one file between each other's steps and record the wrong tree. With
   their own files they don't meet; copies of one app share an id only when they share
-  storage, and then the lock makes them take turns. Two apps can still hold the same id
+  storage or take the app's id, and then the lock makes them take turns. Two apps can still hold the same id
   when Herdr's app home is copied to another computer or kept in sync between two: if such apps roll back the same repository at the same
   moment, their snapshots can get mixed up. The tree is still checked outside
   the recorded paths (it must be HEAD), and a mismatch stops the Rollback with
@@ -3330,7 +3390,7 @@ Each line is one check: do what it says, see what follows.
 **Offline**
 
 1. Run `bun layout.test.mjs` and `bun install.test.mjs` at the root, `bun <file>` for
-   every `*.test.mjs` in `mods/git-tools` (73 files), `bun tools/gen-icon-theme.test.mjs`
+   every `*.test.mjs` in `mods/git-tools` (75 files), `bun tools/gen-icon-theme.test.mjs`
    and `bun tools/docs.test.mjs`: each exits 0 and prints `ok` (`docs: pass` for the last; the
    icon theme's after `skip: …` unless `ICON_THEME_SOURCE` is set). `node layout.test.mjs`
    and `node install.test.mjs` pass too: the install runs on node.
@@ -3358,15 +3418,21 @@ runs it before both steps.
 6. Change two files and add a new one: within about 2 s the Commit panel lists them,
    modified in `ansi4` under Changes, the new one in `ansi1` under Unversioned Files.
 7. Check one modified file and the new file: the group checkboxes show "some".
-8. Select a file, press Show Diff: a tab named after the file opens with
-   `HEAD → Working Tree`, red and blue rows and line numbers.
+8. Select a file, press Show Diff: a Diff popup opens over the window (0.8 of its width
+   and height) with `HEAD → Working Tree`, red and blue rows and line numbers, and
+   `Keep Beside`, `Open in New Tab` and `×` after Refresh; ↓ scrolls it at once. Press
+   Open in New Tab: a tab named after the file opens with the same diff, its pane header
+   reading the file's name too, and the popup closes; a double-click there opens one tab. Show Diff again, then Keep Beside: the diff stands in a pane right of the
+   pane that had the focus, titled with the file's name, and the popup closes; with that pane focused, the Log panel
+   follows the diff's repository. Show Diff again, then Esc, then again and a click
+   beside it: each closes it.
 9. Type a message, press Commit: `git show --stat HEAD` lists exactly the two checked
    files; the other modified file is still modified; the message and checks clear.
 10. The Log panel (`cmd-shift-g`) shows the new commit on top with a ring on its dot,
     without Refresh.
 11. Click the commit: Commit details shows its two files, message,
     `<hash> · <date> · <author> <email>`, then `In 1 branch: main` (or the branches).
-12. Double-click a file there: a Diff tab opens comparing `<parent> → <hash>`.
+12. Double-click a file there: a Diff popup opens comparing `<parent> → <hash>`.
 13. Turn Amend on with the box empty: it fills with the last message; edit it, Commit:
     the commit count is the same, the hash and message changed. Type `draft`, turn Amend
     on (the last message replaces it) and off again: the box says `draft`; the same after
@@ -3406,7 +3472,8 @@ runs it before both steps.
 28. Right-click a commit: the menu has Copy Revision Number (the clipboard then holds the
     full hash), Checkout Revision (HEAD row reads `HEAD (<hash>)`), New Branch… (dialog
     titled `Create Branch from <hash>`).
-29. Right-click a file in Commit details → Show Diff: its Diff tab opens.
+29. Right-click a file in Commit details → Show Diff: its Diff popup opens; → Show Diff in
+    a New Tab: its Diff tab opens.
 
 **Elsewhere**
 
@@ -3648,7 +3715,8 @@ two emails, and one author reached only by a tag)
 
 **Diff tab follows the file**
 
-100. Open a modified file's Diff tab from the Commit panel, then change the file from a
+100. Open a modified file's Diff tab from the Commit panel (Show Diff, then Open in New
+     Tab), then change the file from a
      terminal (`echo more >> <file>`): the tab shows the new line within a few seconds,
      without Refresh. `git checkout -- <file>` there turns it to
      `Contents are identical`.
@@ -3741,8 +3809,8 @@ renamed `docs/guide.md` to `manual.md`)
      then its files without checkboxes; its tooltip is the full hash. The buttons read
      `Amend Commit` and `Amend Commit and Push…`. Turn Amend off: the group goes and the
      buttons read `Commit` and `Commit and Push…`.
-121. Double-click `manual.md` in the group: a Diff tab `<parent> → <commit>` reading
-     `renamed from docs/guide.md`. Select `b`, press Show Diff: its Diff tab of that
+121. Double-click `manual.md` in the group: a Diff popup `<parent> → <commit>` reading
+     `renamed from docs/guide.md`. Select `b`, press Show Diff: its Diff popup of that
      commit.
 122. With the keyboard, ↓ from the changed files goes into the group; Space on its rows
      does nothing. With the group row selected, Rollback… opens with every changed file
@@ -3778,7 +3846,7 @@ conflicting file, and an ignored folder `node_modules`)
      500 entries: `File list limited to 500 entries per folder and 5,000 total`.
 131. Click a row, then ↑ ↓ move, → unfolds a folder or goes to its first child, ← folds
      or goes to the parent, Enter folds or previews; Esc closes the preview.
-132. Right-click the modified file: Show Diff opens its Diff tab `HEAD → Working Tree`;
+132. Right-click the modified file: Show Diff opens its Diff popup `HEAD → Working Tree`;
      Copy Path puts its absolute path on the clipboard, Copy Relative Path its path from
      the repository root; Reveal in Finder shows it selected in Finder. An ignored
      file's menu has no Show Diff.
@@ -3881,7 +3949,7 @@ conflicting file, and an ignored folder `node_modules`)
      Stash. Create Stash: the changes are gone and the Commit panel's head shows `Commit`
      and `Stash`.
 161. Open the Stash tab: the row shows the message, date and branch; its files show below;
-     double-clicking a file opens its Diff tab (an untracked file of an `Include untracked`
+     double-clicking a file opens its Diff popup (an untracked file of an `Include untracked`
      stash too).
 162. Press Apply: the changes are back and the stash stays. Press Pop on it: it is gone,
      and with no stash left the tab row goes back to Commit alone.
@@ -4245,9 +4313,12 @@ and `b.txt` and a new file `c.txt`)
 268. In a space whose terminal has `cd`'d into another repository, Pull and look at the
      `Update Info` tab: the Branch tree, the Commit panel and the VCS widget show that
      repository while the tab has the focus; click the terminal: they follow it. The
-     same with a Diff tab, a Compare tab, History up to, and Show Repository at Revision.
-     The app home's `shared.json` has the tab's pane under `git-tools.tabs` until the tab
-     closes.
+     same with a Diff tab, a Diff kept beside a pane, a Compare tab, History up to, and
+     Show Repository at Revision.
+     The app home's `shared.json` has the tab's pane under `git-tools.tabs`; after the tab
+     closes, its entry goes once another git-tools tab or pane opens. Keep two files' Diffs
+     beside one terminal, quit the app and start it again: with either Diff focused, the
+     panels show that Diff's repository, and `git-tools.tabs` still has both panes.
 269. With an untracked file at a path an older commit has, Hard Reset to that commit:
      Restore Rolled-Back Changes… lists `Reset` with that file; move HEAD back and Restore
      brings the file back.

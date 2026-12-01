@@ -31,8 +31,12 @@ Rollback snapshot을 골라 파일을 되살리는 창.
 _Avoid_: 히스토리 창, 복구 창
 
 **Diff tab**:
-파일 하나의 차이를 보여 주는 space의 탭.
+파일 하나의 차이를 보여 주는 space의 탭. Diff popup의 Open in New Tab이 열고, 대화상자에서 연 Diff는 곧바로 이 탭으로 열린다.
 _Avoid_: diff 창, 비교 뷰
+
+**Diff popup**:
+파일을 더블클릭하거나 Show Diff를 누르면 창 위에 뜨는 Diff. 머리줄의 Keep Beside(옆에 두기)가 열 때 포커스가 있던 pane 오른쪽의 pane으로, Open in New Tab(새 탭으로 열기)이 Diff tab으로 옮기고, ×와 Esc와 바깥 클릭이 닫는다.
+_Avoid_: diff 창, 미리보기 창, 빠른 보기
 
 **Push dialog**:
 푸시될 커밋을 보여 주고 푸시를 확정하는 창.

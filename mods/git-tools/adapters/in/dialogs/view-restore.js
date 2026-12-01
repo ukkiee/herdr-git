@@ -191,7 +191,8 @@ export default class RestoreView {
     if (!snapshot || r?.folder) return false;
     // A file with only its staging rolled back shows that staging's change: the snapshot
     // itself holds none for it (git-snapshot.js listSnapshots, `staging`).
-    openDiff({ root: this.root, on: this.on, path: r.item.path, commit: r.item.staging ?? snapshot.hash, status: r.item.status });
+    // A tab, not a Diff popup: whether a popup opens over this dialog isn't known.
+    openDiff({ root: this.root, on: this.on, path: r.item.path, commit: r.item.staging ?? snapshot.hash, status: r.item.status }, { tab: true });
     return true;
   }
 

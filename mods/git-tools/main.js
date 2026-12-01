@@ -32,7 +32,7 @@
 
 import { View, div } from "gpui-kit";
 import { props, nextCommand, theme } from "herdr";
-import { subscribe, broadcast, lockSide, LOCK_BEAT, UNKNOWN, openCommitPanel, close, speakAs, fixedLang, rememberedLang, rememberLang, readSystemLang, claimTab, releaseTab, tabRecorded } from "./adapters/in/shared/ui.js";
+import { subscribe, broadcast, lockSide, LOCK_BEAT, UNKNOWN, openCommitPanel, close, speakAs, fixedLang, rememberedLang, rememberLang, readSystemLang, claimTab, tabRecorded } from "./adapters/in/shared/ui.js";
 import { isTabScreen } from "./adapters/in/logic/focus-repo.js";
 import { letGo } from "./adapters/in/logic/let-go.js";
 import { translator } from "./core/i18n/i18n.js";
@@ -100,7 +100,7 @@ export const VIEWS = {
   "commit": Commit, // Commit panel: the `changes` block of the git-tools layout
   "log": Log, // Log panel: the `git-log` block of the git-tools layout
   "log-button": LogButton, // Git button: the `git-log-button` block right of the tab bar
-  "diff": Diff, // Diff tab: tab.new { mod, props }
+  "diff": Diff, // a file's diff: Diff popup (openOverlay, the default), a pane beside (pane.split) or a Diff tab (tab.new), each { mod, props }
   "push": Push, // Push dialog
   "rollback": Rollback, // Rollback dialog
   "restore": Restore, // Restore dialog
@@ -111,7 +111,7 @@ export const VIEWS = {
   "files": Files, // Files panel: the `files` block of the git-tools layout
   "console": Console, // Git console tab: tab.new { mod, props } (view-console.js openConsole)
   "compare-files": CompareFiles, // working tree, local and version compare tabs (space-tabs.js)
-  "compare-diff": FileDiff, // one file between two revisions: tab.new { mod, props }
+  "compare-diff": FileDiff, // one file between two revisions: opens as "diff" does
   "compare-file": FileView, // one file read only: tab.new { mod, props }
   "compare-branches": CompareBranches, // branch compare tab (space-tabs.js)
   "conflicts": Conflicts, // Conflicts dialog (view-conflicts.js openConflicts)
@@ -284,7 +284,9 @@ export default class GitTools extends View {
     this.events.stop(UNKNOWN);
     // First and synchronous: the 250 ms may run out in the screen's own close.
     this.locks.releaseAll();
-    releaseTab(this.tabPane);
+    // The pane's entry in git-tools.tabs stays: close runs when the app quits too, and the
+    // copy that starts again finds its pane by that entry (ui.js claimTab). A closed pane's
+    // entry goes at the next write of the record.
     // The calls still waiting let go of their deadlines, and the clock's timer goes.
     this.clock.close();
     // The screen's own close first (it answers a menu, releases an editor), then what the

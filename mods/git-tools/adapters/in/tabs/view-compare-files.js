@@ -22,7 +22,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, Editor, EditorState } from "gpui-base";
 import { exec, theme, settings, readTextFile } from "herdr";
-import { tip, ROW, ICON, uiGlyph, fileGlyph, folderGlyph, darkLook, row, toolbar,spacer, iconButton, notice, skeleton, skeletonSize, errorStrip, openMenu, openTab, broadcast, takeWrite, releaseWrite, writeBlock, copyId, sentence, WindowedList, panelFrame } from "../shared/ui.js";
+import { tip, ROW, ICON, uiGlyph, fileGlyph, folderGlyph, darkLook, row, toolbar,spacer, iconButton, notice, skeleton, skeletonSize, errorStrip, openMenu, openTab, openDiffPopup, broadcast, takeWrite, releaseWrite, writeBlock, appCopyId, sentence, WindowedList, panelFrame } from "../shared/ui.js";
 import { makeGit } from "../../out/git.js";
 import { readTurns } from "../logic/read-turns.js";
 import { buildRows } from "../../../core/domain/tree.js";
@@ -38,8 +38,6 @@ const short = (hash) => String(hash ?? "").slice(0, SHORT);
 const INDENT = 14;
 const POLL = 10000;
 const FIRST_LOOK = 6000; // ms: the first read still unanswered then is made again once
-// The scratch index of the Rollback snapshots this copy records before a Get (ui.js copyId).
-const COPY_KEY = "compare.copy";
 const PREVIEW_CHARS = 400000;
 const GETTING = { key: "compare.getting" };
 
@@ -68,10 +66,13 @@ export function openVersionsCompare(t, { root, on = null, from, to }) {
 }
 
 // One file from revision `from` to revision `to` (null: the working file); reverse: the
-// other way round. oldPath: its name in `from` when renamed since. A new tab each time,
-// as Show Diff opens one. name: the tab's name (default: the file's).
-export function openFileDiff({ root, on = null, path, from, to = null, oldPath = null, reverse = false, name }) {
-  openTab("compare-diff", { root, on, path, from, commit: to, oldPath, reverse }, name ?? path.split("/").pop());
+// other way round. oldPath: its name in `from` when renamed since. In a Diff popup over the
+// window (diff-popup.js), as view-diff.js openDiff opens one, or with tab: true in a new tab
+// each time. name: the tab's name (default: the file's).
+export function openFileDiff({ root, on = null, path, from, to = null, oldPath = null, reverse = false, name }, { tab = false } = {}) {
+  const props = { root, on, path, from, commit: to, oldPath, reverse };
+  if (tab) openTab("compare-diff", props, name ?? path.split("/").pop());
+  else openDiffPopup("compare-diff", props);
 }
 
 // rev: a commit (Open Repository Version) or null (the file on disk: Edit Source).
@@ -127,8 +128,9 @@ export function beforeWithLocal(host, m, cx) {
   withParent(host, m, cx, (repo, p) => openFileDiff({ root: repo.root, on: repo.on, path: m.path, from: p.parent, oldPath: p.path }));
 }
 
-// Show Changes to Parents: the picked commit's file against its parent, a tab per parent
-// of a merge commit (git-compare.js parentDiffs).
+// Show Changes to Parents: the picked commit's file against its parent in a Diff popup, or
+// a tab per parent of a merge commit (git-compare.js parentDiffs): popups would open one
+// over another.
 export function changesToParents(host, m, cx) {
   if (!usable(host, m)) return;
   const repo = host.repo, commit = commitOf(host, m);
@@ -141,7 +143,7 @@ export function changesToParents(host, m, cx) {
     const diffs = parentDiffs({ commit, parents: p.parents, path: m.path, from: fromOf(m) });
     for (const d of diffs) {
       const name = diffs.length > 1 ? host.t("compare.revisionFileTab", { name: d.path.split("/").pop(), rev: short(d.from) }) : undefined;
-      openFileDiff({ root: repo.root, on: repo.on, path: d.path, from: d.from, to: d.to, oldPath: d.oldPath, name });
+      openFileDiff({ root: repo.root, on: repo.on, path: d.path, from: d.from, to: d.to, oldPath: d.oldPath, name }, { tab: diffs.length > 1 });
     }
     cx.notify();
   });
@@ -157,13 +159,15 @@ export function repositoryVersion(host, m) {
   openFileView(host.t, { root: host.repo.root, on: host.repo.on, path: m.path, rev: commitOf(host, m) });
 }
 
-// Get from Revision: the file as the commit has it, under the panel's write lock.
+// Get from Revision: the file as the commit has it, under the panel's write lock. The
+// Rollback snapshot it records first is built in the app's scratch index (ui.js appCopyId),
+// as the compare tab's Get is.
 export function getFromCommit(host, m, cx) {
   if (!usable(host, m) || !host.setBusy(GETTING, cx)) return;
   const repo = host.repo, rev = commitOf(host, m);
   spawnOrUndo(cx, () => host.setBusy(null, cx), async (cx) => {
     let r;
-    try { r = await getFromRevision(repo.git, repo.root, { rev, paths: [m.path], copy: copyId(COPY_KEY) }); }
+    try { r = await getFromRevision(repo.git, repo.root, { rev, paths: [m.path], copy: appCopyId() }); }
     catch (error) { r = { ok: false, err: String(error?.message ?? error) }; }
     host.setBusy(null, cx);
     if (!r.ok) host.failedOn(repo, sentence(host.t, r.msg, r.err) || host.t("ui.gitFailed"), cx);
@@ -269,7 +273,7 @@ export default class CompareFiles {
     if (!takeWrite(this, repo, GETTING)) return;
     cx.spawn(async (cx) => {
       let r;
-      try { r = await getFromRevision(this.git(), repo.root, { rev: this.ref, paths, copy: copyId(COPY_KEY) }); }
+      try { r = await getFromRevision(this.git(), repo.root, { rev: this.ref, paths, copy: appCopyId() }); }
       catch (error) { r = { ok: false, err: String(error?.message ?? error) }; }
       releaseWrite(this);
       this.error = r.ok ? null : sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
@@ -388,13 +392,17 @@ export class FileDiff extends DiffView {
     super.init(p, cx);
   }
 
+  // As DiffView.load: a closed copy neither reads nor keeps what lands after, and so starts
+  // no read again from `again` either.
   load(cx) {
+    if (this.closed) return;
     if (this.loading) { this.again = true; return; }
     if (!this.root || !this.path || !this.from) { this.result = { ok: false }; this.error = { err: "This tab has no file to show.", msg: { key: "dialogs.diff.noFileTab", args: {} } }; return; }
     this.loading = true; this.again = false;
     spawnOrUndo(cx, () => { this.loading = false; }, async (cx) => {
       try {
         const r = await readFileDiff(makeGit(exec, this.on, { wait: this.wait }), this.root, { from: this.from, to: this.commit, path: this.path, oldPath: this.oldPath, reverse: this.reverse });
+        if (this.closed) return;
         if (r.ok || !this.result?.ok) this.apply(r);
         this.error = r.ok || !r.err ? null : { err: r.err };
       } catch (error) {

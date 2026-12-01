@@ -105,9 +105,13 @@ export default class DiffView {
     // The popup's Keep Beside and Open in New Tab close it in the same click that opens
     // this copy, and a copy opened so gets no answer to a read init starts directly
     // (docs/herdr-mod-platform.md); one started from a timer answers. Should the first read
-    // still get none, once, a little later, it reads again beside it.
-    cx.timer.after(0, (cx) => { this.load(cx); cx.notify(); });
-    cx.timer.after(FIRST_LOOK, (cx) => { if (!this.result) { this.loading = false; this.load(cx); } });
+    // still get none, once, a little later, it reads again beside it. A first read that is
+    // only slow (past FIRST_LOOK on a large repository or another machine) then runs
+    // alongside the second: both only read, each draws its diff as it lands and the one
+    // that lands last stays, so a working file can show the older of the two until the
+    // next read (the watch, POLL).
+    cx.timer.after(0, (cx) => { if (this.closed) return; this.load(cx); cx.notify(); });
+    cx.timer.after(FIRST_LOOK, (cx) => { if (!this.result && !this.closed) { this.loading = false; this.load(cx); } });
     this.follow(cx);
     // A popup takes the keyboard: the arrows and page keys scroll it at once.
     if (this.overlay) this.handle.focus();
@@ -115,7 +119,9 @@ export default class DiffView {
 
   // ---- reading
 
+  // A closed copy neither reads nor keeps what lands after: letGo emptied it (main.js close).
   load(cx) {
+    if (this.closed) return;
     if (this.loading) { this.again = true; return; }
     // error: { err, msg } (msg when it is ours), worded as it is drawn: a tab's language
     // can change after it opens.
@@ -124,6 +130,7 @@ export default class DiffView {
     spawnOrUndo(cx, () => { this.loading = false; }, async (cx) => {
       try {
         const r = await readDiff(makeGit(exec, this.on, { wait: this.wait }), this.root, { path: this.path, commit: this.commit, status: this.status, oldPath: this.oldPath });
+        if (this.closed) return;
         // A failed read keeps the diff that was read before; git's words go in the strip.
         if (r.ok || !this.result?.ok) this.apply(r);
         this.error = r.ok || !r.err ? null : { err: r.err, msg: r.msg };

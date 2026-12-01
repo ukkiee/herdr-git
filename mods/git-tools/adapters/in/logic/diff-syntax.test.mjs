@@ -138,6 +138,10 @@ assert.deepEqual(colored("run.sh", ['echo "((" ; cat <<EOF', "x $y", "EOF", "ech
 assert.deepEqual(colored("a.ps1", ["<# Don't", "  use #>", "$x = 1 # c"]), [["comment <# Don't"], ["comment use #>"], ["constant $x", "number 1", "comment # c"]]);
 // 1'2' in the shell is two words joined, not a number with a separator.
 assert.deepEqual(colored("run.sh", ["x=1'2'", "echo next", "echo 'q'"]), [["number 1", "string '2'"], [], ["string 'q'"]]);
+// A Dockerfile instruction needs a space or the line's end after it: USER=x assigns.
+assert.deepEqual(colored(".env", ["USER=$(whoami)", "ENV=production", "SHELL=/bin/zsh"]), [[], [], []]);
+assert.deepEqual(colored("Dockerfile", ["USER app", "ENV A=1"]), [["keyword USER"], ["keyword ENV", "number 1"]]);
+assert.deepEqual(colored("Makefile", ["else", "endif"]), [["keyword else"], ["keyword endif"]]);
 // A quote after an odd run of backslashes is a character.
 assert.deepEqual(colored("run.sh", ['echo \\"hi\\" > out', "next=1", "echo don\\'t stop", "next line", 'echo \\\\"real" x']), [[], ["number 1"], [], [], ['string "real"']]);
 assert.deepEqual(one(".env.local", 'API_KEY="x" # c'), ['string "x"', "comment # c"]);

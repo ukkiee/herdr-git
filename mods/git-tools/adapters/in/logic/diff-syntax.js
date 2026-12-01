@@ -395,7 +395,7 @@ function readCode(L, text, st, job) {
       if (!member && j - i <= L.longest) {
         const word = L.caseless ? text.slice(i, j).toLowerCase() : text.slice(i, j);
         if (first) head = L.lineKeywords.get(word) ?? null;
-        if (L.keywords.has(word) || (head && head.has(word)) || (first && L.lead.has(word)) || (L.soft.has(word) && softHere(text, j, L.softBrace))) {
+        if (L.keywords.has(word) || (head && head.has(word)) || (first && L.lead.has(word) && (j === n || text.charCodeAt(j) === 32 || text.charCodeAt(j) === 9)) || (L.soft.has(word) && softHere(text, j, L.softBrace))) {
           kind = KEYWORD;
           after = L.defs.get(word) ?? 0;
           if (after && !nameNext(L, text, j)) after = 0;
@@ -963,6 +963,8 @@ const JS_KEYWORDS = "break case catch class const continue debugger default dele
 const SH = {
   line: ["#"], lineAt: WORD, strings: [DQ_LONG, SQ_RAW_LONG], heredoc: "sh", dollar: "sh", escapedQuotes: true, calls: true,
   keywords: "if then else elif fi case esac for select while until do done in function time coproc return exit break continue local export readonly declare typeset unset shift source alias eval exec set trap wait",
+  // Dockerfile instructions, keywords as a line's first word with a space after it: not in
+  // USER=$(whoami) or ENV=production, which assign shell variables.
   lead: "FROM RUN CMD LABEL EXPOSE ENV ADD COPY ENTRYPOINT VOLUME USER WORKDIR ARG ONBUILD STOPSIGNAL HEALTHCHECK SHELL MAINTAINER",
 };
 

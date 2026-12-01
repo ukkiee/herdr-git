@@ -678,17 +678,20 @@ function readYaml(L, text, st, job) {
   if (st.m === YAML_BLOCK) {
     if (i === n || i > st.d) { mark(job, 0, n, STRING); return st; }
   }
-  const indent = i;
   if (i === n) return START;
   const c = text.charCodeAt(i);
   if (c === 35) { mark(job, i, n, COMMENT); return START; }
   if (c === 91 && text.charCodeAt(n - 1) === 93 && !text.includes(",")) { mark(job, i, n, TYPE); return START; }
+  // A block scalar's lines are deeper than its key, or than the line when it has none: the
+  // block of "- run: |" ends at the item's next key, two columns right of the dash.
+  let indent = i;
   while ((text.charCodeAt(i) === 45 || text.charCodeAt(i) === 63) && (text.charCodeAt(i + 1) === 32 || i + 1 === n)) { i += 2; while (text.charCodeAt(i) === 32) i++; }
+  const keyAt = i;
   // A key: up to ": " (or ":" at the end, or " = " in TOML), quoted or plain.
   const q = text.charCodeAt(i);
   if (q === 34 || q === 39) {
     const end = closeAt(text, i + 1, text[i], q === 34);
-    if (end > 0 && colonNext(text, end)) { mark(job, i, end, KEYWORD); i = text.indexOf(":", end) + 1; }
+    if (end > 0 && colonNext(text, end)) { mark(job, i, end, KEYWORD); i = text.indexOf(":", end) + 1; indent = keyAt; }
   } else if (i < n && q !== 123 && q !== 91 && q !== 38 && q !== 42 && q !== 33 && q !== 124 && q !== 62) {
     let j = i;
     for (; j < n; j++) {
@@ -701,7 +704,7 @@ function readYaml(L, text, st, job) {
       let e = j;
       while (e > i && text.charCodeAt(e - 1) === 32) e--;
       mark(job, i, e, KEYWORD);
-      i = j + 1;
+      i = j + 1; indent = keyAt;
     }
   }
   // The value: strings, comments, anchors and tags, words that are numbers or constants.

@@ -266,8 +266,10 @@ function readCode(L, text, st, job) {
   let prev = 0, prevKeyword = false, after = 0, first = i === 0, head = null;
   // Shell arithmetic, $(( )) and (( )), open on this line: "<<" in it is a shift.
   let arith = 0;
-  // A CSS name before ":" is a property, unless a "{" follows on the line (a:hover {).
+  // A CSS name before ":" is a property, unless a "{" follows on the line (a:hover {). After
+  // ": " comes a value ($primary: #36f;) until the next "{", "}" or ";".
   const lastOpen = L.css ? text.lastIndexOf("{") : -1;
+  let value = false;
   // No rule at the top holds a declaration ("color: red;"), so one there means the hunk
   // started inside a rule (its context lines usually do) and the depth read so far is short.
   // An SCSS map's "xs: 0," has no ";" and doesn't count.
@@ -361,10 +363,13 @@ function readCode(L, text, st, job) {
     }
     // A selector's #id and .class are types, a value's #hex color a number.
     if (L.css) {
-      const selector = d === 0 || first;
+      // A selector: outside every rule, a line's start, or before the line's "{" (".a .b, .c {"
+      // in @media).
+      const beforeOpen = i < lastOpen;
+      const selector = !value && (d === 0 || first || beforeOpen);
       if (c === 35 && L.part[text.charCodeAt(i + 1)]) {
         const end = nameEnd(L, text, i + 1);
-        let hex = d > 0 && [4, 5, 7, 9].includes(end - i);
+        let hex = (value || (d > 0 && !beforeOpen)) && [4, 5, 7, 9].includes(end - i);
         for (let k = i + 1; hex && k < end; k++) hex = isHex(text.charCodeAt(k));
         if (hex || selector) mark(job, i, end, hex ? NUMBER : TYPE);
         i = end; prev = 97; first = false;
@@ -377,8 +382,10 @@ function readCode(L, text, st, job) {
         continue;
       }
       if (c === 33 && text.startsWith("important", i + 1)) { mark(job, i, i + 10, KEYWORD); i += 10; continue; }
-      if (c === 123) d++;
-      else if (c === 125 && d > 0) d--;
+      if (c === 123) { d++; value = false; }
+      else if (c === 125) { if (d > 0) d--; value = false; }
+      else if (c === 59) value = false;
+      else if (c === 58 && text.charCodeAt(i + 1) === 32) value = true;
     }
     if (isDigit(c) || (c === 46 && isDigit(text.charCodeAt(i + 1)) && prev !== 97) || (L.css && c === 45 && isDigit(text.charCodeAt(i + 1)) && prev !== 97)) {
       const end = numberEnd(text, i, L.digitQuotes);

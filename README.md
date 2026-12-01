@@ -115,8 +115,15 @@ restored after that). `git config --remove-section gittools` drops the favorites
   Tag, are numbered 1 to 9 and 0: press a number to run that row.
 - **Progress bar**: while git-tools runs a git write (a commit, a pull, a push, a
   fetch…) the bottom of the Commit panel and the Log panel names it over a sliding bar.
-- **Diff tab**: one file's unified diff with line numbers, opened from any panel. A
-  working file's tab follows the file as it changes.
+- **Diff popup**: double-click a file, or press Enter or Show Diff on it, in the Commit
+  panel, the Files panel, Commit details, the Stash tab or a compare, History or Update
+  Info tab, and its diff opens over the window. **Keep Beside** moves it to a pane right
+  of the pane that had the focus, **Open in New Tab** to a Diff tab; ×, Esc or a click
+  outside closes it. While a diff kept beside has the focus, the panels show its
+  repository.
+- **Diff tab**: one file's unified diff with line numbers, in the file's syntax colors.
+  A working file's diff follows the file as it changes. A double-click in the Restore
+  and Rebasing Commits dialogs opens it directly.
 
 ### User filter
 
@@ -304,7 +311,9 @@ Herdr. git's own messages are shown as git writes them.
   checked. While a text is searched with Match Case off, or letters typed in the User
   popup are in force (and no text is searched with Match Case on), it also matches
   `Bob`: git has one case setting for the text and the authors.
-- Diffs are unified only: no side-by-side view, no syntax colors. In the Commit panel a
+- Diffs are unified only: no side-by-side view. A line over 4,000 characters stays one
+  color, and on a line with Hangul, CJK or emoji, text of another color after them can
+  sit a little right of its column. In the Commit panel a
   renamed file lists as a deleted file and an added file, and the added file's diff is
   the whole file.
 - The Merge Revisions dialog's middle pane is drawn, not an editor with colored lines:

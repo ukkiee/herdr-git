@@ -43,6 +43,8 @@ assert.deepEqual(colored("a.js", ["const s = `a ${b}", "c`; /* open", "  still *
   [["keyword const", "string `a ${b}"], ["string c`", "comment /* open"], ["comment still */", "function x"]]);
 // JSX and TSX: the slash of a closing tag starts no regular expression.
 assert.deepEqual(colored("a.tsx", ['return <li><a href="/x">x</a></li>;', "<p>Hello <b>world</b></p>"]), [["keyword return", 'string "/x"'], ["type Hello"]]);
+// Nor a slash in JSX text after "}" or a tag's ">"; after "=>" it does.
+assert.deepEqual(colored("a.tsx", ["<span>{count}/{total}</span>", "<span>/</span>", "xs.filter((s) => /^a/.test(s));"]), [[], [], ["function filter", "string /^a/", "function test"]]);
 
 // Python.
 assert.deepEqual(colored("a.py", ["@decorator", "def run(self, n=10):", '    """doc', '    more"""', "    return None if n > 0 else MAX_SIZE  # c", "class Foo(Base):", "    match x:", "match = re.match(x)"]),

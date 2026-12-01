@@ -76,7 +76,9 @@ const ROW_COST = 16;
 
 // diffSyntax(path) → the rules for the file's language, or null when there are none.
 export function diffSyntax(path) {
-  return LANGUAGES.get(editorLanguage(path)) ?? null;
+  const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+  const dot = name.lastIndexOf(".");
+  return (dot > 0 ? BY_EXTENSION.get(name.slice(dot + 1)) : undefined) ?? LANGUAGES.get(editorLanguage(path)) ?? null;
 }
 
 // paintJob(syntax, rows) → a paint of the Diff tab's rows ([{ kind, text }], text with its
@@ -909,18 +911,39 @@ const FAMILIES = {
     defs: { class: TYPE, interface: TYPE, enum: TYPE, trait: TYPE },
   },
   go: {
-    ...C_COMMENTS, strings: [TRIPLE_DQ, DQ, SQ, BACKTICK_RAW], calls: true,
-    keywords: "break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var let guard protocol extension enum class self Self throws deinit mutating inout fileprivate associatedtype",
+    ...C_COMMENTS, strings: [DQ, SQ, BACKTICK_RAW], calls: true,
+    keywords: "break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var",
     types: "bool byte complex64 complex128 error float32 float64 int int8 int16 int32 int64 rune string uint uint8 uint16 uint32 uint64 uintptr any comparable",
     constants: "true false nil iota",
-    defs: { func: FUNCTION, type: TYPE, class: TYPE, protocol: TYPE, enum: TYPE, extension: TYPE },
+    defs: { func: FUNCTION, type: TYPE },
+  },
+  swift: {
+    ...C_COMMENTS, strings: [TRIPLE_DQ, DQ], at: FUNCTION, camel: true, caps: true, calls: true,
+    keywords: "associatedtype class deinit enum extension fileprivate func import init inout internal let operator private precedencegroup protocol public rethrows static struct subscript typealias var break case catch continue default defer do else fallthrough for guard if in repeat return throw switch where while as is try await async throws actor self Self super",
+    soft: "open mutating nonmutating override final lazy weak unowned required convenience dynamic indirect optional some any nonisolated get set willSet didSet",
+    constants: "true false nil",
+    defs: { func: FUNCTION, class: TYPE, struct: TYPE, enum: TYPE, protocol: TYPE, extension: TYPE, actor: TYPE, typealias: TYPE },
+  },
+  proto: {
+    ...C_COMMENTS, strings: [DQ, SQ], camel: true,
+    keywords: "syntax edition package import public weak option message enum service rpc returns stream oneof map reserved repeated optional required extend extensions to max",
+    types: "double float int32 int64 uint32 uint64 sint32 sint64 fixed32 fixed64 sfixed32 sfixed64 bool string bytes",
+    constants: "true false",
+    defs: { message: TYPE, enum: TYPE, service: TYPE, rpc: FUNCTION },
   },
   rs: {
     ...C_COMMENTS, strings: [DQ_LONG], charQuote: true, rawStrings: true, macros: true, camel: true, caps: true, calls: true,
-    keywords: "as async await break const continue crate dyn else enum extern fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait type unsafe use where while yield union var comptime defer errdefer orelse usingnamespace",
-    types: "i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f32 f64 bool char str anytype anyerror noreturn",
-    constants: "true false null undefined",
+    keywords: "as async await break const continue crate dyn else enum extern fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait type unsafe use where while yield union",
+    types: "i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f32 f64 bool char str",
+    constants: "true false",
     defs: { fn: FUNCTION, struct: TYPE, enum: TYPE, trait: TYPE, type: TYPE, union: TYPE },
+  },
+  zig: {
+    ...C_COMMENTS, strings: [DQ], charQuote: true, at: FUNCTION, camel: true, caps: true, calls: true,
+    keywords: "addrspace align allowzero and anyframe asm async await break callconv catch comptime const continue defer else enum errdefer error export extern fn for if inline linksection noalias noinline nosuspend opaque or orelse packed pub resume return struct suspend switch test threadlocal try union unreachable usingnamespace var volatile while",
+    types: "i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f16 f32 f64 f80 f128 bool void noreturn type anyerror anyopaque anytype comptime_int comptime_float",
+    constants: "true false null undefined",
+    defs: { fn: FUNCTION },
   },
   py: {
     line: ["#"], strings: [TRIPLE_DQ, TRIPLE_SQ, DQ, SQ], at: FUNCTION, camel: true, caps: true, calls: true,
@@ -1002,6 +1025,11 @@ const FAMILIES = {
   properties: { read: readIni },
 };
 
+// Extensions whose editor syntax is another language's (editor-language.js: Swift and
+// Protocol Buffers take Go's, Zig takes Rust's) but whose words differ: read by their own
+// family, so a Go variable named protocol or a Rust one named defer stays a name.
+const EXTENSIONS = { swift: ["swift"], proto: ["proto"], zig: ["zig"] };
+
 // editorLanguage names → a family.
 const NAMES = {
   js: ["js"], json: ["json"], c: ["c", "h"], cpp: ["cpp", "cc", "cxx", "c++", "hpp", "hh", "hxx", "h++", "inl"], cs: ["cs", "csx"],
@@ -1042,8 +1070,12 @@ function compile(spec) {
   return L;
 }
 
-const LANGUAGES = new Map();
+const LANGUAGES = new Map(), BY_EXTENSION = new Map();
 for (const [family, names] of Object.entries(NAMES)) {
   const syntax = compile(FAMILIES[family]);
   for (const name of names) LANGUAGES.set(name, syntax);
+}
+for (const [family, extensions] of Object.entries(EXTENSIONS)) {
+  const syntax = compile(FAMILIES[family]);
+  for (const extension of extensions) BY_EXTENSION.set(extension, syntax);
 }

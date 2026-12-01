@@ -69,10 +69,10 @@ const tried = (hint, name) => {
   assert.doesNotThrow(() => assertFixesKept([{ kind: "folder", name: "A", reason: "missing icon /icons/folders/a.svg" }], [fix]));
 }
 
-// The way the build and the mod run a pattern: on the whole name, or on the path with a leading
-// "/" when the pattern holds "/".
+// The way the build and the mod run a pattern on a file at `path`: on the path with a leading
+// "/" when the pattern holds "/", else on the file's name.
 const whole = (pattern) => new RegExp(`^(?:${pattern})$`);
-const inputOf = (pattern, name) => (pattern.includes("/") ? `/${name}` : name);
+const inputOf = (pattern, path) => (pattern.includes("/") ? `/${path}` : path.slice(path.lastIndexOf("/") + 1));
 const listedName = (listed) => listed.replaceAll("*", "x");
 
 // Every shipped fix names a rule once per kind and says why, and takes each name in its `misses`
@@ -102,8 +102,8 @@ if (!src) {
 }
 
 // Each fix only widens its rule: over every name the source's rules of its kind list ("*" read
-// as "x"), on its own and in a folder, an input the source pattern takes the fix takes too. Its
-// `misses` are names its own rule lists.
+// as "x"), at the top and in a folder, a file the source pattern takes the fix takes too, each
+// pattern run as the mod runs it. Its `misses` are names its own rule lists.
 {
   const rules = sourceRules(src);
   const listed = (rule) => (rule.fileNames ?? rule.folderNames ?? "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -113,8 +113,10 @@ if (!src) {
     for (const name of fix.misses) assert.ok(own.includes(name), `${id}: ${name} is not a name it lists`);
     const source = whole(fix.source), fixed = whole(fix.pattern);
     for (const name of new Set(rules[fix.kind].flatMap(listed).map(listedName))) {
-      for (const input of [name, `/${name}`, `/src/${name}`]) {
-        if (source.test(input)) assert.ok(fixed.test(input), `${id}: the source pattern takes ${JSON.stringify(input)}, the fix does not`);
+      for (const path of [name, `src/${name}`]) {
+        if (source.test(inputOf(fix.source, path))) {
+          assert.ok(fixed.test(inputOf(fix.pattern, path)), `${id}: the source pattern takes ${JSON.stringify(path)}, the fix does not`);
+        }
       }
     }
   }

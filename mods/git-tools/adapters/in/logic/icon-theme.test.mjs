@@ -93,6 +93,10 @@ const O = (name) => `mods/git-tools/icons/theme/foldersOpen/${name}.svg`;
   assert.equal(fileIcon("stryker.config.json"), F("stryker"));
   assert.equal(fileIcon("default.project.json"), F("rojo"));
   assert.equal(fileIcon("elasticsearch.yml"), F("elasticconf"));
+  // RSpec Files (50) takes a Ruby file in a "rspec" folder; Test Ruby (100) keeps *_spec.rb there.
+  assert.equal(fileIcon("rspec/support.rb"), F("rspecfiles"));
+  assert.equal(fileIcon("lib/rspec/types.rbs"), F("rspecfiles"));
+  assert.equal(fileIcon("rspec/foo_spec.rb"), F("testruby"));
   assert.equal(fileIcon("src/FooTest.java"), F("testjava"));
   assert.equal(fileIcon("MyTest.java"), F("testjava"));
   // In a test folder too: "Test Java" (100) ranks above "Test Java Folder" (50).

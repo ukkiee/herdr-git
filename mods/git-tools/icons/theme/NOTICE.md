@@ -47,6 +47,7 @@ File rules:
 - **RequireJS**: `^require([-.]min|dev)?\.[cm]?[jt]s$` → `^require([-.]min|[-.]?dev)?\.[cm]?[jt]s$`. Its `dev` branch has no separator.
 - **Retext**: `^\.retextrc(\.[cm]?js|ts|json|ya?ml)?$` → `^\.retextrc(\.[cm]?js|\.?(ts|json|ya?ml))?$`. Its `ts`, `json` and `yml` branches have no dot.
 - **Rojo**: `.*\.^(project|model|meta)\.json$` → `.*\.(project|model|meta)\.json$`. A `^` after the dot matches no name.
+- **RSpec Files**: `rspec/.*\.rbs?$` → `.*/rspec/.*\.rbs?$`. Holding `/`, it runs on the path, which starts with `/`; with no `.*/` before `rspec/` it matches no path.
 - **Sequelize**: `^\.sequelizerc(\.[cm]?js|ts|\.json)?$` → `^\.sequelizerc(\.[cm]?js|\.?ts|\.json)?$`. Its `ts` branch has no dot.
 - **Skill**: `^skills?\.md$` → `^(skills?|SKILLS?)\.md$`. It is lowercase only, and an agent skill's file is `SKILL.md`.
 - **Stryker**: `^\.?stryker\.conf(ig)?(\.[cm]?js|ts|json)?$` → `^\.?stryker\.conf(ig)?(\.[cm]?js|\.?(ts|json))?$`. Its `ts` and `json` branches have no dot.

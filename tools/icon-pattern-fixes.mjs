@@ -4,7 +4,7 @@
 // A source rule whose pattern misses a name the rule itself lists (fileNames for a file rule,
 // folderNames for a folder rule) is replaced here when the pattern is the mistake: a missing "?",
 // ".", "|", case or extension. A replacement takes every name the source pattern took and the
-// listed names it missed; Rojo and ElasticSearch Config took no name at all. A listed name that
+// listed names it missed; Rojo, ElasticSearch Config and RSpec Files took no name at all. A listed name that
 // is the mistake (a typo, a name its tool does not read, a name another rule lists and takes, a
 // name that can't be told from other files' names) stays missed; a rule with no other missed
 // name keeps the source's pattern and is not here.
@@ -212,6 +212,14 @@ export const PATTERN_FIXES = [
     pattern: raw`.*\.(project|model|meta)\.json$`,
     misses: ["*.project.json", "*.model.json", "*.meta.json"],
     why: "a `^` after the dot matches no name",
+  },
+  {
+    kind: "file",
+    name: "RSpec Files",
+    source: raw`rspec/.*\.rbs?$`,
+    pattern: raw`.*/rspec/.*\.rbs?$`,
+    misses: ["rspec/*.rb", "rspec/*.rbs"],
+    why: "holding `/`, it runs on the path, which starts with `/`; with no `.*/` before `rspec/` it matches no path",
   },
   {
     kind: "file",

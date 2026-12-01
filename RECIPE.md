@@ -1150,8 +1150,9 @@ Diff popup changes nothing: they follow what had the focus under it.
 ### Diff tab
 
 - Double-click, Enter and Show Diff (menus and buttons) on a file in the Commit panel,
-  the Files panel, Commit details, the Stash tab, a Compare tab, History, Update Info and
-  the branch compare tab open its Diff popup. In it: **Keep Beside** opens the diff in a
+  Commit details, the Stash tab, a Compare tab, History, Update Info and the branch
+  compare tab, and Show Diff in the Files panel (a row's or a search result's menu and
+  the preview header), open its Diff popup. In it: **Keep Beside** opens the diff in a
   pane right of the pane that had the focus when the popup opened (usually the terminal
   the panels follow), titled with the file's name, and closes the popup; **Open in New Tab** opens the Diff tab, named
   after the file, and closes the popup; **×**, Esc and a click beside the popup close it.

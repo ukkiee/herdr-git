@@ -142,15 +142,21 @@ git update-ref -d refs/git-tools/deleted-branches
     run that row.
 - **Progress bar**: while git-tools runs a git write (a commit, a pull, a push, a
   fetch…) the bottom of the Commit panel and the Log panel names it over a sliding bar.
-- **Diff popup**: double-click a file, or press Enter or Show Diff on it, in the Commit
-  panel, the Files panel, Commit details, the Stash tab or a compare, History or Update
-  Info tab, and its diff opens over the window.
-  - **Keep Beside** moves it to a pane right of the pane that had the focus, **Open in New
-    Tab** to a Diff tab; ×, Esc or a click outside closes it.
+- **Diff popup**: opens a file's diff over the window. Double-click a file, or press Enter
+  or Show Diff on it, in the Commit panel, Commit details, the Stash tab or a compare,
+  History or Update Info tab; in the Files panel, press Show Diff in a row's menu or the
+  preview's header.
+  - **Keep Beside** (only when a pane had the focus as the popup opened) moves it to a
+    pane right of that pane, **Open in New Tab** to a Diff tab; ×, Esc or a click outside
+    closes it.
   - While a diff kept beside has the focus, the panels show its repository.
-- **Diff tab**: one file's unified diff with line numbers, in the file's syntax colors.
-  A working file's diff follows the file as it changes. A double-click in the Restore
-  and Rebasing Commits dialogs opens it directly.
+- **Diff tab**: one file's unified diff with line numbers, the same screen as the Diff
+  popup and a diff kept beside. A language it has rules for shows in its syntax colors,
+  and a working file's diff follows the file as it changes.
+  - These open a Diff tab directly: a double-click in the Restore Rolled-Back Changes and
+    Rebasing Commits dialogs, Show Diff in a New Tab in Commit details, Show Diff in New
+    Tab in the Stash tab, and Show Changes to Parents on a merge commit (a tab per
+    parent).
 
 ### User filter
 
@@ -160,7 +166,7 @@ no row selected adds what you typed as a part of a name or email to match.
 
 ### File icons
 
-Files and folders in the changed-file trees, the Files panel and the Diff tab's header
+Files and folders in the changed-file trees, the Files panel and a diff's header
 show the [Atom Material Icons](https://github.com/AtomMaterialUI/iconGenerator) icons
 (the light or dark variant with Herdr's look). See [Icons and size](#icons-and-size) for
 their license.
@@ -249,8 +255,8 @@ the system language, restart Herdr. git's own messages are shown as git writes t
 
 ### Force push
 
-- **Force Push** sits under the ▾ next to Push in the Push dialog. It is always
-  `--force-with-lease`: git refuses if someone pushed to the remote branch since your
+- **Force Push** sits under the ▾ next to Push in the Push dialog. It is **always
+  `--force-with-lease`**: git refuses if someone pushed to the remote branch since your
   last fetch. A plain `--force` is never used.
 - **It is disabled on `main` and `master`**, including a branch that pushes to a remote
   `main` or `master`.
@@ -332,9 +338,9 @@ the system language, restart Herdr. git's own messages are shown as git writes t
   - In a `git-tools` folder there it keeps `console.jsonl` (the Git console, at most
     512 KiB) and `settings.json` (Update Project's method, the Pull dialog's branches,
     graph and view options, Branch tree settings, "don't ask again").
-  - Briefly, a `git-tools-result.*` file while a merge result is saved or a patch from
-    the clipboard is applied (for a space on another machine, in that machine's temporary
-    folder instead).
+  - In the same folder it briefly keeps a `git-tools-result.*` file while a merge result
+    is saved or a patch from the clipboard is applied (for a space on another machine, in
+    that machine's temporary folder instead).
   - It writes to the clipboard only for Copy Revision Number, Copy Path, Copy Relative
     Path and Create Patch to the clipboard, and reads it only for Apply Patch from
     Clipboard.
@@ -343,7 +349,7 @@ the system language, restart Herdr. git's own messages are shown as git writes t
 
 ### Screens
 
-- **One repository at a time**, the focused pane's; submodules aren't shown on their
+- **One repository at a time**, the focused pane's. **Submodules** aren't shown on their
   own.
 - **A git-tools tab's repository** is followed by the panels only once that tab has
   recorded itself (when it opens, or when it gets the focus); until then they follow the
@@ -351,28 +357,32 @@ the system language, restart Herdr. git's own messages are shown as git writes t
 - **Coming back from another layout**, the Log panel, the Commit panel and the VCS widget
   can stay empty for about 6 seconds.
 - **No menu bar menu**: the Git menu is the VCS Operations popup (`cmd-shift-v`), and it
-  opens only while the Commit panel or the Log panel shows.
-- **One button per notification**, so a rebase stopped to edit says where to go on (the
-  VCS widget or the Commit panel) instead of offering Continue and Abort.
+  **opens only while the Commit panel or the Log panel shows**.
+- **At most one button per notification**, so a rebase stopped to edit says where to go
+  on (the VCS widget or the Commit panel) instead of offering Continue and Abort.
 - **F2 belongs to Herdr** (renaming a tab) before the Branch tree sees it: rename a
   branch from its right-click menu.
-- **No submenus** in the Branch tree's and the Commit list's menus: a current branch's
+- **No submenus in the Branch tree's and the Commit list's menus**: a current branch's
   Tracked Branch opens a second menu. In the VCS widget popup a branch's menu opens beside
-  its row, and a tag's Push Tag opens a second menu of remotes; the Branch tree's tags
-  have no menu.
-- **The VCS widget popup's stars** only show favorites; mark them in the Branch tree. The
-  widget cuts a branch name that would make it wider than 360px.
-- **Commit details** hides when the Log panel is narrower than about 930px, and names at
-  most 12 branches that contain the commit, then `and N more`.
+  its row, and a tag's Push Tag opens a second menu of remotes. **The Branch tree's tags
+  have no menu.**
+- **The VCS widget popup's stars** only show favorites; mark them in the Branch tree.
+- **The VCS widget cuts a long branch name** that would make it wider than 360px.
+- **Commit details hides** when the Log panel is narrower than about 930px, and **names at
+  most 12 branches** that contain the commit, then `and N more`.
 - **With a `.mailmap`**, the User filter, the Commit list, Commit details and the Push
   dialog show the mapped names. Checking `bob` matches `bob` alone while only names are
   checked. While a text is searched with Match Case off, or letters typed in the User
   popup are in force (and no text is searched with Match Case on), it also matches
   `Bob`: git has one case setting for the text and the authors.
-- **Diffs are unified only**: no side-by-side view. A line over 4,000 characters stays
-  one color, and on a line with Hangul, CJK or emoji, text of another color after them
-  can sit a little right of its column. In the Commit panel a renamed file lists as a
-  deleted file and an added file, and the added file's diff is the whole file.
+- **Diffs are unified only**: no side-by-side view.
+- **Diff syntax colors have gaps.** A line over 4,000 characters stays one color. On a
+  line with a character outside ASCII (an accented letter, Hangul, CJK, emoji…), text of
+  another color after it can sit a little right of its column. A hunk that starts inside
+  a block comment or a long string is colored as code until that ends: the lines above
+  the hunk aren't in the diff.
+- **A renamed file in the Commit panel** lists as a deleted file and an added file, and
+  the added file's diff is the whole file.
 - **The Merge Revisions dialog's middle pane is drawn**, not an editor with colored
   lines: to type in the result, switch to Edit Result Directly (a plain editor without
   colors) and switch back.
@@ -380,31 +390,32 @@ the system language, restart Herdr. git's own messages are shown as git writes t
   it lacks (TypeScript, TOML, Terraform, Kotlin, Swift and others) borrow the closest
   syntax, so keywords only that language has stay uncolored; formats with no close
   syntax (Vim script, Nix, Pug, Stylus, AsciiDoc, CSV and others) show without colors.
-- **The Files panel's search** reads its list again at most every 10 s while you search:
-  a file made meanwhile shows within about 20 s. Inside or outside a repository it
-  searches the first 20,000 files, and submodules aren't in the results. Its tree shows
-  at most 500 entries per folder and 5,000 in all.
+- **The Files panel's search and tree**: the search reads its list again at most every
+  10 s while you search, so a file made meanwhile shows within about 20 s. Inside or
+  outside a repository it searches the first 20,000 files, and submodules aren't in the
+  results. The tree shows at most 500 entries per folder and 5,000 in all.
 
 ### Git operations
 
 - **No place to type a password**, passphrase or GPG PIN. A remote that asks for one
   fails at once (push, fetch, pull, update, push tag) with a hint to set up a credential
   helper or SSH agent, then git's words.
-- **Commit amends only the last commit** and commits whole files, not lines.
+- **Commit amends only the last commit** and **commits whole files**, not lines.
 - **Editing the message at a stopped squash or fixup**: when another squash follows right
   after it, the message you wrote also stands in for that next commit's message.
 - **At a rebase stopped for editing**, when you made more commits on top and then edit
   the message and Continue, git's own Continue runs and the message you wrote isn't used.
 - **The Rebase dialog has no `--interactive`** (use Interactively Rebase from Here), and
-  its `--update-refs` needs git 2.38 or later.
+  **its `--update-refs` needs git 2.38 or later**.
 - **A Smart operation's stash** left by a stopped operation is put back by the Commit
   panel's next refresh after the operation ends; with the Commit panel closed it waits.
 - **Compare with the working tree** lists tracked files only.
 - **A patch of commits that aren't next to each other** also holds the commits between
   them.
 - **Apply Patch has no file picker** (Herdr offers a folder picker only): type the
-  patch's path, or pick its folder with 📁 in a space on this computer. A patch file over
-  1 MiB is refused. Create Patch and Apply Patch have no diff pane.
+  patch's path, or pick its folder with 📁 in a space on this computer.
+- **A patch file over 1 MiB is refused.**
+- **Create Patch and Apply Patch have no diff pane.**
 - **Apply Patch applies a long file list in parts**: over 1,000 files, or paths that add
   up past 60,000 when each counts as 6 times its length plus 11 (with English names,
   about 10,000 characters of names). When git refuses a later part, the parts before it
@@ -416,18 +427,20 @@ the system language, restart Herdr. git's own messages are shown as git writes t
   since the rollback, or of a file that was in a conflict; the file itself comes back.
 - **Rolling back a submodule** takes back only its staged commit, not its checkout, so
   Restore skips it as changed since the rollback.
-- **Restore checks for changes when it starts.** A file another program edits in the
-  moment between that check and the write (tens of ms to about 100 ms for a few files) is
-  overwritten; git's own checkout has the same gap.
-- **If Herdr's app home is copied** to another computer or kept in sync between two, both
-  apps can hold the same Commit panel id; if they roll back the same repository at the
-  same moment, their records can get mixed up.
-- **Deleted branches are kept for about 30 days** (git's default reflog expiry), the
-  Deleted Branches list shows the newest 50, and the records stay in that clone.
+- **Restore can overwrite a file edited while it runs.** It checks for changes when it
+  starts; a file another program edits in the moment between that check and the write
+  (tens of ms to about 100 ms for a few files) is overwritten. git's own checkout has the
+  same gap.
+- **A copied or synced app home can mix up rollback records.** If Herdr's app home is
+  copied to another computer or kept in sync between two, both apps can hold the same
+  Commit panel id; if they roll back the same repository at the same moment, their
+  records can get mixed up.
+- **Deleted branches are kept for about 30 days** (git's default reflog expiry), **the
+  Deleted Branches list shows the newest 50**, and **the records stay in that clone**.
 
 ### Platforms and languages
 
-- **In a space on another machine nothing watches the files**: a working file's Diff tab
+- **In a space on another machine nothing watches the files**: a working file's diff
   reads again every 10 seconds while it is on screen.
 - **The Git button is on macOS only.** On Windows and Linux, show the Log panel with
   `cmd-shift-g` or the Commit panel's Git Log button; the VCS widget is at the left end of

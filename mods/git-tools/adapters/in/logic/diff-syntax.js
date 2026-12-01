@@ -407,6 +407,8 @@ function readCode(L, text, st, job) {
 
 function lineCommentAt(L, text, i, first) {
   if (L.lineAt === START_ONLY && !first) return false;
+  // PHP 8's #[Attribute] is code.
+  if (L.hashAttributes && text.charCodeAt(i) === 35 && text.charCodeAt(i + 1) === 91) return false;
   const before = i > 0 ? text.charCodeAt(i - 1) : 32;
   if (before === 92) return false;
   if (L.lineAt === WORD && before !== 32 && before !== 59) return false;
@@ -521,6 +523,8 @@ function numberEnd(text, i) {
     const c = text.charCodeAt(j);
     if (isLetter(c) || isDigit(c) || c === 95) j++;
     else if (c === 46 && isDigit(text.charCodeAt(j + 1))) j++;
+    // C++14 and C23 digit separators: 1'000'000, 0xFF'FF.
+    else if (c === 39 && (hex ? isHex(text.charCodeAt(j + 1)) : isDigit(text.charCodeAt(j + 1)))) j++;
     else if ((c === 43 || c === 45) && !hex && (text.charCodeAt(j - 1) | 32) === 101 && isDigit(text.charCodeAt(j + 1))) j++;
     else break;
   }
@@ -1054,7 +1058,7 @@ const FAMILIES = {
     defs: { function: FUNCTION, macro: FUNCTION, struct: TYPE, module: TYPE },
   },
   php: {
-    line: ["//", "#"], block: [["/*", "*/"]], strings: [DQ_LONG, SQ_LONG], camel: true, caps: true, calls: true, extra: "$", extraStart: "$",
+    line: ["//", "#"], hashAttributes: true, block: [["/*", "*/"]], strings: [DQ_LONG, SQ_LONG], camel: true, caps: true, calls: true, extra: "$", extraStart: "$",
     keywords: "abstract and array as break callable case catch class clone const continue declare default do echo else elseif empty enddeclare endfor endforeach endif endswitch endwhile enum extends final finally fn for foreach function global goto if implements include include_once instanceof insteadof interface isset list match namespace new or print private protected public readonly require require_once return static switch throw trait try unset use var while xor yield",
     constants: "true false null TRUE FALSE NULL",
     defs: { function: FUNCTION, class: TYPE, interface: TYPE, trait: TYPE, enum: TYPE },
@@ -1094,7 +1098,7 @@ function compile(spec) {
     lispCalls: Boolean(spec.lispCalls), macros: Boolean(spec.macros), regex: Boolean(spec.regex), at: spec.at ?? 0,
     symbols: Boolean(spec.symbols), keyStrings: Boolean(spec.keyStrings), preproc: Boolean(spec.preproc), heredoc: spec.heredoc ?? "",
     dollar: spec.dollar ?? "", css: Boolean(spec.css), targets: Boolean(spec.targets), charQuote: Boolean(spec.charQuote), rawStrings: Boolean(spec.rawStrings),
-    transpose: Boolean(spec.transpose), charSlash: Boolean(spec.charSlash),
+    transpose: Boolean(spec.transpose), charSlash: Boolean(spec.charSlash), hashAttributes: Boolean(spec.hashAttributes),
     first: new Uint8Array(128), start: new Uint8Array(128), part: new Uint8Array(128), longest: 0,
   };
   for (let c = 0; c < 128; c++) {

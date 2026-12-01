@@ -80,15 +80,19 @@ assert.deepEqual(colored("a.zig", ['const std = @import("std");', "pub fn main()
 assert.deepEqual(one("package.json", '{ "name": "x", "n": -1.5e3, "ok": true, "v": null }'),
   ['keyword "name"', 'string "x"', 'keyword "n"', "number 1.5e3", 'keyword "ok"', "constant true", 'keyword "v"', "constant null"]);
 
-// YAML, with a block scalar; TOML through it.
+// YAML, with a block scalar.
 assert.deepEqual(colored("ci.yml", ["# comment", "name: build", "on: [push]", "  - run: |", '      echo "hi"', "      echo bye", "  - uses: actions/checkout@v4 # pin", "    with: { a: 1, b: true }", "    'quoted key': ~"]),
   [["comment # comment"], ["keyword name"], ["keyword on"], ["keyword run"], ['string echo "hi"'], ["string echo bye"],
     ["keyword uses", "comment # pin"], ["keyword with", "number 1", "constant true"], ["keyword 'quoted key'", "constant ~"]]);
 // A block in a list item ends at the item's next key, deeper than the dash.
 assert.deepEqual(colored("ci.yml", ["    steps:", "      - run: |", "          npm ci", "        env:", "          CI: true", "        shell: bash", "      - name: next", "- |", "  text", "x"]),
   [["keyword steps"], ["keyword run"], ["string npm ci"], ["keyword env"], ["keyword CI", "constant true"], ["keyword shell"], ["keyword name"], [], ["string text"], []]);
+assert.deepEqual(colored("compose.yml", ["environment:", "  - FOO=bar"]), [["keyword environment"], []]);
+// TOML: keys end at "=", with or without spaces; """ and ''' strings run over lines.
 assert.deepEqual(colored("Cargo.toml", ["[package]", 'name = "x"', "edition = 2021  # c", "enabled = true"]),
   [["type [package]"], ["keyword name", 'string "x"'], ["keyword edition", "number 2021", "comment # c"], ["keyword enabled", "constant true"]]);
+assert.deepEqual(colored("Cargo.toml", ['name="x"', 'desc = """', "a: b", "it's", '""" # c', "s = '''x'''", '"quoted key" = 1']),
+  [["keyword name", 'string "x"'], ["keyword desc", 'string """'], ["string a: b"], ["string it's"], ['string """', "comment # c"], ["keyword s", "string '''x'''"], ['keyword "quoted key"', "number 1"]]);
 
 // CSS and SCSS: selectors, properties, colors, units.
 assert.deepEqual(colored("s.scss", [".btn-primary:hover, #main > a {", "  color: #fff;", "  margin: -10px 0 1.5em;", "  background: url(//cdn/x.png) rgba(0,0,0,.5) !important;", "}", "@media (max-width: 600px) { a { b: 1 } }", "/* note */ $gap: 4px; // scss"]),
@@ -121,10 +125,12 @@ assert.deepEqual(colored("run.sh", ["echo $(( x << n ))", "echo done", "n", "(( 
 assert.deepEqual(colored("a.ps1", ["<# Don't", "  use #>", "$x = 1 # c"]), [["comment <# Don't"], ["comment use #>"], ["constant $x", "number 1", "comment # c"]]);
 assert.deepEqual(one(".env.local", 'API_KEY="x" # c'), ['string "x"', "comment # c"]);
 
-// Ruby: an append is no heredoc; symbols, =begin blocks, regular expressions. HCL through it.
+// Ruby: an append is no heredoc; symbols, =begin blocks, regular expressions, // is one.
 assert.deepEqual(colored("x.rb", ["class Foo < Bar", "  def run(x) = x.empty?", "  list << item", '  h = { key: 1, :sym => "s" }', "  s = <<~EOS", "    text", "  EOS", "=begin", "doc", "=end", "  /a.b/ =~ x"]),
   [["keyword class", "type Foo", "type Bar"], ["keyword def", "function run"], [], ["constant key", "number 1", "constant :sym", 'string "s"'], [],
     ["string text"], ["string EOS"], ["comment =begin"], ["comment doc"], ["comment =end"], ["string /a.b/"]]);
+assert.deepEqual(one("x.rb", "s.split(//) # c"), ["function split", "string //", "comment # c"]);
+// HCL: # and // comments.
 assert.deepEqual(colored("main.tf", ['resource "aws_s3_bucket" "b" { # c', "  count = 2 // c2", "  /* x */"]),
   [['string "aws_s3_bucket" "b"', "comment # c"], ["number 2", "comment // c2"], ["comment /* x */"]]);
 

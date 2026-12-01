@@ -1,7 +1,7 @@
 // node diff-popup.test.mjs: what the Diff popup opens with and where its ways out go (no
 // app, no git).
 import assert from "node:assert/strict";
-import { POPUP_SIZE, anchorPane, popupOverlay, movedProps, besideSplit, newTabOf, popupExits } from "./diff-popup.js";
+import { POPUP_SIZE, anchorPane, popupOverlay, movedProps, besideSplit, diffName, newTabOf, paneRename, popupExits } from "./diff-popup.js";
 import { isTabScreen, registerTab } from "./focus-repo.js";
 
 const term = (pane, tab = "tab1") => ({ pane, terminal: `t-${pane}`, tab, cwd: "/w" });
@@ -63,6 +63,20 @@ const diff = { root: "/repo", on: null, path: "src/a.js", commit: null, status: 
   assert.deepEqual(newTabOf(props), { view: "compare-diff", props: { ...diff, from: "abc", view: "compare-diff" }, name: "a.js" });
 }
 
+// The name: the file's, for a tab and a kept pane alike.
+assert.equal(diffName(diff), "a.js");
+assert.equal(diffName({ ...diff, path: "top.txt" }), "top.txt");
+assert.equal(diffName({}), "");
+
+// Naming the pane a split added: only when there is exactly one, and a name.
+assert.deepEqual(paneRename(["p9"], "a.js"), { pane: "p9", name: "a.js" });
+assert.deepEqual(paneRename(["box/p9"], "a.js"), { pane: "box/p9", name: "a.js" });
+assert.equal(paneRename([], "a.js"), null, "not listed yet: left unnamed");
+assert.equal(paneRename(["p9", "p8"], "a.js"), null, "no telling which is ours");
+assert.equal(paneRename(["p9"], ""), null);
+assert.equal(paneRename(["p9"], null), null);
+assert.equal(paneRename(undefined, "a.js"), null);
+
 // The ways out, on a fake host that writes down what it was asked.
 function host(props, { panes = [term("p1")], refuse = null } = {}) {
   const did = [];
@@ -70,7 +84,7 @@ function host(props, { panes = [term("p1")], refuse = null } = {}) {
     did,
     props,
     panes: () => panes,
-    split: (args) => { if (refuse) throw new Error(refuse); did.push(["split", args.pane]); },
+    split: (args, name) => { if (refuse) throw new Error(refuse); did.push(["split", args.pane, name]); },
     openTab: (view, p, name) => did.push(["tab", view, name, p.anchor ?? null]),
     notify: (n) => did.push(["notify", n.title, n.body, n.level]),
     close: () => did.push(["close"]),
@@ -79,10 +93,10 @@ function host(props, { panes = [term("p1")], refuse = null } = {}) {
 }
 {
   const props = { ...diff, view: "diff", anchor: "p1", overlay: "o1" };
-  // Keep Beside splits, then closes.
+  // Keep Beside splits, naming the pane after the file, then closes.
   let h = host(props);
   assert.equal(popupExits(h).keepBeside(), true);
-  assert.deepEqual(h.did, [["split", "p1"], ["close"]]);
+  assert.deepEqual(h.did, [["split", "p1", "a.js"], ["close"]]);
   // The anchor is gone: a notification, and the popup stays.
   h = host(props, { panes: [term("p7")] });
   assert.equal(popupExits(h).keepBeside(), false);

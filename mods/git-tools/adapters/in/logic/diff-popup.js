@@ -56,18 +56,34 @@ export function besideSplit(props, panes = []) {
   return { pane: anchor, direction: "right", mod: MOD, props: { ...movedProps(props), beside: anchor } };
 }
 
+// diffName(props) → the name a Diff tab or a Diff kept beside goes by: the file's name, as
+// openDiff names a tab ("" without a path).
+export function diffName(props) {
+  return String(props?.path ?? "").split("/").pop();
+}
+
 // newTabOf(props) → { view, props, name } for ui.js openTab: the Diff tab Open in New Tab
-// opens, named after the file as openDiff names it.
+// opens, named after the file.
 export function newTabOf(props) {
   const p = movedProps(props);
-  return { view: p.view, props: p, name: String(p.path ?? "").split("/").pop() };
+  return { view: p.view, props: p, name: diffName(p) };
+}
+
+// paneRename(added, name) → the pane.rename that names the pane a split added, or null.
+// Without a name a mod pane shows the mod's id. `added`: the ids of this mod's panes the
+// split added (focus-repo.js newPanes). Null unless there is exactly one: with none the
+// pane isn't listed yet, and with several there is no telling which is ours, so the pane
+// keeps the mod's id rather than another pane getting the name.
+export function paneRename(added = [], name) {
+  const pane = added.length === 1 ? str(added[0]) : null;
+  return pane && str(name) ? { pane, name } : null;
 }
 
 // popupExits(host) → { keepBeside(), toTab(), close() }: the popup's ways out. Each that
 // moves the diff asks for the new pane or tab first and then closes the popup. Keep Beside
 // with no anchor to split, or one Herdr refuses, leaves the popup open and says so in a
 // notification.
-//   host: { props: the popup's props(), panes() (Herdr's), split(args) (ui.js splitPane),
+//   host: { props: the popup's props(), panes() (Herdr's), split(args, name) (ui.js splitPane),
 //   openTab(view, props, name) (ui.js), notify(n) (Herdr's), close() (closes the popup),
 //   t: the popup's t(key, args) }
 // keepBeside() returns whether it moved the diff.
@@ -78,7 +94,7 @@ export function popupExits(host) {
       const split = besideSplit(host.props, host.panes());
       if (!split) { failed(host.t("dialogs.diff.anchorGone")); return false; }
       try {
-        host.split(split);
+        host.split(split, diffName(host.props));
       } catch (error) {
         failed(String(error?.message ?? error));
         return false;

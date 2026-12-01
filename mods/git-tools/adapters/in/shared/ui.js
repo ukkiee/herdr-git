@@ -15,7 +15,7 @@ import { iconShape, iconDraw } from "../logic/ui-icons.js";
 import { menuWidth, dialogFills, dialogRoom, MENU_CHECK, MENU_GAP } from "../logic/ui-size.js";
 import { skeletonRows, skeletonCount, skeletonFills, skeletonSize, checkSize, HEIGHT as SKELETON_HEIGHT } from "../logic/skeleton.js";
 import { whereFocused, newPanes, rememberTab, registerTab, forgetTab } from "../logic/focus-repo.js";
-import { anchorPane, popupOverlay } from "../logic/diff-popup.js";
+import { anchorPane, popupOverlay, paneRename } from "../logic/diff-popup.js";
 import { watchSettled as watchFolderSettled } from "../../out/folder-watch.js";
 import { spawnOrUndo } from "../logic/later.js";
 import { en as consoleEn, ko as consoleKo } from "../../../core/i18n/messages-console.js";
@@ -447,20 +447,27 @@ export function newTab(name, props) {
   notePanes(before, props);
 }
 
-// splitPane(args): pane.split { pane, direction, mod, props } for one of this mod's screens,
-// and, as newTab does, a first try at recording the pane it added with its repository.
-// Throws when Herdr refuses the split.
-export function splitPane(args) {
+// splitPane(args, name): pane.split { pane, direction, mod, props } for one of this mod's
+// screens, and, as newTab does, a first try at recording the pane it added with its
+// repository. The added pane is named `name` (a tab's name, as tab.new names a tab): a mod
+// pane with no name shows the mod's id. Throws when Herdr refuses the split.
+export function splitPane(args, name = null) {
   const before = panes();
   run("pane.split", args);
-  notePanes(before, args.props ?? {});
+  const rename = paneRename(notePanes(before, args.props ?? {}), name);
+  // The split is done by now: should Herdr refuse the name, the pane keeps the mod's id
+  // rather than Keep Beside failing with the pane already open.
+  if (rename) try { run("pane.rename", rename); } catch { /* unnamed */ }
 }
 
-// Records the panes of this mod that weren't in `before` with the repository of `props`.
+// Records the panes of this mod that weren't in `before` with the repository of `props`,
+// and returns their ids.
 function notePanes(before, props) {
   const after = panes();
-  const record = rememberTab(shared(TABS), newPanes(before, after), { root: props.root, on: props.on ?? null }, after);
+  const added = newPanes(before, after);
+  const record = rememberTab(shared(TABS), added, { root: props.root, on: props.on ?? null }, after);
   if (JSON.stringify(record) !== JSON.stringify(shared(TABS) ?? {})) setShared(TABS, record);
+  return added;
 }
 
 // openDiffPopup(view, props): the Diff popup (diff-popup.js) of the Diff tab's screen `view`

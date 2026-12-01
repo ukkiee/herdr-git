@@ -1232,13 +1232,26 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   `icon-theme.js`의 `DEFAULT_EXCLUDE`에 그 규칙의 이름을 넣어 기본 아이콘으로 돌린다. 지금은
   `Zeit Now Ignore` 하나다. 거의 검은 아이콘인데 어두운 배경용 변형이 없다.
 - **원본 패턴 고침.** 원본에는 규칙이 스스로 적은 이름(`fileNames`, `folderNames`)을 놓치는 패턴이
-  여럿 있다. 그 가운데 생성기의 `PATTERN_FIXES`에 올린 것만 바꿔 쓰고, 나머지 규칙은 원본 패턴
-  그대로다. 표는 원본 패턴과 고친 패턴을 짝으로 둔다. 그 이름의 규칙이 원본에 꼭 하나가 아니거나, 원본 패턴이 표에 적은 것과 다르거나, 항목의
-  kind가 `file`·`folder`가 아니거나, 고친 규칙이 빠지면(아이콘 없음 등) 생성기가 멈춘다. 바꾼 규칙은
-  `NOTICE.md`에 적힌다. 지금 표에는 파일 규칙 Svelte 하나가 있다. 원본
-  `.*\.svelte(-kit)(\.[cm]?[jt]s)?`는 `-kit`을 요구해 `.svelte`를 잡지 못한다. `fileNames`는
-  `*.svelte,*.svelte-kit`이다. 고친 패턴의 `(-kit)?`로 `x.svelte.ts`, `x.svelte.js`도 Svelte 아이콘이다.
-  테스트 폴더의 `.svelte.ts`·`.svelte.js`도 Svelte(100)가 Test 폴더 규칙(50·51)보다 앞선다.
+  있다. 패턴이 틀린 것(빠진 `?`·`.`·`|`, 대소문자, 확장자, 오타)은 `tools/icon-pattern-fixes.mjs`의
+  `PATTERN_FIXES`에 원본 패턴, 고친 패턴, 놓친 이름, 이유를 한 항목으로 두고 생성기가 바꿔 쓴다. 지금
+  파일 규칙 33개와 폴더 규칙 8개다. 고친 패턴은 원본이 잡던 이름을 모두 잡고 놓친 이름을 더한다.
+  이름 쪽이 틀린 것(오타, 그 도구가 읽지 않는 이름, 다른 규칙이 맡는 이름, 다른 파일과 가를 수 없는
+  이름)은 놓친 채로 두고, 그런 이름만 놓친 규칙은 원본 패턴 그대로다.
+  예를 들어 ESLint Config가 적은 `eslint.config.json`은 ESLint가 읽지 않는 이름이라 JSON 아이콘이다.
+  다른 규칙이 맡는 이름은 고친 패턴도 비켜 간다. OpenOffice는 `fodt`만 더하고 `odt`는 Word 규칙에,
+  Automator는 `_workflows`를 Tasks 규칙에 남긴다. 그 이름의 규칙이 원본에 꼭 하나가 아니거나, 원본
+  패턴이 표에 적은 것과 다르거나, 항목의 kind가 `file`·`folder`가 아니거나, 고친 규칙이 빠지면(아이콘
+  없음 등) 생성기가 멈춘다. 바꾼 규칙은 `NOTICE.md`에 두 패턴과 이유로 적힌다.
+  `gen-icon-theme.test.mjs`는 항목마다 고친 패턴이 놓친 이름을 모두 잡고 원본은 하나도 못 잡는지
+  늘 보고, 원본 폴더가 있으면 원본 규칙들이 적은 이름 전부에서 고친 패턴이 넓히기만 하는지 본다.
+  - Svelte: 원본 `.*\.svelte(-kit)(\.[cm]?[jt]s)?`는 `-kit`을 요구해 `.svelte`를 잡지 못한다. 고친
+    패턴의 `(-kit)?`로 `x.svelte.ts`, `x.svelte.js`도 Svelte 아이콘이다. 테스트 폴더의
+    `.svelte.ts`·`.svelte.js`도 Svelte(100)가 Test 폴더 규칙(50·51)보다 앞선다.
+  - Test Java·Test Kotlin·Tmux의 원본 패턴은 앞에 `.*`가 없어, 이름 전체에 맞추면 `test.java`·`tmux.conf`
+    같은 짧은 이름만 잡는다. Tmux는 앞에 `.*`를 붙인다. Test Java는 `(.*Test|[tT]est)\.java$`(Test Kotlin도
+    같은 꼴)로 `Test`로 끝나는 이름만 더해 `MyTest.java`·`myTest.java`를 잡는다. 규칙이 적은 소문자
+    `mytest.java`는 `Latest.java`·`Contest.java` 같은 평범한 클래스와 가를 수 없어 놓친 채로 둔다.
+    테스트 폴더의 `FooTest.java`도 Test Java(100)가 Test Java Folder(50)보다 앞선다.
 - **조회 힌트.** 생성기가 규칙의 패턴을 읽어 규칙마다 `names`(맞을 수 있는 이름 전부),
   `exts`(끝 확장자), `sure`, `needles`, `path`, `rank`를 싣는다. mod는 패턴을 해석하지 않고
   규칙을 이름과 확장자 아래에 순위대로 꽂아 둘 뿐이다. 조회는 그 이름과 끝 확장자 아래의 규칙과

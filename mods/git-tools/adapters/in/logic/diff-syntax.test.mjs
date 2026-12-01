@@ -176,6 +176,9 @@ assert.deepEqual(colored("x.hpp", ["template <typename T> class Box : public Bas
   [["keyword template", "keyword typename", "keyword class", "type Box", "keyword public", "type Base"], ["type int", "keyword auto", "constant nullptr"]]);
 // C++14 digit separators.
 assert.deepEqual(one("x.cpp", "int x = 1'000; long m = 0xFF'FF; char c = 'a';"), ["type int", "number 1'000", "type long", "number 0xFF'FF", "type char", "string 'a'"]);
+// C++ raw strings, over lines.
+assert.deepEqual(colored("x.cpp", ['auto s = R"(he said "hi")";', 'auto m = R"js(', '  // not a comment "q"', ')js"; int n = 1;']),
+  [["keyword auto", 'string R"(he said "hi")"'], ["keyword auto", 'string R"js('], ['string // not a comment "q"'], ['string )js"', "type int", "number 1"]]);
 // A .h header is read as C++.
 assert.deepEqual(colored("a.h", ["class A : public B { virtual void f(); };", "namespace x { T* p = nullptr; }"]),
   [["keyword class", "type A", "keyword public", "keyword virtual", "type void", "function f"], ["keyword namespace", "constant nullptr"]]);

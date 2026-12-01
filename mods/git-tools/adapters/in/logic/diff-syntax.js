@@ -322,6 +322,11 @@ function readCode(L, text, st, job) {
         if (open >= 0) { prev = 34; prevKeyword = false; after = 0; first = false; continue; }
       }
     }
+    // A C++ raw string: R"(…)", u8R"x(…)x", over lines.
+    if (L.cppRaw && (c === 82 || c === 117 || c === 85 || c === 76) && !(i > 0 && L.part[text.charCodeAt(i - 1)])) {
+      const end = cppRawAt(text, i, job, d);
+      if (end) { if (typeof end === "object") return end; i = end; prev = 34; prevKeyword = false; first = false; continue; }
+    }
     // A raw string: r"…", r#"…"#, br"…".
     if (L.rawStrings && (c === 114 || (c === 98 && text.charCodeAt(i + 1) === 114))) {
       const end = rawStringAt(text, i, job, d);
@@ -468,6 +473,26 @@ function rawStringAt(text, i, job, d) {
   if (text.charCodeAt(k) !== 34) return 0;
   const close = '"' + "#".repeat(hashes);
   const end = text.indexOf(close, k + 1);
+  if (end < 0) { mark(job, i, text.length, STRING); return state(LONG_STRING, close, false, d); }
+  mark(job, i, end + close.length, STRING);
+  return end + close.length;
+}
+
+// R"delim(…)delim" with an optional u8, u, U or L before it: the index after it, its open
+// state when it runs on, or 0 when none starts at i.
+function cppRawAt(text, i, job, d) {
+  let j = i;
+  if (text.charCodeAt(j) === 117 && text.charCodeAt(j + 1) === 56) j += 2;
+  else if (text.charCodeAt(j) !== 82) j++;
+  if (text.charCodeAt(j) !== 82 || text.charCodeAt(j + 1) !== 34) return 0;
+  const open = text.indexOf("(", j + 2);
+  if (open < 0 || open - j - 2 > 16) return 0;
+  for (let k = j + 2; k < open; k++) {
+    const t = text.charCodeAt(k);
+    if (t === 32 || t === 92 || t === 41 || t === 34) return 0;
+  }
+  const close = ")" + text.slice(j + 2, open) + '"';
+  const end = text.indexOf(close, open + 1);
   if (end < 0) { mark(job, i, text.length, STRING); return state(LONG_STRING, close, false, d); }
   mark(job, i, end + close.length, STRING);
   return end + close.length;
@@ -1004,7 +1029,7 @@ const FAMILIES = {
     defs: { struct: TYPE, enum: TYPE, union: TYPE },
   },
   cpp: {
-    ...C_COMMENTS, strings: [DQ, SQ], preproc: true, digitQuotes: true, camel: true, caps: true, calls: true,
+    ...C_COMMENTS, strings: [DQ, SQ], preproc: true, digitQuotes: true, cppRaw: true, camel: true, caps: true, calls: true,
     keywords: CPP_KEYWORDS, soft: "override final import module", types: C_TYPES + " char8_t char16_t char32_t", constants: "NULL true false nullptr",
     defs: { struct: TYPE, enum: TYPE, union: TYPE, class: TYPE },
   },
@@ -1204,7 +1229,7 @@ function compile(spec) {
     dollar: spec.dollar ?? "", css: Boolean(spec.css), targets: Boolean(spec.targets), charQuote: Boolean(spec.charQuote), rawStrings: Boolean(spec.rawStrings),
     transpose: Boolean(spec.transpose), charSlash: Boolean(spec.charSlash), hashAttributes: Boolean(spec.hashAttributes), toml: Boolean(spec.toml),
     digitQuotes: Boolean(spec.digitQuotes), softBrace: Boolean(spec.softBrace),
-    escapedQuotes: Boolean(spec.escapedQuotes),
+    escapedQuotes: Boolean(spec.escapedQuotes), cppRaw: Boolean(spec.cppRaw),
     lineKeywords: new Map(Object.entries(spec.lineKeywords ?? {}).map(([head, list]) => [head, words(list)])),
     first: new Uint8Array(128), start: new Uint8Array(128), part: new Uint8Array(128), longest: 0,
   };

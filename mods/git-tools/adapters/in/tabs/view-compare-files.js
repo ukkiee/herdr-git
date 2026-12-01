@@ -392,13 +392,17 @@ export class FileDiff extends DiffView {
     super.init(p, cx);
   }
 
+  // As DiffView.load: a closed copy neither reads nor keeps what lands after, and so starts
+  // no read again from `again` either.
   load(cx) {
+    if (this.closed) return;
     if (this.loading) { this.again = true; return; }
     if (!this.root || !this.path || !this.from) { this.result = { ok: false }; this.error = { err: "This tab has no file to show.", msg: { key: "dialogs.diff.noFileTab", args: {} } }; return; }
     this.loading = true; this.again = false;
     spawnOrUndo(cx, () => { this.loading = false; }, async (cx) => {
       try {
         const r = await readFileDiff(makeGit(exec, this.on, { wait: this.wait }), this.root, { from: this.from, to: this.commit, path: this.path, oldPath: this.oldPath, reverse: this.reverse });
+        if (this.closed) return;
         if (r.ok || !this.result?.ok) this.apply(r);
         this.error = r.ok || !r.err ? null : { err: r.err };
       } catch (error) {

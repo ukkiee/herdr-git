@@ -1,6 +1,9 @@
 // node diff-popup.test.mjs: what the Diff popup opens with and where its ways out go (no
 // app, no git).
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { POPUP_SIZE, anchorPane, popupOverlay, movedProps, besideSplit, diffName, newTabOf, popupExits } from "./diff-popup.js";
 import { isTabScreen, registerTab } from "./focus-repo.js";
 
@@ -149,6 +152,46 @@ function host(props, { panes = [term("p1")], refuse = null } = {}) {
   assert.equal(exits.keepBeside(), false);
   assert.equal(exits.keepBeside(), true);
   assert.deepEqual(h.did, [["notify", "dialogs.diff.besideFailed", "busy", "warning"], ["split", "p1", "a.js"], ["close"]]);
+}
+
+// A closed popup copy reads nothing and keeps nothing: main.js close empties it once
+// (letGo), and the popup closes while its first read may still run (Esc, ×, or a way out
+// that opens the new copy). So the load(cx) of each screen a Diff popup shows ("diff":
+// DiffView, "compare-diff": FileDiff, which overrides it) returns at once on a closed copy,
+// and again right after each await. Read from the source: the screens need the app.
+const here = dirname(fileURLToPath(import.meta.url));
+// The text of `class <name>` in a file, up to the first `}` at the start of a line.
+const classText = (text, name) => {
+  const start = text.search(new RegExp(`^(?:export )?(?:default )?class ${name}\\b`, "m"));
+  if (start < 0) return "";
+  const end = text.indexOf("\n}", start);
+  return text.slice(start, end < 0 ? text.length : end + 2);
+};
+// The lines of a class's load(cx), comments left out.
+const loadLines = (text) => {
+  const m = text.match(/\n {2}load\(cx\) \{\n([\s\S]*?)\n {2}\}\n/);
+  return m ? m[1].split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("//")) : [];
+};
+// What a load lacks: the check first, and one right after each line that awaits.
+const closedGaps = (lines) => {
+  const out = [];
+  const check = "if (this.closed) return;";
+  if (lines[0] !== check) out.push("first line");
+  lines.forEach((l, i) => { if (/\bawait\b/.test(l) && lines[i + 1] !== check) out.push(`after: ${l.slice(0, 60)}`); });
+  return out;
+};
+{
+  // The checks themselves.
+  const good = "class A {\n  load(cx) {\n    if (this.closed) return;\n    go(async () => {\n      const r = await read();\n      if (this.closed) return;\n      use(r);\n    });\n  }\n}\n";
+  assert.deepEqual(closedGaps(loadLines(classText(good, "A"))), []);
+  const bad = good.replace("    if (this.closed) return;\n", "").replace("      if (this.closed) return;\n", "");
+  assert.deepEqual(closedGaps(loadLines(classText(bad, "A"))), ["first line", "after: const r = await read();"]);
+  assert.deepEqual(closedGaps(loadLines(classText(good, "B"))), ["first line"], "no such class: it fails");
+}
+for (const [file, name] of [["../tabs/view-diff.js", "DiffView"], ["../tabs/view-compare-files.js", "FileDiff"]]) {
+  const lines = loadLines(classText(readFileSync(join(here, file), "utf8"), name));
+  assert.ok(lines.length > 0, `${name} has its own load(cx)`);
+  assert.deepEqual(closedGaps(lines), [], `${name}.load on a closed copy`);
 }
 
 console.log("ok");

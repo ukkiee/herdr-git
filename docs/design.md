@@ -1064,7 +1064,10 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
     ([플랫폼](herdr-mod-platform.md)). 그래서 Diff 화면은 첫 읽기를 타이머(`cx.timer.after(0)`)에서
     시작하고, 6초(`FIRST_LOOK`) 뒤에도 읽은 것이 없으면 한 번 더 읽는다.
   - 팝업 사본은 탭 기록을 하지 않고(`props.overlay`), 닫히면 다른 사본처럼 폴더 감시를 멈추고(`close`)
-    쥔 데이터를 놓는다(`main.js` `close`의 `letGo`). 팝업은 열리자마자 키보드를 받아 ↑ ↓, PageUp
+    쥔 데이터를 놓는다(`main.js` `close`의 `letGo`).
+    `letGo`는 한 번뿐이라, 닫힌 사본은 새로 읽지 않고 닫힌 뒤 도착한 읽기 결과도 버린다: `load`의
+    맨 앞과 `await` 바로 뒤의 `closed` 확인. `load`를 덮어쓴 `FileDiff`(compare-diff)도 같고,
+    `diff-popup.test.mjs`가 두 `load`의 소스로 확인한다. 팝업은 열리자마자 키보드를 받아 ↑ ↓, PageUp
     PageDown, Home End가 탭에서처럼 움직인다.
 - **이름이 바뀐 파일.** Commit details는 이름 변경을 감지해(`diff-tree -M`) 옛 경로를 Diff tab에
   넘긴다. Diff tab은 경로로 묻지 않고 두 파일 자체를 비교한다

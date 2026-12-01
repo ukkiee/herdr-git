@@ -1031,6 +1031,10 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   아니라 바깥 클릭과 Esc에 닫힌다(`diff-popup.js` `popupOverlay`). 누를 때마다 탭이 쌓이지 않고, 대화
   옆에 두고 볼 diff만 pane이나 탭으로 옮기게 하려는 것이다. 머리줄의 Keep Beside는 기준 창 오른쪽에
   `pane.split`으로 같은 화면을 열고, Open in New Tab은 지금까지의 Diff tab을 연 뒤 팝업을 닫는다.
+  - **옆에 둔 창의 이름**은 Diff tab처럼 파일 이름이다. 이름 없는 mod 창은 mod id를 제목으로 보이기
+    때문이다. `splitPane`이 `pane.split` 앞뒤의 `panes()`로 찾은 새 창이 하나일 때만 `pane.rename`한다
+    (`paneRename`). 못 찾거나 여럿이면(어느 것이 제 창인지 모름) 이름 없이 두고, Herdr가 이름을 거절해도
+    조용히 넘어간다: 나누기는 이미 끝나 팝업을 남길 이유가 없다. 이름은 탭과 함께 저장된다.
   - **기준 창**은 팝업을 열 때 포커스가 있던 창(패널이 따르던 창, 보통 터미널)이다(`anchorPane`). 누를
     때는 포커스가 팝업이나 다른 곳에 있을 수 있어 열 때 잡는다. 레이아웃 블록의 터미널처럼 포커스된
     창이 없으면 Keep Beside를 그리지 않는다. 누를 때 기준 창이 `panes()`에 없거나 Herdr가 나누기를

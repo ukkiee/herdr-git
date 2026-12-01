@@ -209,11 +209,14 @@ function isCaps(text, i, j) {
 
 // A soft keyword (async, type, get, match…) is one only when a space and something it can
 // stand before follow it: "type Name =" but not "type = 1", "obj.type" or "type in obj".
-function softHere(text, j) {
+// With brace, also a closing "}" (Swift's "{ get set }").
+function softHere(text, j, brace) {
+  if (brace && text.charCodeAt(j) === 125) return true;
   if (text.charCodeAt(j) !== 32) return false;
   let k = j + 1;
   while (text.charCodeAt(k) === 32) k++;
   const c = text.charCodeAt(k);
+  if (brace && c === 125) return true;
   if (isLetter(c)) {
     let e = k + 1;
     while (isLetter(text.charCodeAt(e))) e++;
@@ -381,7 +384,7 @@ function readCode(L, text, st, job) {
       after = 0;
       if (!member && j - i <= L.longest) {
         const word = L.caseless ? text.slice(i, j).toLowerCase() : text.slice(i, j);
-        if (L.keywords.has(word) || (first && L.lead.has(word)) || (L.soft.has(word) && softHere(text, j))) {
+        if (L.keywords.has(word) || (first && L.lead.has(word)) || (L.soft.has(word) && softHere(text, j, L.softBrace))) {
           kind = KEYWORD;
           after = L.defs.get(word) ?? 0;
           if (after && !nameNext(L, text, j)) after = 0;
@@ -1004,7 +1007,7 @@ const FAMILIES = {
   swift: {
     ...C_COMMENTS, strings: [TRIPLE_DQ, DQ], at: FUNCTION, camel: true, caps: true, calls: true,
     keywords: "associatedtype class deinit enum extension fileprivate func import init inout internal let operator private precedencegroup protocol public rethrows static struct subscript typealias var break case catch continue default defer do else fallthrough for guard if in repeat return throw switch where while as is try await async throws actor self Self super",
-    soft: "open mutating nonmutating override final lazy weak unowned required convenience dynamic indirect optional some any nonisolated get set willSet didSet",
+    soft: "open mutating nonmutating override final lazy weak unowned required convenience dynamic indirect optional some any nonisolated get set willSet didSet", softBrace: true,
     constants: "true false nil",
     defs: { func: FUNCTION, class: TYPE, struct: TYPE, enum: TYPE, protocol: TYPE, extension: TYPE, actor: TYPE, typealias: TYPE },
   },
@@ -1158,7 +1161,7 @@ function compile(spec) {
     symbols: Boolean(spec.symbols), keyStrings: Boolean(spec.keyStrings), preproc: Boolean(spec.preproc), heredoc: spec.heredoc ?? "",
     dollar: spec.dollar ?? "", css: Boolean(spec.css), targets: Boolean(spec.targets), charQuote: Boolean(spec.charQuote), rawStrings: Boolean(spec.rawStrings),
     transpose: Boolean(spec.transpose), charSlash: Boolean(spec.charSlash), hashAttributes: Boolean(spec.hashAttributes), toml: Boolean(spec.toml),
-    digitQuotes: Boolean(spec.digitQuotes),
+    digitQuotes: Boolean(spec.digitQuotes), softBrace: Boolean(spec.softBrace),
     first: new Uint8Array(128), start: new Uint8Array(128), part: new Uint8Array(128), longest: 0,
   };
   for (let c = 0; c < 128; c++) {

@@ -64,6 +64,8 @@ assert.deepEqual(one("x.kt", "if (value in range) {}"), ["keyword if", "keyword 
 assert.deepEqual(colored("a.go", ["for _, protocol := range protocols {", "extension := filepath.Ext(name)", "self := x"]), [["keyword for", "keyword range"], ["function Ext"], []]);
 assert.deepEqual(colored("a.swift", ["var map: [String: Int] = [:]", "let select = true", "struct Point: Equatable { mutating func move() {} }"]),
   [["keyword var", "type String", "type Int"], ["keyword let", "constant true"], ["keyword struct", "type Point", "type Equatable", "keyword mutating func", "function move"]]);
+assert.deepEqual(colored("a.swift", ["  var a: Int { get }", "  var b: Int { get set }", "let set = Set<Int>()"]),
+  [["keyword var", "type Int", "keyword get"], ["keyword var", "type Int", "keyword get set"], ["keyword let", "type Set", "type Int"]]);
 assert.deepEqual(colored("a.proto", ['syntax = "proto3";', "message User { string name = 1; enum Kind { A = 0; } }"]),
   [["keyword syntax", 'string "proto3"'], ["keyword message", "type User", "type string", "number 1", "keyword enum", "type Kind", "number 0"]]);
 

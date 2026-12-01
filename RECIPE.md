@@ -428,9 +428,10 @@ frame), and a pane right of another pane (Keep Beside), titled with the file's n
 Diff tab is: the split names it when `panes()` lists it right after, else its own screen
 does once it finds its pane, and a name the pane has by then (one someone gave it) stays.
 Unnamed, a pane would show the mod's id. In the popup the header ends
-after Refresh with Keep Beside (only when a pane had the focus when it opened) and Open in
-New Tab as icon buttons (24px, git-tools' own 16px line icons in `muted`, `foreground` on
-hover; tooltips `Keep Beside` and `Open in New Tab`), then `×` (tooltip `Close`).
+after Refresh with Keep Beside (only when a pane had the focus when it opened; git-tools'
+own 16px line icon, `muted`, `foreground` on hover) and Open in New Tab (the UI icon
+`new-tab`, the source's `openNewTab.svg`, in its own colors) as 24px icon buttons with
+tooltips `Keep Beside` and `Open in New Tab`, then `×` (tooltip `Close`).
 
 ### Push dialog
 
@@ -2066,8 +2067,8 @@ the dark icon variants only when the theme's color can't be read). Also
 **Art.** Directly under `mods/git-tools/icons/`, git-tools' own line icons (`currentColor`
 strokes, no fill, drawn in the text color through `svg`): `spinner`, `checkbox-all` and
 `checkbox-some` (24px viewBox: the spinner, and the Commit panel checkbox's tick and dash;
-the tick is also a menu's check mark), `beside` and `new-tab` (16px viewBox: the Diff
-popup's Keep Beside and Open in New Tab). Every other button and menu icon is a UI icon in
+the tick is also a menu's check mark), `beside` (16px viewBox: the Diff popup's Keep
+Beside). Every other button and menu icon is a UI icon in
 `mods/git-tools/icons/ui/`: Atom Material Icons by Elior "Mallowigi" Boukhobza, MIT License, from
 `AtomMaterialUI/a-file-icon-idea` at commit `12c2ce7a0dd4c00f92437034417d44dfbc8f7976`
 (plugin 210.0.2), the source's bytes at their path below `common/src/main/resources/`,

@@ -467,7 +467,7 @@ the system language, restart Herdr. git's own messages are shown as git writes t
 - **Button and menu icons**: Atom Material Icons too, by the same author, MIT License.
   - Taken unchanged from
     [`AtomMaterialUI/a-file-icon-idea`](https://github.com/AtomMaterialUI/a-file-icon-idea)
-    at commit `12c2ce7a0dd4c00f92437034417d44dfbc8f7976` (plugin 210.0.2): 61 files,
+    at commit `12c2ce7a0dd4c00f92437034417d44dfbc8f7976` (plugin 210.0.2): 62 files,
     about 24 KB.
   - The license and the source are in
     [`mods/git-tools/icons/ui/LICENSE`](mods/git-tools/icons/ui/LICENSE) and
@@ -479,8 +479,8 @@ the system language, restart Herdr. git's own messages are shown as git writes t
     button's background.
 - **A menu's check mark** is not one of these icons: it is the Commit panel checkbox's
   tick, git-tools' own drawing, in the text color.
-- **The Diff popup's Keep Beside and Open in New Tab icons** are not from these sets either:
-  they are git-tools' own drawings, in the text color.
+- **The Diff popup's Keep Beside icon** is not from these sets either: it is git-tools' own
+  drawing, in the text color.
 - **To make them again**, run `node tools/gen-icon-theme.mjs <unpacked iconGenerator folder>`;
   the script's header says how to get that folder.
 

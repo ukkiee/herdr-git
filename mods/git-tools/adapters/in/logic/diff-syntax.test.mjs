@@ -95,6 +95,9 @@ assert.deepEqual(colored("ci.yml", ["# comment", "name: build", "on: [push]", " 
 assert.deepEqual(colored("ci.yml", ["    steps:", "      - run: |", "          npm ci", "        env:", "          CI: true", "        shell: bash", "      - name: next", "- |", "  text", "x"]),
   [["keyword steps"], ["keyword run"], ["string npm ci"], ["keyword env"], ["keyword CI", "constant true"], ["keyword shell"], ["keyword name"], [], ["string text"], []]);
 assert.deepEqual(colored("compose.yml", ["environment:", "  - FOO=bar"]), [["keyword environment"], []]);
+// Anchors, aliases and tags only where a node starts: not "&&", "*.txt" or "!" in a command.
+assert.deepEqual(colored("ci.yml", ["- run: npm ci && npm test", "run: ls *.txt || true", "run: test ! -f x", "base: &base", "  <<: *base", "y: !Ref Name", "l: [*a, &b c, *d]", "files: *.txt"]),
+  [["keyword run"], ["keyword run", "constant true"], ["keyword run"], ["keyword base", "type &base"], ["keyword <<", "type *base"], ["keyword y", "type !Ref"], ["keyword l", "type *a", "type &b", "type *d"], ["keyword files"]]);
 // TOML: keys end at "=", with or without spaces; """ and ''' strings run over lines.
 assert.deepEqual(colored("Cargo.toml", ["[package]", 'name = "x"', "edition = 2021  # c", "enabled = true"]),
   [["type [package]"], ["keyword name", 'string "x"'], ["keyword edition", "number 2021", "comment # c"], ["keyword enabled", "constant true"]]);

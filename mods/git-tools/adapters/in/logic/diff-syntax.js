@@ -804,10 +804,19 @@ function readYaml(L, text, st, job) {
 // block indicator ("|", ">") ending the line opens a block deeper than indent.
 function readValue(L, text, i, job, indent) {
   const n = text.length;
-  let blockAt = -1;
+  // node: a node starts here, where an anchor (&a), alias (*a) or tag (!t) may stand; it
+  // does at the value's start and after "[", "{", "," or ":" in a flow collection.
+  let blockAt = -1, node = true, flow = 0;
   while (i < n) {
     const k = text.charCodeAt(i);
-    if (k === 32 || k === 44 || k === 91 || k === 93 || k === 123 || k === 125 || k === 58 || k === 61) { i++; continue; }
+    if (k === 32) { i++; continue; }
+    if (k === 44 || k === 91 || k === 93 || k === 123 || k === 125 || k === 58 || k === 61) {
+      if (k === 91 || k === 123) flow++;
+      else if ((k === 93 || k === 125) && flow > 0) flow--;
+      node = flow > 0 && k !== 93 && k !== 125;
+      i++;
+      continue;
+    }
     if (k === 35 && (i === 0 || text.charCodeAt(i - 1) === 32)) { mark(job, i, n, COMMENT); break; }
     if (k === 34 || k === 39) {
       if (L.toml && text.charCodeAt(i + 1) === k && text.charCodeAt(i + 2) === k) {
@@ -821,7 +830,7 @@ function readValue(L, text, i, job, indent) {
       const end = closeAt(text, i + 1, text[i], k === 34);
       const stop = end < 0 ? n : end;
       mark(job, i, stop, STRING);
-      i = stop;
+      i = stop; node = false;
       continue;
     }
     let j = i + 1;
@@ -830,12 +839,16 @@ function readValue(L, text, i, job, indent) {
       if (t === 32 || t === 44 || t === 93 || t === 125) break;
       j++;
     }
-    if (k === 38 || k === 42 || k === 33) mark(job, i, j, TYPE);
-    else if ((k === 124 || k === 62) && blockAt < 0 && indent >= 0) blockAt = i;
+    const t = text.charCodeAt(i + 1);
+    if (node && ((k === 38 || k === 42) ? isLetter(t) || isDigit(t) || t === 95 || t === 45 : k === 33 && (t === 33 || t === 60 || isLetter(t)))) {
+      mark(job, i, j, TYPE);
+      node = k !== 42;
+    } else if ((k === 124 || k === 62) && blockAt < 0 && indent >= 0) blockAt = i;
     else {
       const word = text.slice(i, j);
       if (YAML_CONSTANTS.has(word)) mark(job, i, j, CONSTANT);
       else if (isNumber(word)) mark(job, i, j, NUMBER);
+      node = false;
     }
     i = j;
   }

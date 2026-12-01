@@ -2288,8 +2288,8 @@ the four `<type>` rules (IDE file types, not names) and rules whose icon is miss
 `.*\.svelte(-kit)(\.[cm]?[jt]s)?` becomes `.*\.svelte(-kit)?(\.[cm]?[jt]s)?`, so `.svelte`
 files get the Svelte icon; every other rule keeps the source's pattern), adds each rule's
 lookup hints and rank, and writes the same bytes for the same input (hint lists sorted by
-code point). It stops when a listed rule's source pattern is not the one written there, its
-kind is neither `file` nor `folder`, or the rule is left out.
+code point). It stops when a listed rule is not in the source exactly once, its source pattern is not the
+one written there, its kind is neither `file` nor `folder`, or the rule is left out.
 `ICON_THEME_SOURCE=<folder> bun tools/gen-icon-theme.test.mjs` regenerates into a
 temporary folder and compares every byte; without the variable it prints `skip: …`
 and `ok`.

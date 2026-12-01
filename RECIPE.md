@@ -1152,7 +1152,9 @@ Diff popup changes nothing: they follow what had the focus under it.
   `Can't keep the diff beside` / `The pane that had the focus when the diff opened is
   closed. Open in New Tab still works.` (Herdr's words instead when it refuses the split).
   The pane or tab is another copy: it reads the diff again and starts at the top. The
-  popup takes the keyboard when it opens.
+  popup takes the keyboard when it opens. Once Keep Beside, Open in New Tab or × has moved
+  the diff or closed the popup, a second click (a double-click) does nothing: one tab or
+  pane opens. A Keep Beside that left the popup open can be pressed again.
 - These open a Diff tab directly: a double-click in the Restore dialog and the Rebasing
   Commits dialog, `Show Diff in a New Tab` in Commit details, `Show Diff in New Tab` in
   the Stash tab, and Show Changes to Parents on a merge commit (a tab per parent).
@@ -1631,8 +1633,11 @@ what it holds.
 For a git-tools tab or pane (a screen with `props.root` or `props.folder` and no
 `props.overlay`, so never a Diff popup), `main.js`
 records the tab's pane with its repository (`claimTab` in `init`, again from `render`
-while it isn't recorded, `releaseTab` in `close`). A Diff kept beside that finds its pane
-there also names it after the file when it has no name yet (`ownPaneRename`).
+while it isn't recorded, `releaseTab` in `close`). A screen that finds its pane
+there also names it when it has no name yet (`ownPaneRename`): a Diff kept beside after its
+file, any other after its tab when the tab is named, so a tab's pane header reads the tab's
+name, not the mod's id. `newTab` and `splitPane` name the pane first when `panes()` lists
+it right after; a name the pane has stays.
 
 A screen is a plain class: `init(props, cx)`, `render(cx)`, and optionally
 `command(name, cx)`, `event(e, cx)`, `close(cx)`, and `serve(e, cx)` (a dialog's request
@@ -1771,7 +1776,7 @@ characters); `scriptedRepo(git, root)` → Promise of
 true when `git config --local --type=bool --get gittools.scripted` says `true`;
 `openDialog(view, props, { width, height })`, `openTab(view, props, name)`,
 `openDiffPopup(view, props)` (the Diff popup, its anchor the pane focused now), `splitPane(args, name)`
-(`pane.split`, noting the pane it added as `newTab` does, then `pane.rename` to `name` when
+(`pane.split`, noting and naming the pane it added as `newTab` does: `pane.rename` to `name` when
 `paneRename` finds the pane; a refused rename is ignored; when `panes()` doesn't list the
 pane yet, the pane's screen names it from `claimTab`);
 `openMenu(bus, items, { width, at, lang })` → Promise of the picked `value` or null (`bus`: the
@@ -1859,7 +1864,8 @@ pane of its tab and not recorded yet. A tab `newTab` opened carries its name in
 `props.tabName`, and its screen takes the one unrecorded lone git-tools pane of a tab of
 that name (with several, the focused one of them), never another tab's: tabs opened one
 after another (Show Changes to Parents) each record their own pane while the focus is on
-the last. `newTab` also notes the pane `tab.new` added (`panes()` before and after).
+the last. `newTab` also notes the pane `tab.new` added (`panes()` before and after) and
+names it after the tab.
 A Diff kept beside a pane is recorded too: its props carry the pane it was split beside
 (`props.beside`), and its screen takes the one unrecorded git-tools pane of that pane's tab
 (with several, the focused one of them; with that pane gone, the lone-pane guess), never
@@ -1944,10 +1950,10 @@ repositories):
 | `git-compare.js`, `git-revision.js`, `git-worktree.js` | comparisons, patches, Get from, Show Changes to Parents (`parentDiffs`); a revision's files, history, child commits; new worktrees and Checkout Tag or Revision |
 | `git-patch.js` | `readPatchFiles(text)` (pure: a patch's files, statuses and names as `git apply -p1` takes them), `applyPatch(git, root, { file, paths })` (checked files only, always named with `--include`, in parts when there are many; a 3-way retry; conflicts from `ls-files -u`), `READ_LIMIT`, `readMayBeCut(text)` (the 1 MiB read limit in UTF-8 bytes), `homePath(typed, home)` (a leading `~` or `~/` as that machine's home), `changesCommit(git, root, { paths, message })` (a commit of the checked local changes on HEAD, no ref) |
 | `git-console.js`, `log-menus.js`, `log-select.js`, `log-options.js`, `branch-order.js`, `vcs-ops.js`, `ui-icons.js` | console records, with a URL's credentials hidden; the Log panel's menus; picking commits; graph and view options; branch order and favorites (the widget popup's favorites first) and the Branch tree's rows (`treeRows`, a tag's row made when asked for); the VCS Operations popup's items; UI icons |
-| `ui-size.js`, `focus-repo.js` | `textWidth`, `menuWidth`, `menuChecks`, `menuStates`, `MENU_TEXT`, `HINT_TEXT`, `MENU_GAP`, `MENU_CHECK`, `belowSpot`, `pressSpot`, `sideOf`, `dialogFills`, `dialogRoom`, `ERROR_BOX`, `ERROR_ROOM`, `widgetBlockWidth`; `whereFocused`, `newPanes`, `rememberTab`, `isTabScreen`, `registerTab`, `forgetTab` |
+| `ui-size.js`, `focus-repo.js` | `textWidth`, `menuWidth`, `menuChecks`, `menuStates`, `MENU_TEXT`, `HINT_TEXT`, `MENU_GAP`, `MENU_CHECK`, `belowSpot`, `pressSpot`, `sideOf`, `dialogFills`, `dialogRoom`, `ERROR_BOX`, `ERROR_ROOM`, `widgetBlockWidth`; `whereFocused`, `newPanes`, `rememberTab`, `isTabScreen`, `registerTab`, `forgetTab`, `paneRename(added, name)` → `{ pane, name }` for `pane.rename` when the new panes' ids hold exactly one and the name isn't empty, else null, `ownPaneRename(props, pane, panes, tabs)` → the same for a screen naming the pane it found, only while `panes()` lists that pane with no name: a Diff kept beside (`props.beside`) after its file, any other after its tab when the tab is named, else null |
 | `recent.js` | `keepRecent(map, key, value, limit)` (the newest last; past `limit` the oldest go: what a panel keeps of the folders it left), `takeRecent(map, key)` (taken out as it is used), `moveRecent(map, from, kept, to, limit)` (a move: the folder come back to is taken out before the one left goes in, so `limit` folders are kept besides the one shown), `firstBatch({ commits, seen, through }, batch)` → the Commit list's first `batch` commits, or null under No Merges with merges left out past one batch (where they end in git's order is lost) |
 | `diff-colors.js` | `DARK_ROW` (0.12: a row's lightness on a dark background), `LIGHT_ROW` (0.92: on a light one), `rowColor(color, dark)` → `#rrggbb` (a Diff tab row: `color`'s hue at full saturation and that lightness; a gray stays gray; null for what isn't `#rgb`, `#rrggbb`, `#rrggbbaa` or `rgb(…)`) |
-| `diff-popup.js` | `POPUP_SIZE` (0.8: the Diff popup's share of the window's width and height), `anchorPane({ focused, panes })` → the focused pane as `panes()` lists it, or null (the pane Keep Beside splits), `popupOverlay(view, props, { anchor, lang })` → the `openOverlay` spec (a dialog, not modal, `POPUP_SIZE` each way, the props with `view`, `anchor` and `lang`), `movedProps(props)` (the props without `overlay`, `anchor`, `lang`), `besideSplit(props, panes)` → `{ pane, direction: "right", mod, props }` with `beside` the anchor, or null once the anchor is gone, `diffName(props)` → the file's name (`""` without a path), `newTabOf(props)` → `{ view, props, name }` (`diffName`), `paneRename(added, name)` → `{ pane, name }` for `pane.rename` when the new panes' ids hold exactly one and the name isn't empty, else null, `ownPaneRename(props, pane, panes)` → the same for a Diff kept beside (`props.beside`) naming the pane its screen found, only while `panes()` lists that pane with no name, else null, `popupExits(host)` → `{ keepBeside, toTab, close }` (Keep Beside splits, passing `diffName` for the pane's name, then closes, or posts `dialogs.diff.besideFailed` and stays; Open in New Tab opens the tab then closes) |
+| `diff-popup.js` | `POPUP_SIZE` (0.8: the Diff popup's share of the window's width and height), `anchorPane({ focused, panes })` → the focused pane as `panes()` lists it, or null (the pane Keep Beside splits), `popupOverlay(view, props, { anchor, lang })` → the `openOverlay` spec (a dialog, not modal, `POPUP_SIZE` each way, the props with `view`, `anchor` and `lang`), `movedProps(props)` (the props without `overlay`, `anchor`, `lang`), `besideSplit(props, panes)` → `{ pane, direction: "right", mod, props }` with `beside` the anchor, or null once the anchor is gone, `diffName(props)` → the file's name (`""` without a path), `newTabOf(props)` → `{ view, props, name }` (`diffName`), `popupExits(host)` → `{ keepBeside, toTab, close }`, each returning whether it did anything (Keep Beside splits, passing `diffName` for the pane's name, then closes, or posts `dialogs.diff.besideFailed` and stays; Open in New Tab opens the tab then closes; once one has moved the diff or closed the popup, none does anything more) |
 | `skeleton.js` | `HEIGHT` (720: the height a list fills before its column is measured), `ROOM` (24: the empty end of a bar that takes a row's rest), `LEAD` (the fixed places `slot`, `check`, `icon`, `file`, `mark`, `dot`: their width and what stands in for them), `skeletonRows(specs, { height })` → `[{ height, left, right, gap, pieces }]` (a skeleton list's rows from a screen's description of its real rows, as many as the height shows plus one; `ui.js` `skeleton` draws them), `skeletonCount(specs, height)` (that many rows without the pieces: a new height redraws only when it changes), `skeletonFills(specs)` (whether a section fills, so the height is measured), `skeletonSize(id)` (what a screen keeps for one list: the element id and the measured height), `checkSize(size)` (the size when it came from `skeletonSize` or is left out, else an error naming what it got) |
 | `popup-press.js` | `SAME_PRESS` (200 ms: a press this soon after the popup's answer is the press that closed it), `popupPress({ now })` → `{ opened, closed(shown), opens }` (whether a press on the control that opened a popup opens it or only closes it; a popup whose answer never comes costs one press) |
 | `hand-over.js` | `handOver(key, value)`, `takeOver(key)` (what an opener has read, handed to the popup it opens without copying it; one slot, emptied when taken) |
@@ -3401,8 +3407,8 @@ runs it before both steps.
 8. Select a file, press Show Diff: a Diff popup opens over the window (0.8 of its width
    and height) with `HEAD → Working Tree`, red and blue rows and line numbers, and
    `Keep Beside`, `Open in New Tab` and `×` after Refresh; ↓ scrolls it at once. Press
-   Open in New Tab: a tab named after the file opens with the same diff and the popup
-   closes. Show Diff again, then Keep Beside: the diff stands in a pane right of the
+   Open in New Tab: a tab named after the file opens with the same diff, its pane header
+   reading the file's name too, and the popup closes; a double-click there opens one tab. Show Diff again, then Keep Beside: the diff stands in a pane right of the
    pane that had the focus, titled with the file's name, and the popup closes; with that pane focused, the Log panel
    follows the diff's repository. Show Diff again, then Esc, then again and a click
    beside it: each closes it.

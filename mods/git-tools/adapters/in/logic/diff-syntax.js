@@ -228,10 +228,11 @@ function softHere(text, j, brace) {
 // Words that join two values: a soft keyword before one of them is a name.
 const OPERATOR_WORDS = new Set(["in", "of", "instanceof", "is", "as", "and", "or", "not", "satisfies"]);
 
-// After these a slash starts a regular expression, not a division. Not after "<": in JSX and
-// TSX "</a>" closes a tag, and a second one on the line would end the "expression".
+// After these a slash starts a regular expression, not a division; after ">" only as "=>".
+// Not after "<", "}" or a lone ">": in JSX and TSX "</a>" closes a tag, and "{n}/{total}"
+// or "<i>/</i>" is text, and a second slash on the line would end the "expression".
 const BEFORE_REGEX = new Uint8Array(128);
-for (const ch of "(,=:[!&|?{};+-*%>~^") BEFORE_REGEX[ch.charCodeAt(0)] = 1;
+for (const ch of "(,=:[!&|?{;+-*%>~^") BEFORE_REGEX[ch.charCodeAt(0)] = 1;
 
 // ---- code: the families with comments, strings, numbers and words
 
@@ -408,7 +409,7 @@ function readCode(L, text, st, job) {
       i = j; prev = 97; first = false;
       continue;
     }
-    if (L.regex && c === 47 && (prev === 0 || prevKeyword || (prev < 128 && BEFORE_REGEX[prev]))) {
+    if (L.regex && c === 47 && (prev === 0 || prevKeyword || (prev < 128 && BEFORE_REGEX[prev] && (prev !== 62 || arrowBefore(text, i))))) {
       const end = regexEnd(text, i);
       if (end > 0) { mark(job, i, end, STRING); i = end; prev = 34; prevKeyword = false; first = false; continue; }
     }
@@ -534,6 +535,13 @@ function numberEnd(text, i, quotes) {
     else break;
   }
   return j;
+}
+
+// Whether the ">" before i (spaces between) ends a "=>".
+function arrowBefore(text, i) {
+  let k = i - 1;
+  while (k > 0 && text.charCodeAt(k) === 32) k--;
+  return text.charCodeAt(k - 1) === 61;
 }
 
 // /…/flags on this line: the index after it, or 0 when the slash starts none.

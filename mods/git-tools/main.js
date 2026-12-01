@@ -100,7 +100,7 @@ export const VIEWS = {
   "commit": Commit, // Commit panel: the `changes` block of the git-tools layout
   "log": Log, // Log panel: the `git-log` block of the git-tools layout
   "log-button": LogButton, // Git button: the `git-log-button` block right of the tab bar
-  "diff": Diff, // Diff tab: tab.new { mod, props }
+  "diff": Diff, // a file's diff: Diff popup (openOverlay, the default), a pane beside (pane.split) or a Diff tab (tab.new), each { mod, props }
   "push": Push, // Push dialog
   "rollback": Rollback, // Rollback dialog
   "restore": Restore, // Restore dialog
@@ -111,7 +111,7 @@ export const VIEWS = {
   "files": Files, // Files panel: the `files` block of the git-tools layout
   "console": Console, // Git console tab: tab.new { mod, props } (view-console.js openConsole)
   "compare-files": CompareFiles, // working tree, local and version compare tabs (space-tabs.js)
-  "compare-diff": FileDiff, // one file between two revisions: tab.new { mod, props }
+  "compare-diff": FileDiff, // one file between two revisions: opens as "diff" does
   "compare-file": FileView, // one file read only: tab.new { mod, props }
   "compare-branches": CompareBranches, // branch compare tab (space-tabs.js)
   "conflicts": Conflicts, // Conflicts dialog (view-conflicts.js openConflicts)

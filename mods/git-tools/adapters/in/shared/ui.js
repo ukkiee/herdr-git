@@ -14,7 +14,7 @@ import { fileIcon, folderIcon, darkColor } from "../logic/icon-theme.js";
 import { iconShape, iconDraw } from "../logic/ui-icons.js";
 import { menuWidth, dialogFills, dialogRoom, MENU_CHECK, MENU_GAP } from "../logic/ui-size.js";
 import { skeletonRows, skeletonCount, skeletonFills, skeletonSize, checkSize, HEIGHT as SKELETON_HEIGHT } from "../logic/skeleton.js";
-import { whereFocused, noteOpened, registerTab, forgetTab, paneRename, ownPaneRename } from "../logic/focus-repo.js";
+import { whereFocused, noteOpened, registerTab, paneRename, ownPaneRename } from "../logic/focus-repo.js";
 import { anchorPane, popupOverlay } from "../logic/diff-popup.js";
 import { watchSettled as watchFolderSettled } from "../../out/folder-watch.js";
 import { spawnOrUndo } from "../logic/later.js";
@@ -437,8 +437,9 @@ const TABS = "git-tools.tabs";
 
 // A key for the props of a screen newTab or splitPane opens, no other screen's: the opener
 // notes the pane it added under it, and the screen finds that pane by it (focus-repo.js
-// registerTab). It is saved with the tab, so the screen finds its pane again after a layout
-// switch.
+// registerTab). It is saved with the tab and the entry outlives the copy (main.js close
+// leaves it), so a copy started again with the same props, after the app quits or a layout
+// switch, finds its pane again while the pane keeps its id.
 const claimKey = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 // claimTab(props): a tab's screen finds its own pane and records it with its repository.
@@ -462,13 +463,8 @@ function namePane(rename) {
   if (rename) try { run("pane.rename", rename); } catch { /* unnamed */ }
 }
 
-// releaseTab(pane): a tab's screen that closes takes its pane out of the record.
-export function releaseTab(pane) {
-  const next = forgetTab(shared(TABS), pane);
-  if (next) setShared(TABS, next);
-}
-
-// tabRecorded(pane) → whether the record has `pane`.
+// tabRecorded(pane) → whether the record has `pane`. main.js claims again from render until
+// it does: before the screen has found its pane, and should a write have dropped its entry.
 export function tabRecorded(pane) {
   const record = shared(TABS);
   return Boolean(pane && record && typeof record === "object" && record[pane]);

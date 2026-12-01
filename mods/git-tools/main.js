@@ -32,7 +32,7 @@
 
 import { View, div } from "gpui-kit";
 import { props, nextCommand, theme } from "herdr";
-import { subscribe, broadcast, lockSide, LOCK_BEAT, UNKNOWN, openCommitPanel, close, speakAs, fixedLang, rememberedLang, rememberLang, readSystemLang, claimTab, releaseTab, tabRecorded } from "./adapters/in/shared/ui.js";
+import { subscribe, broadcast, lockSide, LOCK_BEAT, UNKNOWN, openCommitPanel, close, speakAs, fixedLang, rememberedLang, rememberLang, readSystemLang, claimTab, tabRecorded } from "./adapters/in/shared/ui.js";
 import { isTabScreen } from "./adapters/in/logic/focus-repo.js";
 import { letGo } from "./adapters/in/logic/let-go.js";
 import { translator } from "./core/i18n/i18n.js";
@@ -284,7 +284,9 @@ export default class GitTools extends View {
     this.events.stop(UNKNOWN);
     // First and synchronous: the 250 ms may run out in the screen's own close.
     this.locks.releaseAll();
-    releaseTab(this.tabPane);
+    // The pane's entry in git-tools.tabs stays: close runs when the app quits too, and the
+    // copy that starts again finds its pane by that entry (ui.js claimTab). A closed pane's
+    // entry goes at the next write of the record.
     // The calls still waiting let go of their deadlines, and the clock's timer goes.
     this.clock.close();
     // The screen's own close first (it answers a menu, releases an editor), then what the

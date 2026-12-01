@@ -10,6 +10,8 @@
 // The screens: the views openTab and openSpaceTab are called with (newTab opens them), which
 // include the two Keep Beside splits (a Diff popup opens in a tab too), found by their
 // class in main.js VIEWS.
+// And no copy's close writes the tab record (git-tools.tabs), so the entry outlives an app
+// quit (see the last block).
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -82,6 +84,24 @@ assert.deepEqual(problems, [], "screens newTab or splitPane opens keep nothing b
   assert.match(fn, /\bshared\(APP_COPY\)/);
   assert.match(fn, /\bsetShared\(APP_COPY, /);
   assert.doesNotMatch(fn, /localStorage/);
+}
+
+// No copy's close writes the tab record (git-tools.tabs): Herdr calls close when the app
+// quits too, and a copy started again finds its pane by the entry it left (focus-repo.js
+// registerTab). A closed pane's entry goes at the next write.
+{
+  const ui = code(readFileSync(modFiles.get("ui.js"), "utf8"));
+  const writers = [...ui.matchAll(/\n(?:export )?function (\w+)\(/g)]
+    .map((m, i, all) => [m[1], ui.slice(m.index, all[i + 1]?.index ?? ui.length)])
+    .filter(([, body]) => /\bsetShared\(TABS\b/.test(body)).map(([name]) => name);
+  assert.ok(writers.includes("claimTab") && writers.includes("notePanes"), `ui.js writers of the record: ${writers}`);
+  const main = code(readFileSync(modFiles.get("main.js"), "utf8"));
+  const start = main.indexOf("async close(cx) {");
+  assert.ok(start >= 0, "main.js has close");
+  const close = main.slice(start, main.indexOf("\n  }\n", start));
+  const calls = writers.filter((name) => new RegExp(`\\b${name}\\(`).test(close));
+  assert.deepEqual(calls, [], "close leaves the tab record");
+  assert.doesNotMatch(close, /setShared|git-tools\.tabs/);
 }
 
 console.log("ok");

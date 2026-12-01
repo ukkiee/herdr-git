@@ -1,7 +1,7 @@
 // node focus-repo.test.mjs: which folder the Log and Commit panels follow, from Herdr's
 // live data (no app, no git).
 import assert from "node:assert/strict";
-import { whereFocused, rememberTab, newPanes, noteOpened, registerTab, forgetTab, isTabScreen, paneRename, ownPaneRename } from "./focus-repo.js";
+import { whereFocused, rememberTab, newPanes, noteOpened, registerTab, isTabScreen, paneRename, ownPaneRename } from "./focus-repo.js";
 
 const space = { id: "s1", active: true, folder: "/home/me/practice", machine: null };
 const term = (pane, cwd, extra = {}) => ({ pane, terminal: `t-${pane}`, tab: "tab1", cwd, ...extra });
@@ -189,8 +189,8 @@ const tab = (pane) => ({ pane, terminal: null, mod: "git-tools", tab: `tab-${pan
   // While it has the focus, the panels follow its repository.
   const got = registerTab({}, { props, focused: { pane: "p5" }, panes });
   assert.deepEqual(whereFocused({ space, focused: { pane: "p5" }, panes, tabs: got.record }), { folder: "/r5", on: "box", space: "s1" });
-  // It closes: its entry goes, as a tab's does.
-  assert.deepEqual(forgetTab(got.record, "p5"), {});
+  // It closes: its entry stays until the next write, which drops it, as a tab's.
+  assert.deepEqual(rememberTab(got.record, [], {}, panes.filter((p) => p.pane !== "p5")), {});
 }
 
 // What the opener notes (ui.js newTab, splitPane: noteOpened): the one pane tab.new or
@@ -218,10 +218,11 @@ const tab = (pane) => ({ pane, terminal: null, mod: "git-tools", tab: `tab-${pan
   assert.deepEqual(paneRename(added, "a.js"), { pane: "p5", name: "a.js" });
   const got = registerTab(record, { props, focused: { pane: "p5" }, panes: after, tabs: [] });
   assert.deepEqual(got, { pane: "p5", record: null }, "its pane, already recorded so");
-  assert.deepEqual(forgetTab(record, got.pane), {}, "closed: its entry goes");
+  assert.deepEqual(rememberTab(record, [], {}, before), {}, "closed: the next write drops its entry");
   // The focus elsewhere, or the pane renamed since: the same pane.
   assert.equal(registerTab(record, { props, focused: { pane: "p1" }, panes: [term("p1", "/w"), modp("p5", "tab1", "a.js")] }).pane, "p5");
-  // A copy started again with the same props (a layout switch) finds it again.
+  // A copy started again with the same props (the app restarted, or a layout switch) finds it
+// again: close leaves the entry.
   assert.deepEqual(registerTab(record, { props: { ...props }, focused: null, panes: after }), { pane: "p5", record: null });
   // Another screen's claim: not this pane.
   assert.equal(registerTab(record, { props: { ...props, claim: "c2" }, focused: { pane: "p5" }, panes: after }), null);
@@ -294,13 +295,42 @@ const tab = (pane) => ({ pane, terminal: null, mod: "git-tools", tab: `tab-${pan
   assert.deepEqual(rememberTab({ p5: { root: "/r5", on: null, claim: 7 } }, [], {}, panes), { p5: { root: "/r5", on: null } });
 }
 
-// A tab's screen that closes takes its entry out; nothing to take: nothing to store.
+// No screen takes its entry out when it closes (main.js close): Herdr closes every copy when
+// the app quits too. A closed pane's entry goes at the next write, which keeps only the
+// panes panes() lists; one still listed stays, whatever closed.
 {
-  const record = { p2: { root: "/r2", on: null }, p5: { root: "/r5", on: "box" } };
-  assert.deepEqual(forgetTab(record, "p5"), { p2: { root: "/r2", on: null } });
-  assert.equal(forgetTab(record, "p9"), null);
-  assert.equal(forgetTab(record, null), null);
-  assert.equal(forgetTab("junk", "p5"), null);
+  const record = { p2: { root: "/r2", on: null }, p5: { root: "/r5", on: "box", claim: "c5" } };
+  assert.deepEqual(rememberTab(record, [], {}, [tab("p2")]), { p2: { root: "/r2", on: null } });
+  assert.deepEqual(rememberTab(record, [], {}, [tab("p2"), tab("p5")]), record);
+}
+
+// The app quits with two Diffs kept beside one terminal, each found by its claim, and
+// starts again with the same props and panes (review probe: probe-claim restartNew): the
+// record still holds both, so each screen finds its own, wherever the focus is, and the
+// panels follow each one's repository.
+{
+  const modp = (pane, tab = "tab1", name = null) => ({ pane, terminal: null, mod: "git-tools", tab, title: "git-tools", name });
+  const tabs = [{ id: "tab1", name: "zsh", named: false }];
+  const A = { view: "diff", root: "/x", path: "a.js", beside: "p1", claim: "cA" };
+  const B = { view: "diff", root: "/y", path: "b.js", beside: "p1", claim: "cB" };
+  const panes = [term("p1", "/w"), modp("p5", "tab1", "a.js"), modp("p6", "tab1", "b.js")];
+  const rec = { p5: { root: "/x", on: null, claim: "cA" }, p6: { root: "/y", on: null, claim: "cB" } };
+  assert.equal(registerTab(rec, { props: A, focused: { pane: "p6" }, panes, tabs }).pane, "p5");
+  assert.equal(registerTab(rec, { props: B, focused: { pane: "p6" }, panes, tabs }).pane, "p6");
+  // Quit: close writes nothing. Started again:
+  for (const focus of ["p1", "p5", "p6"]) {
+    assert.deepEqual(registerTab(rec, { props: A, focused: { pane: focus }, panes, tabs }), { pane: "p5", record: null }, `A, focus on ${focus}`);
+    assert.deepEqual(registerTab(rec, { props: B, focused: { pane: focus }, panes, tabs }), { pane: "p6", record: null }, `B, focus on ${focus}`);
+  }
+  assert.equal(whereFocused({ space, focused: { pane: "p6" }, panes, tabs: rec }).folder, "/y");
+  assert.equal(whereFocused({ space, focused: { pane: "p5" }, panes, tabs: rec }).folder, "/x");
+  // One Diff beside with no entry left (restartOne): the guess finds it again.
+  assert.deepEqual(registerTab({}, { props: A, focused: { pane: "p1" }, panes: [term("p1", "/w"), modp("p5", "tab1", "a.js")], tabs }),
+    { pane: "p5", record: { p5: { root: "/x", on: null, claim: "cA" } } });
+  // Should the panes come back under other ids, the entries name panes gone: A guesses, and
+  // its write drops them.
+  const moved = [term("p1", "/w"), modp("q5", "tab1", "a.js")];
+  assert.deepEqual(registerTab(rec, { props: A, focused: { pane: "p1" }, panes: moved, tabs }), { pane: "q5", record: { q5: { root: "/x", on: null, claim: "cA" } } });
 }
 
 // Naming the pane tab.new or pane.split added: only when there is exactly one, and a name.

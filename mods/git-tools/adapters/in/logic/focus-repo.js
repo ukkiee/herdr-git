@@ -9,6 +9,9 @@
 // finds and records its own pane (registerTab, from main.js). The opener puts a key no other
 // screen has in the props (claim) and notes the pane under it, so the screen takes that pane
 // rather than guessing: a guess never takes a recorded pane, and could take another's.
+// No screen takes its entry out when it closes: Herdr closes every copy when the app quits
+// too, and the copy that starts again finds its pane by that entry. A closed pane's entry
+// goes at the next write (rememberTab keeps the panes panes() lists).
 // Without the record a tab has no folder of its own, and the panels would follow the
 // space's folder: the wrong repository once the terminals have moved to another one.
 //
@@ -128,7 +131,8 @@ export function isTabScreen(p) {
 //   block, the console) are no tab of a repository.
 //   The copy's pane: props.pane when Herdr gives one, and that replaces whatever is
 //   recorded for it. Else the pane recorded under props.claim (the opener noted it, or this
-//   screen did in a copy before: a layout switch starts copies again with the same props).
+//   screen did in a copy before: after the app quits, or a layout switch, copies start
+//   again with the same props, and the entry is still there while the pane keeps its id).
 //   Without either, a guess, and the pane guessed is recorded under props.claim: the
 //   focused pane, when it is the only pane of its tab, this mod's, and nothing is recorded
 //   for it (a tab just opened has the focus).
@@ -160,13 +164,6 @@ function claimed(tabs, panes, claim) {
   if (!str(claim)) return null;
   const hits = Object.keys(tabs).filter((pane) => tabs[pane]?.claim === claim && panes.some((p) => p.pane === pane && p.mod === MOD));
   return hits.length === 1 ? hits[0] : null;
-}
-
-// forgetTab(record, pane) → the record without `pane`, or null when it has no entry.
-export function forgetTab(record, pane) {
-  if (!str(pane) || !record || typeof record !== "object" || !(pane in record)) return null;
-  const { [pane]: _gone, ...rest } = record;
-  return rest;
 }
 
 // This mod's unrecorded panes that are alone in their tab.

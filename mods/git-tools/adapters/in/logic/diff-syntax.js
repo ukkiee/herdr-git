@@ -360,7 +360,7 @@ function readCode(L, text, st, job) {
       else if (c === 125 && d > 0) d--;
     }
     if (isDigit(c) || (c === 46 && isDigit(text.charCodeAt(i + 1)) && prev !== 97) || (L.css && c === 45 && isDigit(text.charCodeAt(i + 1)) && prev !== 97)) {
-      const end = numberEnd(text, i);
+      const end = numberEnd(text, i, L.digitQuotes);
       mark(job, i, end, NUMBER);
       i = end; prev = 48; prevKeyword = false; after = 0; first = false;
       continue;
@@ -516,7 +516,7 @@ function makeTarget(text, job) {
   return k;
 }
 
-function numberEnd(text, i) {
+function numberEnd(text, i, quotes) {
   const n = text.length;
   const hex = text.charCodeAt(i) === 48 && (text.charCodeAt(i + 1) | 32) === 120;
   let j = i + 1;
@@ -524,8 +524,8 @@ function numberEnd(text, i) {
     const c = text.charCodeAt(j);
     if (isLetter(c) || isDigit(c) || c === 95) j++;
     else if (c === 46 && isDigit(text.charCodeAt(j + 1))) j++;
-    // C++14 and C23 digit separators: 1'000'000, 0xFF'FF.
-    else if (c === 39 && (hex ? isHex(text.charCodeAt(j + 1)) : isDigit(text.charCodeAt(j + 1)))) j++;
+    // C++14 and C23 digit separators: 1'000'000, 0xFF'FF. Not in the shell, where 1'2' is 12.
+    else if (quotes && c === 39 && (hex ? isHex(text.charCodeAt(j + 1)) : isDigit(text.charCodeAt(j + 1)))) j++;
     else if ((c === 43 || c === 45) && !hex && (text.charCodeAt(j - 1) | 32) === 101 && isDigit(text.charCodeAt(j + 1))) j++;
     else break;
   }
@@ -956,12 +956,12 @@ const FAMILIES = {
   },
   json: { ...C_COMMENTS, strings: [DQ, SQ], keyStrings: true, constants: "true false null NaN Infinity" },
   c: {
-    ...C_COMMENTS, strings: [DQ, SQ], preproc: true, caps: true, calls: true,
+    ...C_COMMENTS, strings: [DQ, SQ], preproc: true, digitQuotes: true, caps: true, calls: true,
     keywords: C_KEYWORDS, types: C_TYPES, constants: "NULL true false",
     defs: { struct: TYPE, enum: TYPE, union: TYPE },
   },
   cpp: {
-    ...C_COMMENTS, strings: [DQ, SQ], preproc: true, camel: true, caps: true, calls: true,
+    ...C_COMMENTS, strings: [DQ, SQ], preproc: true, digitQuotes: true, camel: true, caps: true, calls: true,
     keywords: CPP_KEYWORDS, soft: "override final import module", types: C_TYPES + " char8_t char16_t char32_t", constants: "NULL true false nullptr",
     defs: { struct: TYPE, enum: TYPE, union: TYPE, class: TYPE },
   },
@@ -1158,6 +1158,7 @@ function compile(spec) {
     symbols: Boolean(spec.symbols), keyStrings: Boolean(spec.keyStrings), preproc: Boolean(spec.preproc), heredoc: spec.heredoc ?? "",
     dollar: spec.dollar ?? "", css: Boolean(spec.css), targets: Boolean(spec.targets), charQuote: Boolean(spec.charQuote), rawStrings: Boolean(spec.rawStrings),
     transpose: Boolean(spec.transpose), charSlash: Boolean(spec.charSlash), hashAttributes: Boolean(spec.hashAttributes), toml: Boolean(spec.toml),
+    digitQuotes: Boolean(spec.digitQuotes),
     first: new Uint8Array(128), start: new Uint8Array(128), part: new Uint8Array(128), longest: 0,
   };
   for (let c = 0; c < 128; c++) {

@@ -127,6 +127,8 @@ assert.deepEqual(colored("run.sh", ["echo $(( x << n ))", "echo done", "n", "(( 
   [[], ["keyword done"], [], ["number 2"], [], ["string it's"], ["string EOF"]]);
 // PowerShell borrows the shell's rules, with <# #> block comments.
 assert.deepEqual(colored("a.ps1", ["<# Don't", "  use #>", "$x = 1 # c"]), [["comment <# Don't"], ["comment use #>"], ["constant $x", "number 1", "comment # c"]]);
+// 1'2' in the shell is two words joined, not a number with a separator.
+assert.deepEqual(colored("run.sh", ["x=1'2'", "echo next", "echo 'q'"]), [["number 1", "string '2'"], [], ["string 'q'"]]);
 assert.deepEqual(one(".env.local", 'API_KEY="x" # c'), ['string "x"', "comment # c"]);
 
 // Ruby: an append is no heredoc; symbols, =begin blocks, regular expressions, // is one.

@@ -1,5 +1,6 @@
-// node tools/gen-icon-theme.test.mjs: the lookup hints never answer less than the pattern, and
-// regenerating the Icon theme gives the committed bytes. The second check runs only when
+// node tools/gen-icon-theme.test.mjs: the lookup hints never answer less than the pattern, a
+// pattern fix lands only on the source pattern it names, and regenerating the Icon theme gives
+// the committed bytes. The second check runs only when
 // ICON_THEME_SOURCE names the unpacked iconGenerator folder (see gen-icon-theme.mjs); without it
 // that check is skipped, since the mod's own tests read only the committed output.
 import assert from "node:assert/strict";
@@ -7,7 +8,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:f
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DATA_FILE, generate, hintOf } from "./gen-icon-theme.mjs";
+import { DATA_FILE, PATTERN_FIXES, assertFixesKept, fixPatterns, generate, hintOf } from "./gen-icon-theme.mjs";
 
 // Would the mod try this rule for `name`? Filed under the whole name or the last extension
 // (when it is filed at all), and holding one of the needles (when it has any).
@@ -48,6 +49,29 @@ const tried = (hint, name) => {
   }
   // Plain extensions keep the shortcut, "-" included (a literal outside a class).
   assert.deepEqual(hintOf(".*\\.(md|x-y)$"), { sure: true, exts: ["md", "x-y"] });
+}
+
+// A pattern fix replaces the one rule of its kind and name, only while that rule holds the
+// source pattern the fix names, and that rule must not be left out; anything else stops the run.
+{
+  const fix = { kind: "file", name: "A", source: "a(b)", pattern: "a(b)?", why: "" };
+  assert.deepEqual(
+    fixPatterns("file", [{ name: "A", pattern: "a(b)" }, { name: "B", pattern: "a(b)" }], [fix]),
+    [{ name: "A", pattern: "a(b)?" }, { name: "B", pattern: "a(b)" }],
+  );
+  assert.deepEqual(fixPatterns("folder", [{ name: "A", pattern: "a(b)" }], [fix]), [{ name: "A", pattern: "a(b)" }]);
+  assert.throws(() => fixPatterns("file", [{ name: "A", pattern: "a(b)c" }], [fix]), /the source pattern is "a\(b\)c"/);
+  assert.throws(() => fixPatterns("file", [{ name: "B", pattern: "a(b)" }], [fix]), /0 in the source/);
+  assert.throws(() => fixPatterns("file", [{ name: "A", pattern: "a(b)" }, { name: "A", pattern: "a(b)" }], [fix]), /2 in the source/);
+  assert.throws(() => fixPatterns("file", [{ name: "A", pattern: "a(b)" }], [{ ...fix, kind: "files" }]), /neither "file" nor "folder"/);
+  assert.throws(() => assertFixesKept([{ kind: "file", name: "A", reason: "missing icon /icons/files/a.svg" }], [fix]), /left out \(missing icon/);
+  assert.doesNotThrow(() => assertFixesKept([{ kind: "folder", name: "A", reason: "missing icon /icons/folders/a.svg" }], [fix]));
+  // Each shipped fix matches a name its source pattern misses.
+  const whole = (pattern) => new RegExp(`^(?:${pattern})$`);
+  const svelte = PATTERN_FIXES.find((f) => f.kind === "file" && f.name === "Svelte");
+  assert.ok(!whole(svelte.source).test("Widget.svelte") && whole(svelte.pattern).test("Widget.svelte"), "Svelte fix");
+  assert.ok(whole(svelte.source).test("x.svelte-kit") && whole(svelte.pattern).test("x.svelte-kit"), "Svelte fix keeps -kit");
+  assert.equal(PATTERN_FIXES.length, 1, "a new fix gets its own check here");
 }
 
 const src = process.env.ICON_THEME_SOURCE;

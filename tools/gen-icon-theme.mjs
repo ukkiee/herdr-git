@@ -14,7 +14,8 @@
 //                                             with XML comments (the per-file license header) removed
 //   icons/theme/LICENSE                       the source LICENSE, verbatim
 //   icons/theme/NOTICE.md                     source, commit, plugin version, what was changed
-//   adapters/in/logic/icon-theme-data.js      the rules, in source order, with lookup hints, plus icon facts
+//   adapters/in/logic/icon-theme-data.js      the rules, in source order, with PATTERN_FIXES applied and
+//                                             lookup hints, plus icon facts
 //
 // Same input, same bytes: lists are in source order or sorted by code point, and nothing from
 // the running machine (date, path, locale) is written.
@@ -31,6 +32,52 @@ const PINNED_SHA256 = {
   "folder_associations.xml": "110e3ed7a3d74cb8fab49591c14e966f775e36882f541c10949ca4f39d07c886",
 };
 const ICON_DIRS = ["files", "folders", "foldersOpen"];
+
+// Source patterns this build replaces. More source patterns miss a name their own rule lists
+// (fileNames or folderNames); only the ones listed here are replaced, and every other rule keeps
+// the source's pattern. `source` is the source pattern as it stands: a source holding anything
+// else stops the run, so a fix never lands on a pattern it was not written for. NOTICE.md lists
+// each one with its `why`.
+export const PATTERN_FIXES = [
+  {
+    kind: "file",
+    name: "Svelte",
+    source: ".*\\.svelte(-kit)(\\.[cm]?[jt]s)?",
+    pattern: ".*\\.svelte(-kit)?(\\.[cm]?[jt]s)?",
+    why: 'the source pattern requires "-kit", so it misses `.svelte`; the rule\'s fileNames are `*.svelte,*.svelte-kit`',
+  },
+];
+
+// Rules of one kind ("file" or "folder"), in source order → the same rules with `fixes` applied.
+// Throws when a fix's kind is neither of those, or its rule is not in the list exactly once or
+// holds another pattern than `source`.
+export function fixPatterns(kind, rules, fixes = PATTERN_FIXES) {
+  for (const fix of fixes) {
+    if (fix.kind !== "file" && fix.kind !== "folder") {
+      throw new Error(`PATTERN_FIXES ${fix.name}: kind ${JSON.stringify(fix.kind)} is neither "file" nor "folder"`);
+    }
+  }
+  const out = rules.slice();
+  for (const fix of fixes.filter((f) => f.kind === kind)) {
+    const at = rules.flatMap((r, i) => (r.name === fix.name ? [i] : []));
+    if (at.length !== 1) throw new Error(`${kind} rule ${fix.name}: ${at.length} in the source, PATTERN_FIXES expects 1`);
+    const rule = rules[at[0]];
+    if (rule.pattern !== fix.source) {
+      throw new Error(`${kind} rule ${fix.name}: the source pattern is ${JSON.stringify(rule.pattern)}, PATTERN_FIXES replaces ${JSON.stringify(fix.source)}`);
+    }
+    out[at[0]] = { ...rule, pattern: fix.pattern };
+  }
+  return out;
+}
+
+// Throws when a rule `fixes` replaces is among the rules left out (its icon missing, its pattern
+// not compiling): NOTICE.md would list a replacement the rules don't hold.
+export function assertFixesKept(skipped, fixes = PATTERN_FIXES) {
+  for (const fix of fixes) {
+    const out = skipped.find((s) => s.kind === fix.kind && s.name === fix.name);
+    if (out) throw new Error(`${fix.kind} rule ${fix.name}: PATTERN_FIXES replaces it, but it is left out (${out.reason})`);
+  }
+}
 
 const decode = (s) =>
   s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
@@ -363,7 +410,7 @@ export function generate(src, modDir) {
   };
 
   const fileRules = [];
-  for (const r of readRules(xml["icon_associations.xml"])) {
+  for (const r of fixPatterns("file", readRules(xml["icon_associations.xml"]))) {
     const file = r.icon.split("/").pop();
     if (!has.files.has(file)) {
       skipped.push({ kind: "file", name: r.name, reason: `missing icon ${r.icon}` });
@@ -372,7 +419,7 @@ export function generate(src, modDir) {
     if (compiles(r)) fileRules.push(toRule(r, file.slice(0, -4)));
   }
   const folderRules = [];
-  for (const r of readRules(xml["folder_associations.xml"])) {
+  for (const r of fixPatterns("folder", readRules(xml["folder_associations.xml"]))) {
     const file = r.icon.split("/").pop();
     if (!has.folders.has(file)) {
       skipped.push({ kind: "folder", name: r.name, reason: `missing icon ${r.icon}` });
@@ -380,6 +427,7 @@ export function generate(src, modDir) {
     }
     if (compiles(r)) folderRules.push(toRule(r, file.slice(0, -4)));
   }
+  assertFixesKept(skipped);
 
   const darkFiles = icons.files
     .filter((f) => f.endsWith("_dark.svg") && has.files.has(f.replace(/_dark\.svg$/, ".svg")))
@@ -409,11 +457,17 @@ come from Atom Material Icons by Elior "Mallowigi" Boukhobza, MIT License (full 
 
 - Source: https://github.com/AtomMaterialUI/iconGenerator
 - Commit: ${PINNED_COMMIT}
-- Matches the rules and icon set of ${PLUGIN_VERSION}.
+- Matches the rules and icon set of ${PLUGIN_VERSION}, but for the changes below.
 - Contents: ${icons.files.length} file icons, ${icons.folders.length} closed and ${icons.foldersOpen.length} open folder icons,
   ${fileRules.length} file rules and ${folderRules.length} folder rules.
 - Changes: XML comments (the license header repeated in every SVG) are removed; nothing else in an icon is changed.
   Rules that point at an icon the source does not have are left out: ${skipped.map((s) => s.name).join(", ") || "none"}.
+${
+    PATTERN_FIXES.length
+      ? `  Some source patterns miss a name their own rule lists. Only these are replaced; every other
+  rule keeps the source's pattern:${PATTERN_FIXES.map((f) => `\n  - ${f.kind} rule ${f.name}: \`${f.source}\` → \`${f.pattern}\`; ${f.why}.`).join("")}`
+      : "  Every rule keeps the source's pattern."
+  }
 - Generated by \`tools/gen-icon-theme.mjs\`. Individual icons depict third-party logos and marks,
   which stay with their owners.
 `;
@@ -423,6 +477,7 @@ function dataModule({ fileRules, folderRules, darkFiles, closedOnly, skipped }) 
   const list = (items) => `[\n${items.map((x) => `  ${JSON.stringify(x)},`).join("\n")}\n]`;
   return `// Generated by tools/gen-icon-theme.mjs from AtomMaterialUI/iconGenerator ${PINNED_COMMIT}. Do not edit.
 // Rules keep the source order: equal priorities are settled by it.
+// pattern: the source's, except the ones icons/theme/NOTICE.md lists as replaced.
 // icon: a file name without ".svg" in icons/theme/files (file rules) or icons/theme/folders (folder rules).
 // pack: the plugin's icon pack; packs it turns off by default are left out by icon-theme.js.
 // rank: the rule's place in rank order (higher priority first, then source order).

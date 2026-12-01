@@ -105,6 +105,10 @@ assert.deepEqual(colored("a.css", ["  color: #fff;", "  margin: 0 auto;", "}", "
   [["keyword color", "number #fff"], ["keyword margin", "number 0"], [], ["type .a", "keyword color"]]);
 assert.deepEqual(colored("c.scss", ["    color: #abc;", "  }", "  margin: 0;", "}", "a:hover,", "b::before {"]),
   [["keyword color", "number #abc"], [], ["keyword margin", "number 0"], [], [], []]);
+// An SCSS map's entries aren't declarations: the rules after the map keep their depth.
+assert.deepEqual(colored("a.scss", ["$grid-breakpoints: (", "  xs: 0,", "  lg: 1px", ") !default;", ".container {", "  padding: 0;", "}", "#main .nav, .bar {", "  color: red;", "}", "$m: (", "  xs: 0,", "  lg: 1px) !default;", "#fade {"]),
+  [["constant $grid-breakpoints"], ["number 0"], ["number 1px"], [], ["type .container"], ["keyword padding", "number 0"], [], ["type #main .nav", "type .bar"], ["keyword color"], [], ["constant $m"], ["number 0"], ["number 1px"], ["type #fade"]]);
+assert.deepEqual(colored("d.css", ["  margin: 0; /* c */", "}", "#fade {"]), [["keyword margin", "number 0", "comment /* c */"], [], ["type #fade"]]);
 
 // HTML and XML: tags, attributes, entities, comments over lines; a script's body stays plain.
 assert.deepEqual(colored("i.html", ["<!DOCTYPE html>", "<div class=\"a\" data-x='1'>Hi &amp; bye <!-- c", "d --></div>", "<script>if (a<b) x();</script>", "<p", '  id="x">text</p>']),

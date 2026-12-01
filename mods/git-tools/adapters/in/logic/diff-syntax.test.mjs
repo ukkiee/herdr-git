@@ -1,0 +1,322 @@
+// node diff-syntax.test.mjs: the Diff tab's syntax colors, language by language, and how
+// fast a largest diff is painted without a JIT (no app, no git).
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { diffSyntax, paintJob, paintSome, KINDS, pieceStart, pieceKind, LONG_LINE, SLICE } from "./diff-syntax.js";
+import { letGo } from "./let-go.js";
+
+// Each line's colored pieces as "kind text" (text trimmed); plain pieces are left out.
+function described(text, painted) {
+  if (!painted) return [];
+  return painted.flatMap((n, k) => {
+    const kind = KINDS[pieceKind(n)];
+    const end = k + 1 < painted.length ? pieceStart(painted[k + 1]) : text.length;
+    return kind === "plain" ? [] : [`${kind} ${text.slice(pieceStart(n), end).trim()}`];
+  });
+}
+function paintAll(path, rows) {
+  const job = paintJob(diffSyntax(path), rows);
+  assert.ok(job, `${path} has a syntax`);
+  while (!paintSome(job));
+  return job.colors;
+}
+const colored = (path, lines) => paintAll(path, lines.map((text) => ({ kind: "context", text }))).map((p, i) => described(lines[i], p));
+const one = (path, line) => colored(path, [line])[0];
+
+// ---- languages
+
+// JavaScript and TypeScript.
+assert.deepEqual(one("a.ts", 'import { x } from "./y.js";'), ["keyword import", "keyword from", 'string "./y.js"']);
+assert.deepEqual(one("a.ts", "export async function load(path: string): Promise<number> {"),
+  ["keyword export async function", "function load", "type string", "type Promise", "type number"]);
+assert.deepEqual(one("a.js", 'const re = /a"b/g; // note'), ["keyword const", 'string /a"b/g', "comment // note"]);
+assert.deepEqual(one("a.js", "return x.type + 1.5e-3 * 0xFF / 2;"), ["keyword return", "number 1.5e-3", "number 0xFF", "number 2"]);
+// A soft keyword is one only before what it can stand before; a member name is never one.
+assert.deepEqual(one("a.ts", "let type = 1; obj.get(1); get(2); const MAX_N = 3;"),
+  ["keyword let", "number 1", "function get", "number 1", "function get", "number 2", "keyword const", "constant MAX_N", "number 3"]);
+assert.deepEqual(one("a.tsx", "class Foo extends Bar<T> {}"), ["keyword class", "type Foo", "keyword extends", "type Bar"]);
+assert.deepEqual(one("a.ts", "@Component({ a: true, b: null, c: undefined })"), ["function @Component", "constant true", "constant null", "constant undefined"]);
+assert.deepEqual(colored("a.js", ["const s = `a ${b}", "c`; /* open", "  still */ x();"]),
+  [["keyword const", "string `a ${b}"], ["string c`", "comment /* open"], ["comment still */", "function x"]]);
+
+// Python.
+assert.deepEqual(colored("a.py", ["@decorator", "def run(self, n=10):", '    """doc', '    more"""', "    return None if n > 0 else MAX_SIZE  # c", "class Foo(Base):", "    match x:", "match = re.match(x)"]),
+  [["function @decorator"], ["keyword def", "function run", "number 10"], ['string """doc'], ['string more"""'],
+    ["keyword return", "constant None", "keyword if", "number 0", "keyword else", "constant MAX_SIZE", "comment # c"],
+    ["keyword class", "type Foo", "type Base"], ["keyword match"], ["function match"]]);
+assert.deepEqual(one("a.py", "s = f\"{a['k']}\" + 'b'"), ["string \"{a['k']}\"", "string 'b'"]);
+
+// Go, and Swift through it.
+assert.deepEqual(colored("main.go", ["func (r *T) Name() error {", "    var s = `raw", 'line` + "x"', "    fmt.Println(nil, 42, iota)"]),
+  [["keyword func", "function Name", "type error"], ["keyword var", "string `raw"], ["string line`", 'string "x"'],
+    ["function Println", "constant nil", "number 42", "constant iota"]]);
+assert.deepEqual(one("a.swift", "guard let x = y else { return nil }"), ["keyword guard let", "keyword else", "keyword return", "constant nil"]);
+
+// Rust: lifetimes aren't characters, raw strings hold quotes, strings run on.
+assert.deepEqual(colored("lib.rs", ["fn main<'a>(x: &'a str) -> Vec<u8> {", "let c = '\\n'; let s = r#\"a \"q\" b\"#;", 'println!("{}", MAX); // done', 'let s = "a', 'b";']),
+  [["keyword fn", "function main", "type str", "type Vec", "type u8"], ["keyword let", "string '\\n'", "keyword let", 'string r#"a "q" b"#'],
+    ["function println", 'string "{}"', "constant MAX", "comment // done"], ["keyword let", 'string "a'], ['string b"']]);
+
+// JSON: a key is a string before ":".
+assert.deepEqual(one("package.json", '{ "name": "x", "n": -1.5e3, "ok": true, "v": null }'),
+  ['keyword "name"', 'string "x"', 'keyword "n"', "number 1.5e3", 'keyword "ok"', "constant true", 'keyword "v"', "constant null"]);
+
+// YAML, with a block scalar; TOML through it.
+assert.deepEqual(colored("ci.yml", ["# comment", "name: build", "on: [push]", "  - run: |", '      echo "hi"', "      echo bye", "  - uses: actions/checkout@v4 # pin", "    with: { a: 1, b: true }", "    'quoted key': ~"]),
+  [["comment # comment"], ["keyword name"], ["keyword on"], ["keyword run"], ['string echo "hi"'], ["string echo bye"],
+    ["keyword uses", "comment # pin"], ["keyword with", "number 1", "constant true"], ["keyword 'quoted key'", "constant ~"]]);
+assert.deepEqual(colored("Cargo.toml", ["[package]", 'name = "x"', "edition = 2021  # c", "enabled = true"]),
+  [["type [package]"], ["keyword name", 'string "x"'], ["keyword edition", "number 2021", "comment # c"], ["keyword enabled", "constant true"]]);
+
+// CSS and SCSS: selectors, properties, colors, units.
+assert.deepEqual(colored("s.scss", [".btn-primary:hover, #main > a {", "  color: #fff;", "  margin: -10px 0 1.5em;", "  background: url(//cdn/x.png) rgba(0,0,0,.5) !important;", "}", "@media (max-width: 600px) { a { b: 1 } }", "/* note */ $gap: 4px; // scss"]),
+  [["type .btn-primary", "type #main"], ["keyword color", "number #fff"], ["keyword margin", "number -10px 0 1.5em"],
+    ["keyword background", "function url", "function rgba", "number 0", "number 0", "number 0", "number .5", "keyword !important"], [],
+    ["keyword @media", "number 600px", "keyword b", "number 1"], ["comment /* note */", "constant $gap", "number 4px", "comment // scss"]]);
+
+// HTML and XML: tags, attributes, entities, comments over lines; a script's body stays plain.
+assert.deepEqual(colored("i.html", ["<!DOCTYPE html>", "<div class=\"a\" data-x='1'>Hi &amp; bye <!-- c", "d --></div>", "<script>if (a<b) x();</script>", "<p", '  id="x">text</p>']),
+  [["keyword DOCTYPE", "type html"], ["keyword div", "type class", 'string "a"', "type data-x", "string '1'", "constant &amp;", "comment <!-- c"],
+    ["comment d -->", "keyword div"], ["keyword script", "keyword script"], ["keyword p"], ["type id", 'string "x"', "keyword p"]]);
+assert.deepEqual(colored("a.xml", ['<?xml version="1.0"?>', "<a><![CDATA[ x < y ]]></a>"]),
+  [["keyword xml", "type version", 'string "1.0"'], ["keyword a", "string <![CDATA[ x < y ]]>", "keyword a"]]);
+
+// Shell: comments start a word, variables, heredocs, quotes over lines; Dockerfile and .env.
+assert.deepEqual(colored("run.sh", ["#!/bin/bash", 'echo "$HOME ${PATH}" $1 ${#a} # note', "cat <<EOF", "it's text", "EOF", "if [ -f x ]; then foo() { :; }; fi", "a=b#c", "x='multi", "line'"]),
+  [["comment #!/bin/bash"], ['string "$HOME ${PATH}"', "constant $1 ${#a}", "comment # note"], [], ["string it's text"], ["string EOF"],
+    ["keyword if", "keyword then", "function foo", "keyword fi"], [], ["string 'multi"], ["string line'"]]);
+assert.deepEqual(colored("Dockerfile", ["FROM node:18 AS build", "RUN npm ci # c"]), [["keyword FROM", "number 18"], ["keyword RUN", "comment # c"]]);
+assert.deepEqual(one(".env.local", 'API_KEY="x" # c'), ['string "x"', "comment # c"]);
+
+// Ruby: an append is no heredoc; symbols, =begin blocks, regular expressions. HCL through it.
+assert.deepEqual(colored("x.rb", ["class Foo < Bar", "  def run(x) = x.empty?", "  list << item", '  h = { key: 1, :sym => "s" }', "  s = <<~EOS", "    text", "  EOS", "=begin", "doc", "=end", "  /a.b/ =~ x"]),
+  [["keyword class", "type Foo", "type Bar"], ["keyword def", "function run"], [], ["constant key", "number 1", "constant :sym", 'string "s"'], [],
+    ["string text"], ["string EOS"], ["comment =begin"], ["comment doc"], ["comment =end"], ["string /a.b/"]]);
+assert.deepEqual(colored("main.tf", ['resource "aws_s3_bucket" "b" { # c', "  count = 2 // c2", "  /* x */"]),
+  [['string "aws_s3_bucket" "b"', "comment # c"], ["number 2", "comment // c2"], ["comment /* x */"]]);
+
+// Java, and Kotlin through Scala.
+assert.deepEqual(colored("A.java", ["@Override", "public static void main(String[] args) {", "  int n = 0; final var MAX_N = 10L;", "  record Point(int x) {}"]),
+  [["function @Override"], ["keyword public static", "type void", "function main", "type String"],
+    ["type int", "number 0", "keyword final var", "constant MAX_N", "number 10L"], ["keyword record", "type Point", "type int"]]);
+assert.deepEqual(colored("x.kt", ["fun main() { val x = listOf(1) }", "data class User(val name: String)"]),
+  [["keyword fun", "function main", "keyword val", "function listOf", "number 1"], ["keyword data class", "type User", "keyword val", "type String"]]);
+
+// C and C++.
+assert.deepEqual(colored("x.c", ["#include <stdio.h>", "#define MAX 10", "struct foo *p = NULL;", "int main(void) { return printf(\"%d\\n\", 'c'); }"]),
+  [["keyword #include", "string <stdio.h>"], ["keyword #define", "constant MAX", "number 10"], ["keyword struct", "type foo", "constant NULL"],
+    ["type int", "function main", "type void", "keyword return", "function printf", 'string "%d\\n"', "string 'c'"]]);
+assert.deepEqual(colored("x.hpp", ["template <typename T> class Box : public Base {", "  std::vector<int> v; auto p = nullptr;"]),
+  [["keyword template", "keyword typename", "keyword class", "type Box", "keyword public", "type Base"], ["type int", "keyword auto", "constant nullptr"]]);
+
+// SQL: words in any case.
+assert.deepEqual(colored("q.sql", ["SELECT id, COUNT(*) FROM users u -- c", "WHERE name = 'it''s' AND age > 10;", "create table t (id integer primary key);"]),
+  [["keyword SELECT", "function COUNT", "keyword FROM", "comment -- c"], ["keyword WHERE", "string 'it''s'", "keyword AND", "number 10"],
+    ["keyword create table", "type integer", "keyword primary key"]]);
+
+// Markdown.
+assert.deepEqual(colored("README.md", ["# Title", "Some `code` and [link](http://x).", "- item", "1. first", "> quote", "```js", "const x = 1;", "```", "<!-- c -->", "text <!-- open", "still -->"]),
+  [["keyword # Title"], ["string `code`", "function http://x"], ["keyword -"], ["keyword 1."], ["comment > quote"], ["string ```js"],
+    ["string const x = 1;"], ["string ```"], ["comment <!-- c -->"], ["comment <!-- open"], ["comment still -->"]]);
+
+// Make: targets, variables, directives; an escaped # is no comment.
+assert.deepEqual(colored("Makefile", [".PHONY: all", "all: build  # c", "CC := gcc", "    $(CC) -o $@ $<", "ifeq ($(A),b)", "x = a\\#b"]),
+  [["function .PHONY"], ["function all", "comment # c"], [], ["constant $(CC)", "constant $@ $<"], ["keyword ifeq", "constant $(A)"], []]);
+
+// INI and properties.
+assert.deepEqual(colored("app.properties", ["# c", "key = value", "num: 42", "[section]", "a.b.c value here", "flag = true ; c"]),
+  [["comment # c"], ["keyword key"], ["keyword num", "number 42"], ["type [section]"], ["keyword a.b.c"], ["keyword flag", "constant true", "comment ; c"]]);
+assert.deepEqual(colored(".gitconfig", ["[core]", "    editor = vim"]), [["type [core]"], ["keyword editor"]]);
+
+// Lua: long comments and strings.
+assert.deepEqual(colored("x.lua", ["local function f(x) return nil end -- c", "--[[ long", "comment ]] x = [[s]]"]),
+  [["keyword local function", "function f", "keyword return", "constant nil", "keyword end", "comment -- c"], ["comment --[[ long"], ["comment comment ]]", "string [[s]]"]]);
+
+// A language without rules here is drawn in one color.
+for (const path of ["notes.txt", "x.vim", "x.unknownext", "README", "style.sass", "default.nix"]) {
+  assert.equal(diffSyntax(path), null, path);
+  assert.equal(paintJob(diffSyntax(path), [{ kind: "add", text: "x" }]), null, path);
+}
+
+// ---- the two sides of a hunk
+
+// Each side carries its own open comment: the old side's deleted "/* old" doesn't color the
+// added lines, and closes at the context line, which shows the new side's colors. A note
+// changes nothing; a hunk starts both sides over.
+{
+  const rows = [
+    { kind: "hunk", text: "@@ -1,4 +1,4 @@" },
+    { kind: "del", text: "/* old" },
+    { kind: "add", text: "const a = 1;" },
+    { kind: "context", text: "b = 2; */ c = 3;" },
+    { kind: "del", text: "d = 4; // x" },
+    { kind: "add", text: "/* new" },
+    { kind: "note", text: "No newline at end of file" },
+    { kind: "add", text: "still new */ e = 5;" },
+    { kind: "hunk", text: "@@ -9 +9 @@" },
+    { kind: "add", text: "f */ = 6;" },
+    { kind: "context", text: "/* a" },
+    { kind: "context", text: "b */" },
+    { kind: "hunk", text: "@@ -20 +20 @@" },
+    { kind: "add", text: "/* n" },
+    { kind: "context", text: "x */ y = 1;" },
+    { kind: "del", text: "z = 2;" },
+  ];
+  const colors = paintAll("a.js", rows);
+  assert.deepEqual(colors.map((p, i) => described(rows[i].text, p)), [
+    [], ["comment /* old"], ["keyword const", "number 1"], ["number 2", "number 3"], ["number 4", "comment // x"], ["comment /* new"], [],
+    ["comment still new */", "number 5"], [], ["number 6"], ["comment /* a"], ["comment b */"], [], ["comment /* n"], ["comment x */", "number 1"], ["number 2"],
+  ]);
+  for (const i of [0, 6, 8, 12]) assert.equal(colors[i], null, `row ${i}`);
+}
+
+// A line longer than LONG_LINE is drawn in one color and leaves its side as it was.
+{
+  const long = "x".repeat(LONG_LINE + 1);
+  const rows = [{ kind: "add", text: "/* open" }, { kind: "add", text: long }, { kind: "add", text: "end */ x = 1;" }, { kind: "add", text: '"' + long }, { kind: "add", text: "y = 2;" }];
+  const colors = paintAll("a.js", rows);
+  assert.equal(colors[1], null);
+  assert.equal(colors[3], null);
+  assert.deepEqual(described(rows[2].text, colors[2]), ["comment end */", "number 1"]);
+  assert.deepEqual(described(rows[4].text, colors[4]), ["number 2"]);
+  assert.deepEqual(one("a.js", "a".repeat(LONG_LINE - 4) + " = 1"), ["number 1"], "a line of LONG_LINE characters is painted");
+}
+
+// ---- pieces and parts
+
+const here = dirname(fileURLToPath(import.meta.url));
+const SOURCE = readFileSync(join(here, "../shared/ui.js"), "utf8").split("\n").map((line) => line.replaceAll("\t", "    "));
+
+// A largest diff (MAX_ROWS rows and about MAX_CHARS characters, git-diff.js): hunks of 40
+// rows of context, deleted and added lines, each cut or filled to width from lines.
+function largestDiff(lines, width) {
+  const rows = [];
+  for (let k = 0; rows.length < 5000;) {
+    if (rows.length % 40 === 0) { rows.push({ kind: "hunk", text: "@@ -1,30 +1,30 @@" }); continue; }
+    let text = lines[k++ % lines.length];
+    while (text.length < width) text += " " + lines[k++ % lines.length].trim();
+    const r = rows.length % 7;
+    rows.push({ kind: r === 3 ? "del" : r === 5 ? "add" : "context", text: text.slice(0, width) });
+  }
+  return rows;
+}
+
+// Every painted row: the first piece starts at 0, the starts climb, neighbors differ in kind,
+// and no piece but the last ends in a space.
+{
+  const rows = largestDiff(SOURCE, 80);
+  const colors = paintAll("a.js", rows);
+  assert.equal(colors.length, rows.length);
+  let painted = 0;
+  colors.forEach((p, i) => {
+    if (!p) return;
+    painted++;
+    const text = rows[i].text;
+    assert.equal(pieceStart(p[0]), 0, `row ${i}`);
+    for (let k = 1; k < p.length; k++) {
+      assert.ok(pieceStart(p[k]) > pieceStart(p[k - 1]) && pieceStart(p[k]) < text.length, `row ${i} piece ${k}`);
+      assert.notEqual(pieceKind(p[k]), pieceKind(p[k - 1]), `row ${i} piece ${k}`);
+      assert.notEqual(text[pieceStart(p[k]) - 1], " ", `row ${i} piece ${k - 1} ends in a space`);
+    }
+  });
+  assert.ok(painted > rows.length / 2, `${painted} rows painted`);
+
+  // Painting in parts gives what painting at once gives; each part reads whole rows until
+  // its budget is spent, and the rows painted so far are the colors there are.
+  const job = paintJob(diffSyntax("a.js"), rows);
+  assert.equal(paintSome(job, 1), false);
+  assert.equal(job.next, 1);
+  assert.equal(job.colors.length, 1);
+  let parts = 1;
+  while (!paintSome(job, 5000)) parts++;
+  assert.deepEqual(job.colors, colors);
+  assert.ok(parts > 50 && parts < 120, `${parts} parts`);
+  assert.deepEqual(job.rows, [], "a finished paint lets go of the rows");
+}
+
+// A closed screen's paint is emptied by let-go.js: the colors, the rows and the marks go.
+{
+  class Screen {}
+  const screen = new Screen();
+  screen.paint = paintJob(diffSyntax("a.js"), largestDiff(SOURCE, 80));
+  paintSome(screen.paint);
+  assert.ok(screen.paint.colors.length && screen.paint.marks.length);
+  letGo(screen);
+  assert.deepEqual([screen.paint.colors, screen.paint.rows, screen.paint.marks], [[], [], []]);
+}
+
+// Painting runs no regular expression: the app's engine refuses one with more than 255 groups
+// and runs long alternations slowly.
+{
+  const samples = [["a.ts", largestDiff(SOURCE, 80)], ["a.py", largestDiff(SOURCE, 60)], ["i.html", largestDiff(SOURCE, 70)],
+    ["x.yml", largestDiff(SOURCE, 50)], ["README.md", largestDiff(SOURCE, 50)], ["x.sql", largestDiff(SOURCE, 40)], ["run.sh", largestDiff(SOURCE, 40)]];
+  const syntaxes = samples.map(([path]) => diffSyntax(path));
+  const exec = RegExp.prototype.exec;
+  let runs = 0;
+  RegExp.prototype.exec = function (...args) { runs++; return exec.apply(this, args); };
+  try {
+    samples.forEach(([, rows], i) => { const job = paintJob(syntaxes[i], rows); while (!paintSome(job)); });
+  } finally {
+    RegExp.prototype.exec = exec;
+  }
+  assert.equal(runs, 0);
+}
+
+// ---- speed
+
+// A part of a paint runs in one timer turn of the app, which draws nothing meanwhile. Measured
+// without the JIT on the largest diffs (code, dense data, lines just under LONG_LINE, markup),
+// as a ratio to a plain loop of 2,000,000 steps measured in the same run, so it holds on a slow
+// machine too: the app's engine took 100–120 ms for that loop and a median part of 1–3 ms on these
+// diffs (worst 3–7 ms), where node --jitless took 16–20 ms and 0.24–0.66 ms. A median part stays
+// under a twentieth of the loop: about 5 ms in the app. The measure always runs in node --jitless; without node on
+// the PATH, or with a "node" that is bun, it prints a skip line instead.
+{
+  const code = `
+    import { readFileSync } from "node:fs";
+    import { diffSyntax, paintJob, paintSome, LONG_LINE } from ${JSON.stringify(pathToFileURL(join(here, "diff-syntax.js")).href)};
+    const source = readFileSync(${JSON.stringify(join(here, "../shared/ui.js"))}, "utf8").split("\\n").map((l) => l.replaceAll("\\t", "    "));
+    const data = Array.from({ length: 200 }, (_, i) => '  { "id": ' + i + ', "name": "item ' + i + '", "tags": ["a", "b", ' + i * 7 + '], "ok": ' + (i % 2 ? "true" : "null") + ', "price": ' + i + '.5e2 },');
+    const markup = source.map((l) => '<div class="row" data-x=\\'' + l.length + '\\'>' + l.replaceAll("<", "").replaceAll(">", "") + ' &amp; <b>x</b></div>');
+    ${largestDiff.toString()}
+    const cases = [["code", "a.js", largestDiff(source, 80)], ["data", "a.json", largestDiff(data, 80)],
+      ["long lines", "a.js", largestDiff(source.filter((l) => !l.includes("//") && !l.includes("/*")), LONG_LINE - 1).slice(0, 101)], ["markup", "a.html", largestDiff(markup, 80)]];
+    const median = (xs) => xs.slice().sort((a, b) => a - b)[xs.length >> 1];
+    const t = performance.now();
+    let s = 0;
+    for (let i = 0; i < 2000000; i++) s += i;
+    const loop = performance.now() - t;
+    const out = { loop, bun: typeof Bun !== "undefined", cases: [] };
+    for (const [name, path, rows] of cases) {
+      const syntax = diffSyntax(path), parts = [];
+      let total = Infinity;
+      for (let round = 0; round < 3; round++) {
+        const job = paintJob(syntax, rows), t0 = performance.now();
+        for (let done = false; !done;) { const t1 = performance.now(); done = paintSome(job); parts.push(performance.now() - t1); }
+        total = Math.min(total, performance.now() - t0);
+      }
+      out.cases.push({ name, chars: rows.reduce((n, r) => n + r.text.length, 0), total, median: median(parts), worst: Math.max(...parts), parts: parts.length / 3 });
+    }
+    console.log(JSON.stringify(out));`;
+  const node = process.versions.bun ? "node" : process.execPath;
+  let measured;
+  try {
+    measured = execFileSync(node, ["--jitless", "--input-type=module", "-e", code], { encoding: "utf8" });
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    console.log("skip: painting without the JIT needs node on the PATH");
+  }
+  const result = measured && JSON.parse(measured);
+  if (result?.bun) console.log("skip: painting without the JIT needs node, and node on the PATH is bun");
+  else if (result) {
+    for (const c of result.cases) {
+      console.log(`painting without the JIT, ${c.name} (${c.chars} characters, ${c.parts} parts of ${SLICE}): ${c.total.toFixed(1)} ms, a part ${c.median.toFixed(2)} ms (worst ${c.worst.toFixed(2)}), the loop ${result.loop.toFixed(1)} ms`);
+      assert.ok(c.median <= result.loop / 20, `${c.name}: a part took ${c.median} ms, the loop ${result.loop} ms`);
+    }
+  }
+}
+
+console.log("ok");

@@ -276,8 +276,10 @@ function readCode(L, text, st, job) {
   let arith = 0;
   // A CSS name before ":" is a property, unless a "{" follows on the line (a:hover {). After
   // ": " comes a value ($primary: #36f;) until the next "{", "}" or ";".
-  const lastOpen = L.css ? text.lastIndexOf("{") : -1;
-  let value = false;
+  // atRule: in an at-rule's prelude, where a selector may stand (@at-root .x {, @scope (.a)),
+  // but a.b is a module's member (@include mq.up(md)) and #fff after an operator a color.
+  const lastOpen = L.css ? blockOpen(text) : -1;
+  let value = false, atRule = false;
   // No rule at the top holds a declaration ("color: red;"), so one there means the hunk
   // started inside a rule (its context lines usually do) and the depth read so far is short.
   // An SCSS map's "xs: 0," has no ";" and doesn't count.
@@ -365,6 +367,7 @@ function readCode(L, text, st, job) {
     if (L.at && c === 64 && i + 1 < n && (L.start[text.charCodeAt(i + 1)] || text.charCodeAt(i + 1) >= 128)) {
       const end = nameEnd(L, text, i + 1);
       mark(job, i, end, L.at);
+      if (L.css) atRule = true;
       i = end; prev = 97; first = false;
       continue;
     }
@@ -379,25 +382,25 @@ function readCode(L, text, st, job) {
       // A selector: outside every rule, a line's start, or before the line's "{" (".a .b, .c {"
       // in @media).
       const beforeOpen = i < lastOpen;
-      const selector = !value && (d === 0 || first || beforeOpen);
+      const selector = !value && prev !== 58 && (d === 0 || first || beforeOpen || atRule);
       if (c === 35 && L.part[text.charCodeAt(i + 1)]) {
         const end = nameEnd(L, text, i + 1);
-        let hex = (value || (d > 0 && !beforeOpen)) && [4, 5, 7, 9].includes(end - i);
+        let hex = (value || prev === 58 || (atRule && prev !== 97) || (d > 0 && !beforeOpen)) && [4, 5, 7, 9].includes(end - i);
         for (let k = i + 1; hex && k < end; k++) hex = isHex(text.charCodeAt(k));
         if (hex || selector) mark(job, i, end, hex ? NUMBER : TYPE);
         i = end; prev = 97; first = false;
         continue;
       }
-      if (c === 46 && selector && L.start[text.charCodeAt(i + 1)]) {
+      if (c === 46 && selector && L.start[text.charCodeAt(i + 1)] && !(atRule && i > 0 && L.part[text.charCodeAt(i - 1)])) {
         const end = nameEnd(L, text, i + 1);
         mark(job, i, end, TYPE);
         i = end; prev = 97; first = false;
         continue;
       }
       if (c === 33 && text.startsWith("important", i + 1)) { mark(job, i, i + 10, KEYWORD); i += 10; continue; }
-      if (c === 123) { d++; value = false; }
-      else if (c === 125) { if (d > 0) d--; value = false; }
-      else if (c === 59) value = false;
+      if (c === 123) { d++; value = atRule = false; }
+      else if (c === 125) { if (d > 0) d--; value = atRule = false; }
+      else if (c === 59) value = atRule = false;
       else if (c === 58 && text.charCodeAt(i + 1) === 32) value = true;
     }
     if (isDigit(c) || (c === 46 && isDigit(text.charCodeAt(i + 1)) && prev !== 97) || (L.css && c === 45 && isDigit(text.charCodeAt(i + 1)) && prev !== 97)) {
@@ -609,6 +612,25 @@ function regexEnd(text, i) {
   j++;
   while (j < n && isLetter(text.charCodeAt(j))) j++;
   return j;
+}
+
+// The line's last "{" that opens a block: not one in a string or a comment, nor Sass's #{ }.
+function blockOpen(text) {
+  let last = -1, quote = 0;
+  for (let k = 0; k < text.length; k++) {
+    const t = text.charCodeAt(k);
+    if (quote) {
+      if (t === 92) k++;
+      else if (t === quote) quote = 0;
+    } else if (t === 34 || t === 39) quote = t;
+    else if (t === 123) { if (text.charCodeAt(k - 1) !== 35) last = k; }
+    else if (t === 47 && text.charCodeAt(k + 1) === 42) {
+      const end = text.indexOf("*/", k + 2);
+      if (end < 0) break;
+      k = end + 1;
+    } else if (t === 47 && text.charCodeAt(k + 1) === 47 && (k === 0 || text.charCodeAt(k - 1) === 32)) break;
+  }
+  return last;
 }
 
 // "name: value;" from the line's start: a CSS declaration. Not a selector ("a:hover,",

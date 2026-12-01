@@ -125,6 +125,14 @@ assert.deepEqual(colored("d.css", ["  margin: 0; /* c */", "}", "#fade {"]), [["
 // After ": " comes a value, also outside a rule; before the line's "{" a selector, also inside one.
 assert.deepEqual(colored("a.scss", ["$primary: #3366ff;", "@media (min-width: 1px) {", "  .grid .item, .card > p {", "    #fade { color: #fade; }", "  }", "}"]),
   [["constant $primary", "number #3366ff"], ["keyword @media", "number 1px"], ["type .grid .item", "type .card"], ["type #fade", "keyword color", "number #fade"], [], []]);
+// A value right after ":" and an at-rule's prelude hold no selector; a "{" in a string or #{ } opens nothing.
+assert.deepEqual(colored("a.css", [".a{color:#fff}.b{color:#000}"]), [["type .a", "number #fff", "type .b", "keyword color", "number #000"]]);
+assert.deepEqual(colored("a.scss", ["@include mq.up(md) {", '@return string.unquote("\\"#{ $var }\\"");', "@if $a == #fff {", "  #{$sel} .b, .c {"]),
+  [["keyword @include", "function up"], ["keyword @return", "function unquote", 'string "\\"#{ $var }\\""'], ["keyword @if", "constant $a", "number #fff"], ["constant $sel", "type .b", "type .c"]]);
+// In an at-rule's prelude a selector still is one.
+assert.deepEqual(colored("a.css", ["@custom-variant dark (&:where(.dark, .dark *));", "@scope (.card) to (.content) {", "@supports selector(.a > .b) {"]),
+  [["keyword @custom-variant", "function where", "type .dark", "type .dark"], ["keyword @scope", "type .card", "type .content"], ["keyword @supports", "function selector", "type .a", "type .b"]]);
+assert.deepEqual(one("a.scss", "@at-root .channel-content & {"), ["keyword @at-root", "type .channel-content"]);
 
 // HTML and XML: tags, attributes, entities, comments over lines; a script's body is JavaScript.
 assert.deepEqual(colored("i.html", ["<!DOCTYPE html>", "<div class=\"a\" data-x='1'>Hi &amp; bye <!-- c", "d --></div>", "<script>if (a<b) x();</script>", "<p", '  id="x">text</p>']),

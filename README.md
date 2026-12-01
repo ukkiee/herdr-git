@@ -479,6 +479,8 @@ the system language, restart Herdr. git's own messages are shown as git writes t
     button's background.
 - **A menu's check mark** is not one of these icons: it is the Commit panel checkbox's
   tick, git-tools' own drawing, in the text color.
+- **The Diff popup's Keep Beside and Open in New Tab icons** are not from these sets either:
+  they are git-tools' own drawings, in the text color.
 - **To make them again**, run `node tools/gen-icon-theme.mjs <unpacked iconGenerator folder>`;
   the script's header says how to get that folder.
 

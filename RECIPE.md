@@ -427,8 +427,9 @@ frame), and a pane right of another pane (Keep Beside), titled with the file's n
 Diff tab is: the split names it when `panes()` lists it right after, else its own screen
 does once it finds its pane, and a name the pane has by then (one someone gave it) stays.
 Unnamed, a pane would show the mod's id. In the popup the header ends
-after Refresh with `Keep Beside` (only when a pane had the focus when it opened) and
-`Open in New Tab` as text buttons (28px, `raised`), then `×` (tooltip `Close`).
+after Refresh with Keep Beside (only when a pane had the focus when it opened) and Open in
+New Tab as icon buttons (24px, git-tools' own 16px line icons in `muted`, `foreground` on
+hover; tooltips `Keep Beside` and `Open in New Tab`), then `×` (tooltip `Close`).
 
 ### Push dialog
 
@@ -3430,7 +3431,8 @@ runs it before both steps.
 7. Check one modified file and the new file: the group checkboxes show "some".
 8. Select a file, press Show Diff: a Diff popup opens over the window (0.8 of its width
    and height) with `HEAD → Working Tree`, red and blue rows and line numbers, and
-   `Keep Beside`, `Open in New Tab` and `×` after Refresh; ↓ scrolls it at once. Press
+   the Keep Beside and Open in New Tab icon buttons (each names itself in a tooltip) and `×`
+   after Refresh; ↓ scrolls it at once. Press
    Open in New Tab: a tab named after the file opens with the same diff, its pane header
    reading the file's name too, and the popup closes; a double-click there opens one tab. Show Diff again, then Keep Beside: the diff stands in a pane right of the
    pane that had the focus, titled with the file's name, and the popup closes; with that pane focused, the Log panel

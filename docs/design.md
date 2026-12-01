@@ -1260,7 +1260,9 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   Date)의 행도 같은 14px 칸(`MENU_CHECK`)과 틱을 쓴다. 그 행의 간격은 8px로 메뉴와 다르다.
 - **컬러**: 툴바·메뉴의 동작 아이콘과 브랜치 행(현재 브랜치, 브랜치, 태그, 별)은 파일의 색 그대로
   `image()`로 그린다. **글자색**: 트리 화살표, 폴더, 검색 칸 돋보기, Conflicts dialog의 해결 표시
-  (`check`), 메뉴 체크의 틱은 같은 모양을 `svg()`로 글자색에 칠한다.
+  (`check`), 메뉴 체크의 틱은 같은 모양을 `svg()`로 글자색에 칠한다. Diff popup 머리줄의 Keep Beside와
+  Open in New Tab은 이 묶음에 없는 git-tools 자체의 선 아이콘(`mods/git-tools/icons/`의 `beside.svg`,
+  `new-tab.svg`)이고, 역시 글자색이다.
 - **꺼진 버튼**은 같은 모양을 `t.dim`에 opacity 0.5로 칠한다. mod에는 회색 필터가 없다. 컬러 아이콘은
   hover에 밝아지지 않는다.
 - **크기**는 16px이고 버튼 칸은 24px다. 트리 화살표 자리도 16px라 폴더 행과 파일 행의 줄이 맞는다.

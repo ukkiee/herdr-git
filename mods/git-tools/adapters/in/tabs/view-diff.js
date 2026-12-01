@@ -86,8 +86,8 @@ const SYNTAX = { plain: "foreground", keyword: "ansi5", string: "ansi2", comment
 
 // A colored line as one text per color (diff-syntax.js layers), drawn over each other from
 // the same place, so every column is where a one-color line has it. Pieces side by side
-// don't line up: each text element's width is rounded up to a whole pixel, and a line of 60
-// pieces ends 4 to 5 columns right of where it should.
+// don't line up: a line of 60 pieces ends 4 to 5 columns right of where it should (each text
+// element's width seems to be rounded up to a whole pixel; not confirmed in the source).
 function stacked(parts, palette) {
   return div().relative().flex_1().min_w(0).whitespace_nowrap().overflow_hidden()
     .children(parts.map((p, n) => (n ? div().absolute().top_0().left_0() : div()).text_color(palette[p.kind]).child(p.text)));

@@ -260,7 +260,7 @@ function readCode(L, text, st, job) {
       if (f & 2) {
         for (let k = 0; k < L.block.length; k++) {
           const [o, close, atStart] = L.block[k];
-          if (text.startsWith(o, i) && (!atStart || i === 0)) {
+          if ((!atStart || i === 0) && text.startsWith(o, i)) {
             const end = text.indexOf(close, i + o.length);
             if (end < 0) { mark(job, i, n, COMMENT); return state(BLOCK, close, false, d); }
             mark(job, i, end + close.length, COMMENT);
@@ -273,6 +273,9 @@ function readCode(L, text, st, job) {
       if (f & 1 && lineCommentAt(L, text, i, first)) { mark(job, i, n, COMMENT); break; }
       if (f & 4) {
         if (L.charQuote && c === 39) {
+          // Julia's transpose: x', A[1]', (a)'.
+          const before = i > 0 ? text.charCodeAt(i - 1) : 32;
+          if (L.transpose && (L.part[before] || before === 41 || before === 93 || before === 125 || before === 39 || before === 46)) { i++; prev = 39; first = false; continue; }
           const end = charEnd(text, i);
           if (end > 0) { mark(job, i, end, STRING); i = end; prev = 39; prevKeyword = false; first = false; continue; }
           i++; prev = 39; first = false;
@@ -297,6 +300,13 @@ function readCode(L, text, st, job) {
     if (L.rawStrings && (c === 114 || (c === 98 && text.charCodeAt(i + 1) === 114))) {
       const end = rawStringAt(text, i, job, d);
       if (end) { if (typeof end === "object") return end; i = end; prev = 34; first = false; continue; }
+    }
+    // \a, \", \newline: a character (the Lisps), not an escape.
+    if (L.charSlash && c === 92 && i + 1 < n) {
+      const end = isLetter(text.charCodeAt(i + 1)) ? nameEnd(L, text, i + 1) : i + 2;
+      mark(job, i, end, STRING);
+      i = end; prev = 34; first = false;
+      continue;
     }
     if (L.preproc && c === 35 && first) { i = preprocessor(text, i, job); first = false; prev = 0; continue; }
     if (L.heredoc && c === 60 && text.charCodeAt(i + 1) === 60) {
@@ -861,6 +871,12 @@ const CPP_KEYWORDS = C_KEYWORDS + " alignas alignof and asm catch class concept 
 const JAVA_KEYWORDS = "abstract assert break case catch class continue default do else enum extends final finally for if implements import instanceof interface native new package private protected public return static strictfp super switch synchronized this throw throws transient try volatile while";
 const JS_KEYWORDS = "break case catch class const continue debugger default delete do else enum export extends finally for function if implements import in instanceof interface let new private protected public return static super switch this throw try typeof var void while with yield await";
 
+const SH = {
+  line: ["#"], lineAt: WORD, strings: [DQ_LONG, SQ_RAW_LONG], heredoc: "sh", dollar: "sh", calls: true,
+  keywords: "if then else elif fi case esac for select while until do done in function time coproc return exit break continue local export readonly declare typeset unset shift source alias eval exec set trap wait",
+  lead: "FROM RUN CMD LABEL EXPOSE ENV ADD COPY ENTRYPOINT VOLUME USER WORKDIR ARG ONBUILD STOPSIGNAL HEALTHCHECK SHELL MAINTAINER",
+};
+
 const FAMILIES = {
   js: {
     ...C_COMMENTS, strings: [DQ, SQ, BACKTICK], regex: true, at: FUNCTION, camel: true, caps: true, calls: true, extra: "$", extraStart: "$",
@@ -960,11 +976,9 @@ const FAMILIES = {
     constants: "true false nil",
     defs: { def: FUNCTION, defp: FUNCTION, defmacro: FUNCTION, class: TYPE, module: TYPE, defmodule: TYPE },
   },
-  sh: {
-    line: ["#"], lineAt: WORD, strings: [DQ_LONG, SQ_RAW_LONG], heredoc: "sh", dollar: "sh", calls: true,
-    keywords: "if then else elif fi case esac for select while until do done in function time coproc return exit break continue local export readonly declare typeset unset shift source alias eval exec set trap wait",
-    lead: "FROM RUN CMD LABEL EXPOSE ENV ADD COPY ENTRYPOINT VOLUME USER WORKDIR ARG ONBUILD STOPSIGNAL HEALTHCHECK SHELL MAINTAINER",
-  },
+  sh: SH,
+  // PowerShell borrows the shell's editor syntax; <# #> is its block comment.
+  ps: { ...SH, block: [["<#", "#>"]] },
   make: {
     line: ["#"], strings: [DQ, SQ], dollar: "make", targets: true,
     lead: "include -include sinclude ifeq ifneq ifdef ifndef else endif define endef export unexport override undefine vpath set alias import mod",
@@ -994,7 +1008,7 @@ const FAMILIES = {
     constants: "true false null",
   },
   lisp: {
-    line: [";"], strings: [DQ_LONG], symbols: true, lispCalls: true, extra: "-?!*<>=/+.", extraStart: "*",
+    line: [";"], strings: [DQ_LONG], charSlash: true, symbols: true, lispCalls: true, extra: "-?!*<>=/+.", extraStart: "*",
     keywords: "def defn defn- defmacro defprotocol defrecord deftype defmulti defmethod defonce fn let letfn loop recur if if-not when when-not cond condp case do doseq dotimes for ns require import quote try catch finally throw binding lambda define defun defvar defparameter setq setf progn let* labels flet unless and or not",
     constants: "nil true false t",
   },
@@ -1009,9 +1023,19 @@ const FAMILIES = {
     constants: "TRUE FALSE NULL NA NaN Inf NA_integer_ NA_real_ NA_character_",
   },
   pl: {
-    line: ["#"], lineAt: WORD, strings: [DQ_LONG, SQ_LONG], heredoc: "rb", calls: true,
+    // POD (=pod, =head1 … =cut at the start of lines) is documentation.
+    line: ["#"], lineAt: WORD, block: ["=pod", "=head", "=over", "=item", "=begin", "=for", "=encoding"].map((o) => [o, "=cut", true]),
+    strings: [DQ_LONG, SQ_LONG], heredoc: "rb", calls: true,
     keywords: "my our local sub if elsif else unless while until for foreach do last next redo return use no require package and or not eq ne lt gt le ge cmp",
     defs: { sub: FUNCTION },
+  },
+  // Julia borrows Ruby's editor syntax: #= =# blocks, characters, and ' after a value is a
+  // transpose.
+  jl: {
+    line: ["#"], block: [["#=", "=#"]], strings: [TRIPLE_DQ, DQ_LONG, BACKTICK], charQuote: true, transpose: true, at: FUNCTION, camel: true, calls: true,
+    keywords: "abstract baremodule begin break catch const continue do else elseif end export finally for function global if import in isa let local macro module mutable primitive quote return struct try using where while",
+    soft: "type", constants: "true false nothing missing NaN Inf",
+    defs: { function: FUNCTION, macro: FUNCTION, struct: TYPE, module: TYPE },
   },
   php: {
     line: ["//", "#"], block: [["/*", "*/"]], strings: [DQ_LONG, SQ_LONG], camel: true, caps: true, calls: true, extra: "$", extraStart: "$",
@@ -1026,9 +1050,10 @@ const FAMILIES = {
 };
 
 // Extensions whose editor syntax is another language's (editor-language.js: Swift and
-// Protocol Buffers take Go's, Zig takes Rust's) but whose words differ: read by their own
-// family, so a Go variable named protocol or a Rust one named defer stays a name.
-const EXTENSIONS = { swift: ["swift"], proto: ["proto"], zig: ["zig"] };
+// Protocol Buffers take Go's, Zig Rust's, PowerShell the shell's, Julia Ruby's) but that read
+// differently: their own family, so a Go variable named protocol or a Rust one named defer
+// stays a name.
+const EXTENSIONS = { swift: ["swift"], proto: ["proto"], zig: ["zig"], ps: ["ps1", "psm1", "psd1"], jl: ["jl"] };
 
 // editorLanguage names → a family.
 const NAMES = {
@@ -1053,6 +1078,7 @@ function compile(spec) {
     lispCalls: Boolean(spec.lispCalls), macros: Boolean(spec.macros), regex: Boolean(spec.regex), at: spec.at ?? 0,
     symbols: Boolean(spec.symbols), keyStrings: Boolean(spec.keyStrings), preproc: Boolean(spec.preproc), heredoc: spec.heredoc ?? "",
     dollar: spec.dollar ?? "", css: Boolean(spec.css), targets: Boolean(spec.targets), charQuote: Boolean(spec.charQuote), rawStrings: Boolean(spec.rawStrings),
+    transpose: Boolean(spec.transpose), charSlash: Boolean(spec.charSlash),
     first: new Uint8Array(128), start: new Uint8Array(128), part: new Uint8Array(128), longest: 0,
   };
   for (let c = 0; c < 128; c++) {

@@ -111,6 +111,8 @@ assert.deepEqual(colored("run.sh", ["#!/bin/bash", 'echo "$HOME ${PATH}" $1 ${#a
   [["comment #!/bin/bash"], ['string "$HOME ${PATH}"', "constant $1 ${#a}", "comment # note"], [], ["string it's text"], ["string EOF"],
     ["keyword if", "keyword then", "function foo", "keyword fi"], [], ["string 'multi"], ["string line'"]]);
 assert.deepEqual(colored("Dockerfile", ["FROM node:18 AS build", "RUN npm ci # c"]), [["keyword FROM", "number 18"], ["keyword RUN", "comment # c"]]);
+// PowerShell borrows the shell's rules, with <# #> block comments.
+assert.deepEqual(colored("a.ps1", ["<# Don't", "  use #>", "$x = 1 # c"]), [["comment <# Don't"], ["comment use #>"], ["constant $x", "number 1", "comment # c"]]);
 assert.deepEqual(one(".env.local", 'API_KEY="x" # c'), ['string "x"', "comment # c"]);
 
 // Ruby: an append is no heredoc; symbols, =begin blocks, regular expressions. HCL through it.
@@ -152,6 +154,16 @@ assert.deepEqual(colored("Makefile", [".PHONY: all", "all: build  # c", "CC := g
 assert.deepEqual(colored("app.properties", ["# c", "key = value", "num: 42", "[section]", "a.b.c value here", "flag = true ; c"]),
   [["comment # c"], ["keyword key"], ["keyword num", "number 42"], ["type [section]"], ["keyword a.b.c"], ["keyword flag", "constant true", "comment ; c"]]);
 assert.deepEqual(colored(".gitconfig", ["[core]", "    editor = vim"]), [["type [core]"], ["keyword editor"]]);
+
+// Perl: POD from "=pod" or "=head1" to "=cut" is documentation.
+assert.deepEqual(colored("a.pl", ["=pod", "Don't use this.", "=cut", "my $x = 1;"]), [["comment =pod"], ["comment Don't use this."], ["comment =cut"], ["keyword my", "number 1"]]);
+
+// Julia: a quote after a value is a transpose; #= =# blocks.
+assert.deepEqual(colored("a.jl", ["y = x' * A", "z = 2", "w = 'a'", "v = A[1]' + (b)'", "#= c", "=# function g(x) end"]),
+  [[], ["number 2"], ["string 'a'"], ["number 1"], ["comment #= c"], ["comment =#", "keyword function", "function g", "keyword end"]]);
+
+// Clojure: \" and \a are characters.
+assert.deepEqual(colored("a.clj", ['(def q \\")', "(defn f [x] x)"]), [["keyword def", 'string \\"'], ["keyword defn"]]);
 
 // Lua: long comments and strings.
 assert.deepEqual(colored("x.lua", ["local function f(x) return nil end -- c", "--[[ long", "comment ]] x = [[s]]"]),

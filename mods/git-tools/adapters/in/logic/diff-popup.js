@@ -69,29 +69,6 @@ export function newTabOf(props) {
   return { view: p.view, props: p, name: diffName(p) };
 }
 
-// paneRename(added, name) → the pane.rename that names the pane a split added, or null.
-// Without a name a mod pane shows the mod's id. `added`: the ids of this mod's panes the
-// split added (focus-repo.js newPanes). Null unless there is exactly one: with none the
-// pane isn't listed yet, and with several there is no telling which is ours, so the pane
-// keeps the mod's id rather than another pane getting the name.
-export function paneRename(added = [], name) {
-  const pane = added.length === 1 ? str(added[0]) : null;
-  return pane && str(name) ? { pane, name } : null;
-}
-
-// ownPaneRename(props, pane, panes) → the pane.rename a Diff kept beside runs on its own pane
-// once its screen has found it (ui.js claimTab), or null. It covers a split whose pane
-// splitPane couldn't name: panes() right after pane.split may not list the new pane yet.
-// Only a screen Keep Beside split off (props.beside), only for a pane `panes` (Herdr's
-// panes()) lists, and only while that pane has no name: a name it has, splitPane's or one
-// someone gave it, stays.
-export function ownPaneRename(props, pane, panes = []) {
-  if (!str(props?.beside) || !str(pane)) return null;
-  const info = panes.find((p) => p.pane === pane);
-  if (!info || str(info.name)) return null;
-  return paneRename([pane], diffName(props));
-}
-
 // popupExits(host) → { keepBeside(), toTab(), close() }: the popup's ways out. Each that
 // moves the diff asks for the new pane or tab first and then closes the popup. Keep Beside
 // with no anchor to split, or one Herdr refuses, leaves the popup open and says so in a

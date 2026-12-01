@@ -1,7 +1,7 @@
 // node focus-repo.test.mjs: which folder the Log and Commit panels follow, from Herdr's
 // live data (no app, no git).
 import assert from "node:assert/strict";
-import { whereFocused, rememberTab, newPanes, registerTab, forgetTab, isTabScreen } from "./focus-repo.js";
+import { whereFocused, rememberTab, newPanes, registerTab, forgetTab, isTabScreen, paneRename, ownPaneRename } from "./focus-repo.js";
 
 const space = { id: "s1", active: true, folder: "/home/me/practice", machine: null };
 const term = (pane, cwd, extra = {}) => ({ pane, terminal: `t-${pane}`, tab: "tab1", cwd, ...extra });
@@ -199,6 +199,42 @@ const tab = (pane) => ({ pane, terminal: null, mod: "git-tools", tab: `tab-${pan
   assert.equal(forgetTab(record, "p9"), null);
   assert.equal(forgetTab(record, null), null);
   assert.equal(forgetTab("junk", "p5"), null);
+}
+
+// Naming the pane tab.new or pane.split added: only when there is exactly one, and a name.
+{
+  assert.deepEqual(paneRename(["p9"], "a.js"), { pane: "p9", name: "a.js" });
+  assert.deepEqual(paneRename(["box/p9"], "a.js"), { pane: "box/p9", name: "a.js" });
+  assert.equal(paneRename([], "a.js"), null, "not listed yet: left unnamed");
+  assert.equal(paneRename(["p9", "p8"], "a.js"), null, "no telling which is ours");
+  assert.equal(paneRename(["p9"], ""), null);
+  assert.equal(paneRename(["p9"], null), null);
+  assert.equal(paneRename(undefined, "a.js"), null);
+}
+
+// A screen that found its own pane names it when it has no name yet: a Diff kept beside
+// after its file, any other after its tab when the tab was named. A name the pane has
+// (the opener's, or one someone gave it) stays.
+{
+  const diff = { root: "/r", on: null, path: "src/a.js", view: "diff" };
+  const kept = { ...diff, beside: "p1" };
+  const mod = (pane, name = null, at = "tab1") => ({ pane, terminal: null, mod: "git-tools", tab: at, title: "git-tools", name });
+  const tabs = [{ id: "tab1", name: "zsh", named: false }, { id: "tab2", name: "a.js", named: true }, { id: "tab3", name: "3", named: false }];
+  // Kept beside: the file's name, not the terminal's tab's.
+  assert.deepEqual(ownPaneRename(kept, "p9", [term("p1", "/w"), mod("p9")], tabs), { pane: "p9", name: "a.js" });
+  assert.deepEqual(ownPaneRename(kept, "box/p9", [mod("box/p9", "")], tabs), { pane: "box/p9", name: "a.js" });
+  assert.equal(ownPaneRename({ ...kept, path: "" }, "p9", [mod("p9")], tabs), null, "no file name");
+  // A tab: its tab's name, only when someone named the tab.
+  assert.deepEqual(ownPaneRename(diff, "p5", [mod("p5", null, "tab2")], tabs), { pane: "p5", name: "a.js" });
+  assert.deepEqual(ownPaneRename({ view: "console" }, "p5", [mod("p5", null, "tab2")], tabs), { pane: "p5", name: "a.js" });
+  assert.equal(ownPaneRename(diff, "p5", [mod("p5", null, "tab3")], tabs), null, "an unnamed tab's name is its position");
+  assert.equal(ownPaneRename(diff, "p5", [mod("p5", null, "tab9")], tabs), null, "its tab not listed");
+  // A name it has stays.
+  assert.equal(ownPaneRename(kept, "p9", [mod("p9", "a.js")], tabs), null, "the opener named it");
+  assert.equal(ownPaneRename(diff, "p5", [mod("p5", "mine", "tab2")], tabs), null, "someone named it");
+  // Its pane not found, or not listed: nothing.
+  assert.equal(ownPaneRename(kept, null, [mod("p9")], tabs), null);
+  assert.equal(ownPaneRename(kept, "p9", [term("p1", "/w")], tabs), null);
 }
 
 console.log("ok");

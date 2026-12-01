@@ -14,8 +14,8 @@ import { fileIcon, folderIcon, darkColor } from "../logic/icon-theme.js";
 import { iconShape, iconDraw } from "../logic/ui-icons.js";
 import { menuWidth, dialogFills, dialogRoom, MENU_CHECK, MENU_GAP } from "../logic/ui-size.js";
 import { skeletonRows, skeletonCount, skeletonFills, skeletonSize, checkSize, HEIGHT as SKELETON_HEIGHT } from "../logic/skeleton.js";
-import { whereFocused, newPanes, rememberTab, registerTab, forgetTab } from "../logic/focus-repo.js";
-import { anchorPane, popupOverlay, paneRename, ownPaneRename } from "../logic/diff-popup.js";
+import { whereFocused, newPanes, rememberTab, registerTab, forgetTab, paneRename, ownPaneRename } from "../logic/focus-repo.js";
+import { anchorPane, popupOverlay } from "../logic/diff-popup.js";
 import { watchSettled as watchFolderSettled } from "../../out/folder-watch.js";
 import { spawnOrUndo } from "../logic/later.js";
 import { en as consoleEn, ko as consoleKo } from "../../../core/i18n/messages-console.js";
@@ -418,18 +418,24 @@ export function openTab(view, props = {}, name) {
 const TABS = "git-tools.tabs";
 
 // claimTab(props): a tab's screen records its own pane with its repository. Returns the
-// pane recorded, or null (not a tab's screen, or its pane not known yet). A Diff kept
-// beside also names its pane here when it has no name yet (diff-popup.js ownPaneRename):
-// splitPane names it only when panes() lists it right after the split, and when it does it
-// records it too, so this screen then finds no pane to claim.
+// pane recorded, or null (not a tab's screen, or its pane not known yet). It also names
+// that pane when it has no name yet (focus-repo.js ownPaneRename): newTab and splitPane
+// name it only when panes() lists it right after, and when they do they record it too, so
+// this screen then finds no pane to claim and names nothing twice.
 export function claimTab(p) {
   const all = panes();
-  const tabs = spaces().flatMap((s) => s.tabs ?? []).map((tab) => ({ id: tab.id, name: tab.name }));
+  const tabs = spaces().flatMap((s) => s.tabs ?? []).map((tab) => ({ id: tab.id, name: tab.name, named: Boolean(tab.named) }));
   const got = registerTab(shared(TABS), { props: p, focused: focused(), panes: all, tabs });
   if (got) setShared(TABS, got.record);
-  const rename = got ? ownPaneRename(p, got.pane, all) : null;
-  if (rename) try { run("pane.rename", rename); } catch { /* unnamed, as splitPane leaves it */ }
+  namePane(got ? ownPaneRename(p, got.pane, all, tabs) : null);
   return got?.pane ?? null;
+}
+
+// Runs a pane.rename (paneRename, ownPaneRename). The pane is open by now: should Herdr
+// refuse the name, it keeps the mod's id rather than the opening failing (Keep Beside
+// would then leave the popup open over the new pane).
+function namePane(rename) {
+  if (rename) try { run("pane.rename", rename); } catch { /* unnamed */ }
 }
 
 // releaseTab(pane): a tab's screen that closes takes its pane out of the record.
@@ -445,12 +451,13 @@ export function tabRecorded(pane) {
 }
 
 // The tab's name goes in its props (tabName): the screen finds its own pane by it when
-// several tabs open at once (focus-repo.js registerTab).
+// several tabs open at once (focus-repo.js registerTab). The pane gets the tab's name too,
+// here or from its screen (claimTab).
 export function newTab(name, props) {
   const before = panes();
   if (typeof name === "string" && name) props = { ...props, tabName: name };
   run("tab.new", { name, mod: MOD, props });
-  notePanes(before, props);
+  namePane(paneRename(notePanes(before, props), name));
 }
 
 // splitPane(args, name): pane.split { pane, direction, mod, props } for one of this mod's
@@ -461,10 +468,7 @@ export function newTab(name, props) {
 export function splitPane(args, name = null) {
   const before = panes();
   run("pane.split", args);
-  const rename = paneRename(notePanes(before, args.props ?? {}), name);
-  // The split is done by now: should Herdr refuse the name, the pane keeps the mod's id
-  // rather than Keep Beside failing with the pane already open.
-  if (rename) try { run("pane.rename", rename); } catch { /* unnamed */ }
+  namePane(paneRename(notePanes(before, args.props ?? {}), name));
 }
 
 // Records the panes of this mod that weren't in `before` with the repository of `props`,

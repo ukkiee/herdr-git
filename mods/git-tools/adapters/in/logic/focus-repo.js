@@ -9,6 +9,11 @@
 // tab.new or pane.split added.
 // Without the record a tab has no folder of its own, and the panels would follow the
 // space's folder: the wrong repository once the terminals have moved to another one.
+//
+// The same two ways name such a pane (paneRename, ownPaneRename): a mod pane with no name
+// shows the mod's id in its header.
+
+import { diffName } from "./diff-popup.js";
 
 const MOD = "git-tools";
 const str = (v) => (typeof v === "string" && v ? v : null);
@@ -34,6 +39,32 @@ export function whereFocused({ space, focused, panes = [], tabs = {} } = {}) {
 export function newPanes(before = [], after = []) {
   const had = new Set(before.map((p) => p.pane));
   return after.filter((p) => p.mod === MOD && !had.has(p.pane)).map((p) => p.pane);
+}
+
+// paneRename(added, name) → the pane.rename that names the pane tab.new or pane.split added
+// (ui.js newTab, splitPane), or null. `added`: what newPanes found. Null unless there is
+// exactly one and a name: with none the pane isn't listed yet (its screen names it then,
+// ownPaneRename), and with several there is no telling which is ours, so none is named
+// rather than another pane getting the name.
+export function paneRename(added = [], name) {
+  const pane = added.length === 1 ? str(added[0]) : null;
+  return pane && str(name) ? { pane, name } : null;
+}
+
+// ownPaneRename(props, pane, panes, tabs) → the pane.rename a tab's or pane's screen runs on
+// its own pane once it has found it (registerTab, from ui.js claimTab), or null. It covers
+// a pane newTab or splitPane couldn't name: panes() right after tab.new or pane.split may
+// not list it yet. A Diff kept beside (props.beside) goes by its file's name, any other by
+// its tab's name when someone named the tab (tab.new { name } does; an unnamed tab's name
+// is its position). Only for a pane `panes` lists, and only while it has no name: a name
+// it has, the opener's or one someone gave it, stays.
+//   panes: Herdr's panes(). tabs: [{ id, name, named }] of spaces().
+export function ownPaneRename(props, pane, panes = [], tabs = []) {
+  if (!str(pane)) return null;
+  const info = panes.find((p) => p.pane === pane);
+  if (!info || str(info.name)) return null;
+  const tab = tabs.find((t) => t?.id === info.tab);
+  return paneRename([pane], str(props?.beside) ? diffName(props) : tab?.named ? tab.name : null);
 }
 
 // An entry: { root, on } for a tab of a repository, { root: null, on: null } for a tab of

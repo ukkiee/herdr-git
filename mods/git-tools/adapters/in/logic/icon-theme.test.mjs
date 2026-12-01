@@ -62,6 +62,21 @@ const O = (name) => `mods/git-tools/icons/theme/foldersOpen/${name}.svg`;
   assert.equal(fileIcon("foo.main.yml"), F("yaml"));
 }
 
+// "Svelte" (".*\.svelte(-kit)?(\.[cm]?[jt]s)?", 100) takes .svelte files and their .js and .ts
+// modules: the generator writes this pattern in place of the source's, which requires "-kit"
+// (PATTERN_FIXES in tools/gen-icon-theme.mjs).
+{
+  assert.equal(fileIcon("Widget.svelte"), F("svelte"));
+  assert.equal(fileIcon("src/lib/Widget.svelte"), F("svelte"));
+  assert.equal(fileIcon("x.svelte-kit"), F("svelte"));
+  assert.equal(fileIcon("store.svelte.ts"), F("svelte"));
+  assert.equal(fileIcon("store.svelte.js"), F("svelte"));
+  // Not a ".svelte" name: "Svelte Config" keeps it.
+  assert.equal(fileIcon("svelte.config.js"), F("svelte_config"));
+  // "Index" (100) comes before "Svelte" in the source, so it keeps index.svelte.
+  assert.equal(fileIcon("index.svelte"), F("index"));
+}
+
 // Equal priorities go to the rule that comes first in the source: "VSCode Settings" (100) is
 // listed before "VSCode Settings Files" (100), and both match .vscode/settings.json.
 {

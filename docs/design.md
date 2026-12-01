@@ -1231,6 +1231,11 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   입력에는 같은 바이트를 쓴다. 생성물은 커밋하고 손으로 고치지 않는다. 잘못 그려지는 아이콘은
   `icon-theme.js`의 `DEFAULT_EXCLUDE`에 그 규칙의 이름을 넣어 기본 아이콘으로 돌린다. 지금은
   `Zeit Now Ignore` 하나다. 거의 검은 아이콘인데 어두운 배경용 변형이 없다.
+- **원본 패턴 고침.** 원본 패턴이 그 규칙이 스스로 적은 이름(`fileNames`, `folderNames`)을 놓치면
+  생성기의 `PATTERN_FIXES`가 원본 패턴과 고친 패턴을 짝으로 두고 바꿔 쓴다. 원본 패턴이 표에 적은 것과
+  다르면 생성기가 멈춘다. 바꾼 규칙은 `NOTICE.md`에 적힌다. 지금은 파일 규칙 Svelte 하나다. 원본
+  `.*\.svelte(-kit)(\.[cm]?[jt]s)?`는 `-kit`을 요구해 `.svelte`를 잡지 못한다. `fileNames`는
+  `*.svelte,*.svelte-kit`이다. 고친 패턴의 `(-kit)?`로 `x.svelte.ts`, `x.svelte.js`도 Svelte 아이콘이다.
 - **조회 힌트.** 생성기가 규칙의 패턴을 읽어 규칙마다 `names`(맞을 수 있는 이름 전부),
   `exts`(끝 확장자), `sure`, `needles`, `path`, `rank`를 싣는다. mod는 패턴을 해석하지 않고
   규칙을 이름과 확장자 아래에 순위대로 꽂아 둘 뿐이다. 조회는 그 이름과 끝 확장자 아래의 규칙과

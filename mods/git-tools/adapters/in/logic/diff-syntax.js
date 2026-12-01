@@ -1,0 +1,988 @@
+// Syntax colors for the Diff tab's rows, worked out here: the editor that colors the Files
+// preview can't paint a row's background, and its tokens can't be read out. Pure: no herdr
+// import (diff-syntax.test.mjs).
+//
+// A language is a family's rules (comment marks, string quotes, word lists), picked by the
+// name editorLanguage gives the file; a name with no rules here stays in one color. Lines
+// are read character by character and words looked up in sets: the app's engine refuses a
+// regular expression with more than 255 groups and runs long alternations slowly.
+//
+// The two files are read the way they run: in each hunk from its first line, the old side
+// (context and deleted lines) and the new side (context and added lines) each carry what a
+// line leaves open (a block comment, a long string) to their own next line. A context line
+// shows the new side's colors. A hunk that starts inside a block comment or a long string
+// is read wrong until it ends there: the lines above the hunk aren't in the diff.
+
+import { editorLanguage } from "./editor-language.js";
+
+// The color kinds, in the order a piece numbers them. The names are the Files preview's
+// syntax keys; "plain" is the text color.
+export const KINDS = ["plain", "keyword", "string", "comment", "function", "type", "number", "constant"];
+const PLAIN = 0, KEYWORD = 1, STRING = 2, COMMENT = 3, FUNCTION = 4, TYPE = 5, NUMBER = 6, CONSTANT = 7;
+
+// A painted row is a flat list of numbers, one per piece: start * 8 + kind. A piece runs to
+// the next one's start, the last to the line's end, and the first starts at 0. Spaces go
+// with the piece after them, so only the last piece can end in a space: a piece drawn as an
+// element of its own keeps its width whatever the text renderer does with trailing spaces.
+export const pieceStart = (n) => n >> 3;
+export const pieceKind = (n) => n & 7;
+
+// A line longer than this (a minified file, a data blob) is drawn in one color and leaves
+// what its side carries as it was: reading it would hold up the rows around it.
+export const LONG_LINE = 4000;
+// Characters read in one part of a paint (paintSome): a part runs in one timer turn of the
+// app, which draws nothing meanwhile. Each row also counts ROW_COST.
+export const SLICE = 8000;
+const ROW_COST = 16;
+
+// diffSyntax(path) → the rules for the file's language, or null when there are none.
+export function diffSyntax(path) {
+  return LANGUAGES.get(editorLanguage(path)) ?? null;
+}
+
+// paintJob(syntax, rows) → a paint of the Diff tab's rows ([{ kind, text }], text with its
+// tabs already spaces), or null without a syntax. Every field is a plain value or an array,
+// so let-go.js empties a closed screen's paint. colors[i]: row i's pieces, null for a row
+// drawn in one color, undefined until it is painted. done: every row is.
+export function paintJob(syntax, rows) {
+  if (!syntax) return null;
+  return { syntax, rows, colors: [], next: 0, old: START, new: START, marks: [], count: 0, done: rows.length === 0 };
+}
+
+// paintSome(job, budget) → true once every row is painted. Paints the next rows in order
+// until about budget characters were read (whole rows: at most one LONG_LINE past it).
+export function paintSome(job, budget = SLICE) {
+  if (job.done) return true;
+  const { rows, colors, syntax } = job;
+  let i = job.next, spent = 0, old = job.old, now = job.new;
+  while (i < rows.length && spent < budget) {
+    const { kind, text } = rows[i];
+    spent += text.length + ROW_COST;
+    if (kind === "hunk") { old = now = START; colors.push(null); }
+    else if (kind === "note" || text.length > LONG_LINE) colors.push(null);
+    else if (kind === "add") { now = syntax.read(syntax, text, now, job); colors.push(pieces(text, job)); }
+    else if (kind === "del") { old = syntax.read(syntax, text, old, job); colors.push(pieces(text, job)); }
+    else if (same(old, now)) { now = old = syntax.read(syntax, text, now, job); colors.push(pieces(text, job)); }
+    else {
+      const after = syntax.read(syntax, text, now, job);
+      colors.push(pieces(text, job));
+      old = syntax.read(syntax, text, old, job);
+      job.count = 0;
+      now = after;
+      spent += text.length;
+    }
+    i++;
+  }
+  job.next = i; job.old = old; job.new = now;
+  if (i >= rows.length) { job.done = true; job.rows = []; job.marks = []; }
+  return job.done;
+}
+
+// ---- what a line leaves open
+
+// m: the mode, c: the text that closes it, e: a backslash escapes that text, d: brace depth
+// (CSS) or the indent a block scalar's lines are deeper than (YAML).
+const NORMAL = 0, BLOCK = 1, LONG_STRING = 2, HEREDOC = 3, TAG = 4, TAG_STRING = 5, RAW = 6, FENCE = 7, YAML_BLOCK = 8;
+const START = Object.freeze({ m: NORMAL, c: "", e: false, d: 0 });
+const state = (m, c = "", e = false, d = 0) => (m === NORMAL && d === 0 ? START : { m, c, e, d });
+const same = (a, b) => a === b || (a.m === b.m && a.c === b.c && a.e === b.e && a.d === b.d);
+
+// A colored stretch of the line being read, kept in the job's own list (start, end, kind).
+function mark(job, s, e, kind) {
+  if (e <= s) return;
+  const a = job.marks, n = job.count;
+  a[n] = s; a[n + 1] = e; a[n + 2] = kind;
+  job.count = n + 3;
+}
+
+// The marks of one line as its pieces (see pieceStart); null for a line with none.
+function pieces(text, job) {
+  const a = job.marks, n = job.count;
+  job.count = 0;
+  if (!n) return null;
+  const list = [];
+  let pos = 0, last = -1;
+  for (let k = 0; k < n; k += 3) {
+    const s = a[k], kind = a[k + 2];
+    if (s < pos) continue;
+    let from = s;
+    while (from > pos && text.charCodeAt(from - 1) === 32) from--;
+    if (from > pos) {
+      if (last !== PLAIN) { list.push(pos * 8 + PLAIN); last = PLAIN; }
+    } else from = pos;
+    if (kind !== last) { list.push(from * 8 + kind); last = kind; }
+    pos = a[k + 1];
+  }
+  let rest = pos;
+  while (rest < text.length && text.charCodeAt(rest) === 32) rest++;
+  if (rest < text.length && last !== PLAIN) list.push(pos * 8 + PLAIN);
+  return list;
+}
+
+// ---- characters
+
+const isDigit = (c) => c >= 48 && c <= 57;
+const isLetter = (c) => (c >= 97 && c <= 122) || (c >= 65 && c <= 90);
+const isUpper = (c) => c >= 65 && c <= 90;
+const isLower = (c) => c >= 97 && c <= 122;
+const isHex = (c) => isDigit(c) || ((c | 32) >= 97 && (c | 32) <= 102);
+
+// Where a backslash-escaped close (a quote) is, from `from` on: the index after it, or -1.
+function closeAt(text, from, close, escapes) {
+  for (let j = from; ;) {
+    const k = text.indexOf(close, j);
+    if (k < 0) return -1;
+    if (!escapes) return k + close.length;
+    let b = k - 1;
+    while (b >= from && text.charCodeAt(b) === 92) b--;
+    if ((k - 1 - b) % 2 === 0) return k + close.length;
+    j = k + 1;
+  }
+}
+
+// The index after the name that starts at i.
+function nameEnd(L, text, i) {
+  let j = i + 1;
+  while (j < text.length) {
+    const c = text.charCodeAt(j);
+    if (c < 128 ? L.part[c] : 1) j++;
+    else break;
+  }
+  return j;
+}
+
+// A CamelCase name (a type in most families) and an ALL_CAPS one (a constant).
+function isCamel(text, i, j) {
+  if (!isUpper(text.charCodeAt(i))) return false;
+  for (let k = i + 1; k < j; k++) if (isLower(text.charCodeAt(k))) return true;
+  return false;
+}
+function isCaps(text, i, j) {
+  if (j - i < 2 || !isUpper(text.charCodeAt(i))) return false;
+  for (let k = i + 1; k < j; k++) {
+    const c = text.charCodeAt(k);
+    if (!isUpper(c) && !isDigit(c) && c !== 95) return false;
+  }
+  return true;
+}
+
+// A soft keyword (async, type, get, match…) is one only when a space and something it can
+// stand before follow it: "type Name =" but not "type = 1" or "obj.type".
+function softHere(text, j) {
+  if (text.charCodeAt(j) !== 32) return false;
+  let k = j + 1;
+  while (text.charCodeAt(k) === 32) k++;
+  const c = text.charCodeAt(k);
+  return isLetter(c) || c === 95 || c === 36 || c >= 128 || c === 123 || c === 91 || c === 42 || c === 34 || c === 39 || c === 96 || c === 40;
+}
+
+// After these a slash starts a regular expression, not a division.
+const BEFORE_REGEX = new Uint8Array(128);
+for (const ch of "(,=:[!&|?{};+-*%<>~^") BEFORE_REGEX[ch.charCodeAt(0)] = 1;
+
+// ---- code: the families with comments, strings, numbers and words
+
+function readCode(L, text, st, job) {
+  const n = text.length;
+  let i = 0, d = st.d, heredoc = "";
+  if (st.m === BLOCK) {
+    const end = text.indexOf(st.c);
+    if (end < 0) { mark(job, 0, n, COMMENT); return st; }
+    i = end + st.c.length;
+    mark(job, 0, i, COMMENT);
+  } else if (st.m === LONG_STRING) {
+    const end = closeAt(text, 0, st.c, st.e);
+    if (end < 0) { mark(job, 0, n, STRING); return st; }
+    i = end;
+    mark(job, 0, i, STRING);
+  } else if (st.m === HEREDOC) {
+    mark(job, 0, n, STRING);
+    return text.trim() === st.c ? state(NORMAL, "", false, d) : st;
+  }
+  // prev: the last character that wasn't a space (0 at the start), for regular expressions
+  // and member names. after: the kind the next name takes ("class" Name). first: no token
+  // yet on this line.
+  let prev = 0, prevKeyword = false, after = 0, first = i === 0;
+  // A CSS name before ":" is a property, unless a "{" follows on the line (a:hover {).
+  const lastOpen = L.css ? text.lastIndexOf("{") : -1;
+  if (L.targets && i === 0) i = makeTarget(text, job);
+  while (i < n) {
+    const c = text.charCodeAt(i);
+    if (c === 32) { i++; continue; }
+    const f = c < 128 ? L.first[c] : 0;
+    if (f) {
+      let open = -1;
+      if (f & 2) {
+        for (let k = 0; k < L.block.length; k++) {
+          const [o, close, atStart] = L.block[k];
+          if (text.startsWith(o, i) && (!atStart || i === 0)) {
+            const end = text.indexOf(close, i + o.length);
+            if (end < 0) { mark(job, i, n, COMMENT); return state(BLOCK, close, false, d); }
+            mark(job, i, end + close.length, COMMENT);
+            i = end + close.length; open = k;
+            break;
+          }
+        }
+        if (open >= 0) continue;
+      }
+      if (f & 1 && lineCommentAt(L, text, i, first)) { mark(job, i, n, COMMENT); break; }
+      if (f & 4) {
+        if (L.charQuote && c === 39) {
+          const end = charEnd(text, i);
+          if (end > 0) { mark(job, i, end, STRING); i = end; prev = 39; prevKeyword = false; first = false; continue; }
+          i++; prev = 39; first = false;
+          continue;
+        }
+        for (let k = 0; k < L.strings.length; k++) {
+          const s = L.strings[k];
+          if (!text.startsWith(s.open, i)) continue;
+          const end = closeAt(text, i + s.open.length, s.close, s.esc);
+          if (end < 0) {
+            mark(job, i, n, STRING);
+            return s.multi ? state(LONG_STRING, s.close, s.esc, d) : (heredoc ? state(HEREDOC, heredoc, false, d) : state(NORMAL, "", false, d));
+          }
+          mark(job, i, end, L.keyStrings && colonNext(text, end) ? KEYWORD : STRING);
+          i = end; open = k;
+          break;
+        }
+        if (open >= 0) { prev = 34; prevKeyword = false; after = 0; first = false; continue; }
+      }
+    }
+    // A raw string: r"…", r#"…"#, br"…".
+    if (L.rawStrings && (c === 114 || (c === 98 && text.charCodeAt(i + 1) === 114))) {
+      const end = rawStringAt(text, i, job, d);
+      if (end) { if (typeof end === "object") return end; i = end; prev = 34; first = false; continue; }
+    }
+    if (L.preproc && c === 35 && first) { i = preprocessor(text, i, job); first = false; prev = 0; continue; }
+    if (L.heredoc && c === 60 && text.charCodeAt(i + 1) === 60) {
+      const h = heredocAt(text, i, L.heredoc === "sh");
+      if (h) { heredoc = h.close; i = h.end; prev = 60; first = false; continue; }
+    }
+    if (L.dollar && c === 36) {
+      const end = variableEnd(L, text, i);
+      if (end > i + 1) { mark(job, i, end, CONSTANT); i = end; prev = 97; prevKeyword = false; first = false; continue; }
+    }
+    if (L.at && c === 64 && i + 1 < n && (L.start[text.charCodeAt(i + 1)] || text.charCodeAt(i + 1) >= 128)) {
+      const end = nameEnd(L, text, i + 1);
+      mark(job, i, end, L.at);
+      i = end; prev = 97; first = false;
+      continue;
+    }
+    if (L.symbols && c === 58 && prev !== 58 && text.charCodeAt(i + 1) !== 58 && L.start[text.charCodeAt(i + 1)] && !isDigit(text.charCodeAt(i + 1))) {
+      const end = nameEnd(L, text, i + 1);
+      mark(job, i, end, CONSTANT);
+      i = end; prev = 97; first = false;
+      continue;
+    }
+    // A selector's #id and .class are types, a value's #hex color a number.
+    if (L.css) {
+      const selector = d === 0 || first;
+      if (c === 35 && L.part[text.charCodeAt(i + 1)]) {
+        const end = nameEnd(L, text, i + 1);
+        let hex = d > 0 && [4, 5, 7, 9].includes(end - i);
+        for (let k = i + 1; hex && k < end; k++) hex = isHex(text.charCodeAt(k));
+        if (hex || selector) mark(job, i, end, hex ? NUMBER : TYPE);
+        i = end; prev = 97; first = false;
+        continue;
+      }
+      if (c === 46 && selector && L.start[text.charCodeAt(i + 1)]) {
+        const end = nameEnd(L, text, i + 1);
+        mark(job, i, end, TYPE);
+        i = end; prev = 97; first = false;
+        continue;
+      }
+      if (c === 33 && text.startsWith("important", i + 1)) { mark(job, i, i + 10, KEYWORD); i += 10; continue; }
+      if (c === 123) d++;
+      else if (c === 125 && d > 0) d--;
+    }
+    if (isDigit(c) || (c === 46 && isDigit(text.charCodeAt(i + 1)) && prev !== 97) || (L.css && c === 45 && isDigit(text.charCodeAt(i + 1)) && prev !== 97)) {
+      const end = numberEnd(text, i);
+      mark(job, i, end, NUMBER);
+      i = end; prev = 48; prevKeyword = false; after = 0; first = false;
+      continue;
+    }
+    if (c < 128 ? L.start[c] : true) {
+      const j = nameEnd(L, text, i);
+      const member = i > 0 && text.charCodeAt(i - 1) === 46 && text.charCodeAt(i - 2) !== 46;
+      let kind = 0;
+      const named = after;
+      after = 0;
+      if (!member && j - i <= L.longest) {
+        const word = L.caseless ? text.slice(i, j).toLowerCase() : text.slice(i, j);
+        if (L.keywords.has(word) || (first && L.lead.has(word)) || (L.soft.has(word) && softHere(text, j))) {
+          kind = KEYWORD;
+          after = L.defs.get(word) ?? 0;
+          if (after && !nameNext(L, text, j)) after = 0;
+        } else if (named) kind = named;
+        else if (L.constants.has(word)) kind = CONSTANT;
+        else if (L.types.has(word)) kind = TYPE;
+      } else if (named) kind = named;
+      if (!kind) {
+        const next = text.charCodeAt(j);
+        if (L.calls && next === 40) kind = FUNCTION;
+        else if (L.lispCalls && prev === 40) kind = FUNCTION;
+        else if (L.macros && next === 33 && text.charCodeAt(j + 1) !== 61) kind = FUNCTION;
+        else if (L.css && d > 0 && j > lastOpen && colonNext(text, j)) kind = KEYWORD;
+        else if (L.symbols && next === 58 && text.charCodeAt(j + 1) === 32) kind = CONSTANT;
+        else if (L.camel && isCamel(text, i, j)) kind = TYPE;
+        else if (L.caps && isCaps(text, i, j)) kind = CONSTANT;
+      }
+      if (kind) mark(job, i, j, kind);
+      prevKeyword = kind === KEYWORD;
+      i = j; prev = 97; first = false;
+      continue;
+    }
+    if (L.regex && c === 47 && (prev === 0 || prevKeyword || (prev < 128 && BEFORE_REGEX[prev]))) {
+      const end = regexEnd(text, i);
+      if (end > 0) { mark(job, i, end, STRING); i = end; prev = 34; prevKeyword = false; first = false; continue; }
+    }
+    after = 0; prevKeyword = false; prev = c; first = false;
+    i++;
+  }
+  return heredoc ? state(HEREDOC, heredoc, false, d) : state(NORMAL, "", false, d);
+}
+
+function lineCommentAt(L, text, i, first) {
+  if (L.lineAt === START_ONLY && !first) return false;
+  const before = i > 0 ? text.charCodeAt(i - 1) : 32;
+  if (before === 92) return false;
+  if (L.lineAt === WORD && before !== 32 && before !== 59) return false;
+  for (let k = 0; k < L.line.length; k++) if (text.startsWith(L.line[k], i)) return true;
+  return false;
+}
+
+// The index after a character literal at i ('a', '\n', '\u{1F600}'), or 0 for a quote
+// that starts none (a Rust lifetime or label).
+function charEnd(text, i) {
+  const c = text.charCodeAt(i + 1);
+  if (c === 92) {
+    const k = text.indexOf("'", i + 3);
+    return k > 0 && k - i <= 12 ? k + 1 : 0;
+  }
+  if (text.charCodeAt(i + 2) === 39 && c !== 39) return i + 3;
+  if (c >= 0xd800 && c <= 0xdbff && text.charCodeAt(i + 3) === 39) return i + 4;
+  return 0;
+}
+
+// r"…", r#"…"#, br"…" at i: the index after it, a state when it runs past the line, or 0.
+function rawStringAt(text, i, job, d) {
+  let k = text.charCodeAt(i) === 98 ? i + 2 : i + 1;
+  if (i > 0 && (isLetter(text.charCodeAt(i - 1)) || isDigit(text.charCodeAt(i - 1)) || text.charCodeAt(i - 1) === 95)) return 0;
+  let hashes = 0;
+  while (text.charCodeAt(k) === 35) { k++; hashes++; }
+  if (text.charCodeAt(k) !== 34) return 0;
+  const close = '"' + "#".repeat(hashes);
+  const end = text.indexOf(close, k + 1);
+  if (end < 0) { mark(job, i, text.length, STRING); return state(LONG_STRING, close, false, d); }
+  mark(job, i, end + close.length, STRING);
+  return end + close.length;
+}
+
+// #include <x.h>, #define, #pragma: the directive is a keyword, an include's <file> a string.
+function preprocessor(text, i, job) {
+  let j = i + 1;
+  while (text.charCodeAt(j) === 32) j++;
+  let k = j;
+  while (k < text.length && isLetter(text.charCodeAt(k))) k++;
+  if (k === j) return i + 1;
+  mark(job, i, k, KEYWORD);
+  const word = text.slice(j, k);
+  if (word !== "include" && word !== "import") return k;
+  let s = k;
+  while (text.charCodeAt(s) === 32) s++;
+  if (text.charCodeAt(s) !== 60) return k;
+  const end = text.indexOf(">", s);
+  if (end < 0) return k;
+  mark(job, s, end + 1, STRING);
+  return end + 1;
+}
+
+// <<EOF, <<-'EOF', <<~EOS: the word that ends the heredoc on a line of its own. Only the
+// shell takes a space before the word; elsewhere "list << item" is an append, so the word
+// follows at once and is quoted or starts with a capital.
+function heredocAt(text, i, shell) {
+  let j = i + 2;
+  const c = text.charCodeAt(j);
+  if (c === 60 || c === 61) return null;
+  if (c === 45 || c === 126) j++;
+  if (shell) while (text.charCodeAt(j) === 32) j++;
+  const q = text.charCodeAt(j);
+  if (q === 34 || q === 39) j++;
+  let k = j;
+  while (k < text.length && (isLetter(text.charCodeAt(k)) || isDigit(text.charCodeAt(k)) || text.charCodeAt(k) === 95)) k++;
+  const lead = text.charCodeAt(j);
+  if (k === j || !(isUpper(lead) || (isLower(lead) && (shell || q === 34 || q === 39)))) return null;
+  const close = text.slice(j, k);
+  if (q === 34 || q === 39) k++;
+  return { close, end: k };
+}
+
+// $NAME, ${…}, $1, $@ (shell); $(VAR), ${VAR}, $@ (make); $name (SCSS). The index after it.
+function variableEnd(L, text, i) {
+  const c = text.charCodeAt(i + 1);
+  if (c === 123) { const k = text.indexOf("}", i + 2); return k < 0 ? i + 1 : k + 1; }
+  if (c === 40) {
+    if (L.dollar !== "make") return i + 1;
+    const k = text.indexOf(")", i + 2);
+    return k < 0 ? i + 1 : k + 1;
+  }
+  if (c < 128 && L.start[c] && c !== 36) return nameEnd(L, text, i + 1);
+  if (L.dollar === "scss") return i + 1;
+  if (isDigit(c) || (c < 128 && "@*#?$!-<^%+|".includes(text[i + 1]))) return i + 2;
+  return i + 1;
+}
+
+// A make target at the start of a line ("build: deps", ".PHONY: all"), not an assignment.
+function makeTarget(text, job) {
+  if (!text.length || text.charCodeAt(0) === 32 || text.charCodeAt(0) === 35) return 0;
+  const k = text.indexOf(":");
+  if (k <= 0 || text.charCodeAt(k + 1) === 61 || text.charCodeAt(k + 1) === 58) return 0;
+  for (let j = 0; j < k; j++) { const c = text.charCodeAt(j); if (c === 61 || c === 36 || c === 40) return 0; }
+  mark(job, 0, k, FUNCTION);
+  return k;
+}
+
+function numberEnd(text, i) {
+  const n = text.length;
+  const hex = text.charCodeAt(i) === 48 && (text.charCodeAt(i + 1) | 32) === 120;
+  let j = i + 1;
+  while (j < n) {
+    const c = text.charCodeAt(j);
+    if (isLetter(c) || isDigit(c) || c === 95) j++;
+    else if (c === 46 && isDigit(text.charCodeAt(j + 1))) j++;
+    else if ((c === 43 || c === 45) && !hex && (text.charCodeAt(j - 1) | 32) === 101 && isDigit(text.charCodeAt(j + 1))) j++;
+    else break;
+  }
+  return j;
+}
+
+// /…/flags on this line: the index after it, or 0 when the slash starts none.
+function regexEnd(text, i) {
+  const n = text.length;
+  let j = i + 1, inClass = false;
+  if (j >= n || text.charCodeAt(j) === 32) return 0;
+  for (; j < n; j++) {
+    const c = text.charCodeAt(j);
+    if (c === 92) j++;
+    else if (c === 91) inClass = true;
+    else if (c === 93) inClass = false;
+    else if (c === 47 && !inClass) break;
+  }
+  if (j >= n) return 0;
+  j++;
+  while (j < n && isLetter(text.charCodeAt(j))) j++;
+  return j;
+}
+
+// Whether ":" follows (spaces between): a JSON key, a CSS property, a Ruby "key: value".
+function colonNext(text, j) {
+  while (text.charCodeAt(j) === 32) j++;
+  return text.charCodeAt(j) === 58;
+}
+
+// Whether a name follows (after spaces): "class Name" yes, "func (r T) Name" no.
+function nameNext(L, text, j) {
+  while (text.charCodeAt(j) === 32) j++;
+  const c = text.charCodeAt(j);
+  return c < 128 ? L.start[c] === 1 : !Number.isNaN(c);
+}
+
+// ---- markup: HTML and XML
+
+const NAME_STOP = new Uint8Array(128);
+for (const ch of " =>/\"'<") NAME_STOP[ch.charCodeAt(0)] = 1;
+
+function readMarkup(L, text, st, job) {
+  const n = text.length;
+  let i = 0, m = st.m, c = st.c;
+  while (i < n) {
+    if (m === BLOCK || m === LONG_STRING) {
+      const k = text.indexOf(c, i);
+      const kind = m === BLOCK ? COMMENT : STRING;
+      if (k < 0) { mark(job, i, n, kind); return state(m, c); }
+      mark(job, i, k + c.length, kind);
+      i = k + c.length; m = NORMAL;
+      continue;
+    }
+    if (m === RAW) {
+      const k = text.indexOf(c, i);
+      if (k < 0) return state(RAW, c);
+      i = k; m = NORMAL;
+      continue;
+    }
+    if (m === TAG_STRING) {
+      const k = text.indexOf(c, i);
+      if (k < 0) { mark(job, i, n, STRING); return state(TAG_STRING, c); }
+      mark(job, i, k + 1, STRING);
+      i = k + 1; m = TAG; c = "";
+      continue;
+    }
+    const ch = text.charCodeAt(i);
+    if (m === TAG) {
+      if (ch === 32 || ch === 61) { i++; continue; }
+      if (ch === 62) { i++; m = c ? RAW : NORMAL; continue; }
+      if ((ch === 47 || ch === 63) && text.charCodeAt(i + 1) === 62) { i += 2; m = NORMAL; c = ""; continue; }
+      if (ch === 34 || ch === 39) {
+        const k = text.indexOf(text[i], i + 1);
+        if (k < 0) { mark(job, i, n, STRING); return state(TAG_STRING, text[i]); }
+        mark(job, i, k + 1, STRING);
+        i = k + 1;
+        continue;
+      }
+      let j = i + 1;
+      while (j < n && !(text.charCodeAt(j) < 128 && NAME_STOP[text.charCodeAt(j)])) j++;
+      mark(job, i, j, TYPE);
+      i = j;
+      continue;
+    }
+    if (ch === 60) {
+      if (text.startsWith("<!--", i)) { m = BLOCK; c = "-->"; mark(job, i, i + 4, COMMENT); i += 4; continue; }
+      if (text.startsWith("<![CDATA[", i)) { m = LONG_STRING; c = "]]>"; mark(job, i, i + 9, STRING); i += 9; continue; }
+      const next = text.charCodeAt(i + 1);
+      const s = next === 47 || next === 33 || next === 63 ? i + 2 : i + 1;
+      if (isLetter(text.charCodeAt(s))) {
+        let j = s + 1;
+        while (j < n && !(text.charCodeAt(j) < 128 && NAME_STOP[text.charCodeAt(j)])) j++;
+        mark(job, s, j, KEYWORD);
+        const name = next === 47 ? "" : text.slice(s, j).toLowerCase();
+        c = name === "script" || name === "style" ? "</" + name : "";
+        m = TAG; i = j;
+        continue;
+      }
+    } else if (ch === 38) {
+      let k = i + 1;
+      while (k < n && k - i < 12 && text.charCodeAt(k) !== 59 && text.charCodeAt(k) !== 32) k++;
+      if (k > i + 1 && text.charCodeAt(k) === 59) { mark(job, i, k + 1, CONSTANT); i = k + 1; continue; }
+    }
+    i++;
+  }
+  return m === NORMAL ? START : state(m, c);
+}
+
+// ---- Markdown
+
+function readMarkdown(L, text, st, job) {
+  const n = text.length;
+  let i = 0;
+  while (i < n && text.charCodeAt(i) === 32) i++;
+  if (st.m === FENCE) {
+    mark(job, 0, n, STRING);
+    if (!text.startsWith(st.c, i)) return st;
+    let j = i;
+    while (text.charCodeAt(j) === st.c.charCodeAt(0)) j++;
+    while (text.charCodeAt(j) === 32) j++;
+    return j === n ? START : st;
+  }
+  if (st.m === BLOCK) {
+    const k = text.indexOf("-->");
+    if (k < 0) { mark(job, 0, n, COMMENT); return st; }
+    mark(job, 0, k + 3, COMMENT);
+    i = k + 3;
+  } else {
+    const c = text.charCodeAt(i);
+    if ((c === 96 || c === 126) && text.charCodeAt(i + 1) === c && text.charCodeAt(i + 2) === c) {
+      let j = i;
+      while (text.charCodeAt(j) === c) j++;
+      mark(job, 0, n, STRING);
+      return state(FENCE, text.slice(i, j));
+    }
+    if (c === 35) {
+      let j = i;
+      while (text.charCodeAt(j) === 35) j++;
+      if (j - i <= 6 && (j === n || text.charCodeAt(j) === 32)) { mark(job, i, n, KEYWORD); return START; }
+    }
+    if (c === 62) { mark(job, i, n, COMMENT); return START; }
+    if ((c === 45 || c === 42 || c === 43) && text.charCodeAt(i + 1) === 32) { mark(job, i, i + 1, KEYWORD); i += 2; }
+    else if (isDigit(c)) {
+      let j = i;
+      while (isDigit(text.charCodeAt(j))) j++;
+      const p = text.charCodeAt(j);
+      if ((p === 46 || p === 41) && text.charCodeAt(j + 1) === 32 && j - i <= 9) { mark(job, i, j + 1, KEYWORD); i = j + 2; }
+    }
+  }
+  while (i < n) {
+    const c = text.charCodeAt(i);
+    if (c === 92) { i += 2; continue; }
+    if (c === 96) {
+      let j = i;
+      while (text.charCodeAt(j) === 96) j++;
+      const k = text.indexOf(text.slice(i, j), j);
+      if (k < 0) { i = j; continue; }
+      mark(job, i, k + (j - i), STRING);
+      i = k + (j - i);
+      continue;
+    }
+    if (c === 60 && text.startsWith("<!--", i)) {
+      const k = text.indexOf("-->", i + 4);
+      if (k < 0) { mark(job, i, n, COMMENT); return state(BLOCK, "-->"); }
+      mark(job, i, k + 3, COMMENT);
+      i = k + 3;
+      continue;
+    }
+    if (c === 93 && text.charCodeAt(i + 1) === 40) {
+      const k = text.indexOf(")", i + 2);
+      if (k > 0) { mark(job, i + 2, k, FUNCTION); i = k + 1; continue; }
+    }
+    i++;
+  }
+  return START;
+}
+
+// ---- YAML (and TOML, which borrows it)
+
+const YAML_CONSTANTS = new Set(["true", "false", "null", "yes", "no", "on", "off", "~", "True", "False", "Null", "NULL", "TRUE", "FALSE", "Yes", "No"]);
+
+function readYaml(L, text, st, job) {
+  const n = text.length;
+  let i = 0;
+  while (i < n && text.charCodeAt(i) === 32) i++;
+  if (st.m === YAML_BLOCK) {
+    if (i === n || i > st.d) { mark(job, 0, n, STRING); return st; }
+  }
+  const indent = i;
+  if (i === n) return START;
+  const c = text.charCodeAt(i);
+  if (c === 35) { mark(job, i, n, COMMENT); return START; }
+  if (c === 91 && text.charCodeAt(n - 1) === 93 && !text.includes(",")) { mark(job, i, n, TYPE); return START; }
+  while ((text.charCodeAt(i) === 45 || text.charCodeAt(i) === 63) && (text.charCodeAt(i + 1) === 32 || i + 1 === n)) { i += 2; while (text.charCodeAt(i) === 32) i++; }
+  // A key: up to ": " (or ":" at the end, or " = " in TOML), quoted or plain.
+  const q = text.charCodeAt(i);
+  if (q === 34 || q === 39) {
+    const end = closeAt(text, i + 1, text[i], q === 34);
+    if (end > 0 && colonNext(text, end)) { mark(job, i, end, KEYWORD); i = text.indexOf(":", end) + 1; }
+  } else if (i < n && q !== 123 && q !== 91 && q !== 38 && q !== 42 && q !== 33 && q !== 124 && q !== 62) {
+    let j = i;
+    for (; j < n; j++) {
+      const k = text.charCodeAt(j);
+      if (k === 58 && (j + 1 === n || text.charCodeAt(j + 1) === 32)) break;
+      if (k === 61 && text.charCodeAt(j - 1) === 32) break;
+      if (k === 35 && text.charCodeAt(j - 1) === 32) { j = n; break; }
+    }
+    if (j < n) {
+      let e = j;
+      while (e > i && text.charCodeAt(e - 1) === 32) e--;
+      mark(job, i, e, KEYWORD);
+      i = j + 1;
+    }
+  }
+  // The value: strings, comments, anchors and tags, words that are numbers or constants.
+  let blockAt = -1;
+  while (i < n) {
+    const k = text.charCodeAt(i);
+    if (k === 32 || k === 44 || k === 91 || k === 93 || k === 123 || k === 125 || k === 58 || k === 61) { i++; continue; }
+    if (k === 35 && (i === 0 || text.charCodeAt(i - 1) === 32)) { mark(job, i, n, COMMENT); break; }
+    if (k === 34 || k === 39) {
+      const end = closeAt(text, i + 1, text[i], k === 34);
+      const stop = end < 0 ? n : end;
+      mark(job, i, stop, STRING);
+      i = stop;
+      continue;
+    }
+    let j = i + 1;
+    while (j < n) {
+      const t = text.charCodeAt(j);
+      if (t === 32 || t === 44 || t === 93 || t === 125) break;
+      j++;
+    }
+    if (k === 38 || k === 42 || k === 33) mark(job, i, j, TYPE);
+    else if ((k === 124 || k === 62) && blockAt < 0) blockAt = i;
+    else {
+      const word = text.slice(i, j);
+      if (YAML_CONSTANTS.has(word)) mark(job, i, j, CONSTANT);
+      else if (isNumber(word)) mark(job, i, j, NUMBER);
+    }
+    i = j;
+  }
+  if (blockAt >= 0) {
+    let j = blockAt + 1;
+    while (j < n && text.charCodeAt(j) !== 32 && text.charCodeAt(j) !== 35) j++;
+    while (j < n && text.charCodeAt(j) === 32) j++;
+    if (j === n || text.charCodeAt(j) === 35) return state(YAML_BLOCK, "", false, indent);
+  }
+  return START;
+}
+
+// 12, -3.5, 1e9, 0x1f, 1_000, .5: a whole word that is a number.
+function isNumber(word) {
+  let i = word.charCodeAt(0) === 45 || word.charCodeAt(0) === 43 ? 1 : 0;
+  if (i >= word.length) return false;
+  if (!isDigit(word.charCodeAt(i)) && !(word.charCodeAt(i) === 46 && isDigit(word.charCodeAt(i + 1)))) return false;
+  if (word.charCodeAt(i) === 48 && (word.charCodeAt(i + 1) | 32) === 120) {
+    for (let k = i + 2; k < word.length; k++) if (!isHex(word.charCodeAt(k)) && word.charCodeAt(k) !== 95) return false;
+    return word.length > i + 2;
+  }
+  let dots = 0, exp = false;
+  for (let k = i; k < word.length; k++) {
+    const c = word.charCodeAt(k);
+    if (isDigit(c) || c === 95) continue;
+    if (c === 46 && !exp && ++dots === 1) continue;
+    if ((c | 32) === 101 && !exp && k > i) { exp = true; if (word.charCodeAt(k + 1) === 45 || word.charCodeAt(k + 1) === 43) k++; continue; }
+    return false;
+  }
+  return true;
+}
+
+// ---- INI and Java properties
+
+function readIni(L, text, st, job) {
+  const n = text.length;
+  let i = 0;
+  while (i < n && text.charCodeAt(i) === 32) i++;
+  if (i === n) return START;
+  const c = text.charCodeAt(i);
+  if (c === 35 || c === 59 || c === 33) { mark(job, i, n, COMMENT); return START; }
+  if (c === 91) {
+    const k = text.indexOf("]", i);
+    mark(job, i, k < 0 ? n : k + 1, TYPE);
+    return START;
+  }
+  let j = i;
+  while (j < n) {
+    const k = text.charCodeAt(j);
+    if (k === 61 || k === 58) break;
+    if (k === 32) {
+      let s = j;
+      while (text.charCodeAt(s) === 32) s++;
+      const t = text.charCodeAt(s);
+      if (t !== 61 && t !== 58) break;
+      j = s;
+      break;
+    }
+    j++;
+  }
+  let e = j;
+  while (e > i && text.charCodeAt(e - 1) === 32) e--;
+  mark(job, i, e, KEYWORD);
+  i = j + 1;
+  while (i < n && text.charCodeAt(i) === 32) i++;
+  if (i >= n) return START;
+  const v = text.charCodeAt(i);
+  if (v === 34) {
+    const end = closeAt(text, i + 1, '"', true);
+    mark(job, i, end < 0 ? n : end, STRING);
+    i = end < 0 ? n : end;
+  } else {
+    let k = i;
+    while (k < n && text.charCodeAt(k) !== 32) k++;
+    const word = text.slice(i, k);
+    if (k === n || text.charCodeAt(k) === 32) {
+      if (YAML_CONSTANTS.has(word)) mark(job, i, k, CONSTANT);
+      else if (isNumber(word)) mark(job, i, k, NUMBER);
+    }
+    i = k;
+  }
+  for (; i < n; i++) {
+    const k = text.charCodeAt(i);
+    if ((k === 35 || k === 59) && text.charCodeAt(i - 1) === 32) { mark(job, i, n, COMMENT); break; }
+  }
+  return START;
+}
+
+// ---- the families
+
+const ANY = 0, WORD = 1, START_ONLY = 2;
+const DQ = { open: '"', close: '"', esc: true };
+const SQ = { open: "'", close: "'", esc: true };
+const DQ_LONG = { open: '"', close: '"', esc: true, multi: true };
+const SQ_LONG = { open: "'", close: "'", esc: true, multi: true };
+const SQ_RAW_LONG = { open: "'", close: "'", esc: false, multi: true };
+const TRIPLE_DQ = { open: '"""', close: '"""', esc: true, multi: true };
+const TRIPLE_SQ = { open: "'''", close: "'''", esc: true, multi: true };
+const BACKTICK = { open: "\x60", close: "\x60", esc: true, multi: true };
+const BACKTICK_RAW = { open: "\x60", close: "\x60", esc: false, multi: true };
+const C_COMMENTS = { line: ["//"], block: [["/*", "*/"]] };
+
+const C_KEYWORDS = "auto break case const continue default do else enum extern for goto if inline register restrict return sizeof static struct switch typedef union volatile while _Alignas _Alignof _Atomic _Generic _Noreturn _Static_assert _Thread_local";
+const C_TYPES = "char double float int long short signed unsigned void bool _Bool _Complex size_t ssize_t ptrdiff_t intptr_t uintptr_t int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t wchar_t FILE";
+const CPP_KEYWORDS = C_KEYWORDS + " alignas alignof and asm catch class concept consteval constexpr constinit const_cast co_await co_return co_yield decltype delete dynamic_cast explicit export friend mutable namespace new noexcept not operator or private protected public reinterpret_cast requires static_assert static_cast template this thread_local throw try typeid typename using virtual xor";
+const JAVA_KEYWORDS = "abstract assert break case catch class continue default do else enum extends final finally for if implements import instanceof interface native new package private protected public return static strictfp super switch synchronized this throw throws transient try volatile while";
+const JS_KEYWORDS = "break case catch class const continue debugger default delete do else enum export extends finally for function if implements import in instanceof interface let new private protected public return static super switch this throw try typeof var void while with yield await";
+
+const FAMILIES = {
+  js: {
+    ...C_COMMENTS, strings: [DQ, SQ, BACKTICK], regex: true, at: FUNCTION, camel: true, caps: true, calls: true, extra: "$", extraStart: "$",
+    keywords: JS_KEYWORDS,
+    soft: "async of get set from as type declare namespace module abstract readonly keyof infer is satisfies override asserts unique accessor",
+    types: "string number boolean any unknown never object symbol bigint",
+    constants: "true false null undefined NaN Infinity",
+    defs: { function: FUNCTION, class: TYPE, interface: TYPE, type: TYPE, enum: TYPE },
+  },
+  json: { ...C_COMMENTS, strings: [DQ, SQ], keyStrings: true, constants: "true false null NaN Infinity" },
+  c: {
+    ...C_COMMENTS, strings: [DQ, SQ], preproc: true, caps: true, calls: true,
+    keywords: C_KEYWORDS, types: C_TYPES, constants: "NULL true false",
+    defs: { struct: TYPE, enum: TYPE, union: TYPE },
+  },
+  cpp: {
+    ...C_COMMENTS, strings: [DQ, SQ], preproc: true, camel: true, caps: true, calls: true,
+    keywords: CPP_KEYWORDS, soft: "override final import module", types: C_TYPES + " char8_t char16_t char32_t", constants: "NULL true false nullptr",
+    defs: { struct: TYPE, enum: TYPE, union: TYPE, class: TYPE },
+  },
+  cs: {
+    ...C_COMMENTS, strings: [DQ, SQ], preproc: true, camel: true, caps: true, calls: true,
+    keywords: "abstract as base break case catch checked class const continue default delegate do else enum event explicit extern finally fixed for foreach goto if implicit in interface internal is lock namespace new operator out override params private protected public readonly ref return sealed sizeof stackalloc static struct switch this throw try typeof unchecked unsafe using virtual volatile while",
+    soft: "var async await get set init value yield where when record required nameof dynamic global partial with",
+    types: "bool byte char decimal double float int long object sbyte short string uint ulong ushort void nint nuint",
+    constants: "true false null",
+    defs: { class: TYPE, struct: TYPE, interface: TYPE, enum: TYPE, record: TYPE },
+  },
+  java: {
+    ...C_COMMENTS, strings: [TRIPLE_DQ, DQ, SQ], at: FUNCTION, camel: true, caps: true, calls: true,
+    keywords: JAVA_KEYWORDS,
+    soft: "var record yield sealed permits async await late required dynamic mixin extension typedef factory covariant",
+    types: "boolean byte char double float int long short void",
+    constants: "true false null",
+    defs: { class: TYPE, interface: TYPE, enum: TYPE, record: TYPE, mixin: TYPE },
+  },
+  scala: {
+    ...C_COMMENTS, strings: [TRIPLE_DQ, DQ, SQ], at: FUNCTION, camel: true, caps: true, calls: true,
+    keywords: "abstract case catch class def do else extends final finally for if implicit import lazy match new object override package private protected return sealed super this throw trait try type val var while with yield fun when is in as interface typealias",
+    soft: "given using then enum export end companion data open internal suspend inline reified crossinline noinline vararg lateinit const init constructor by get set where out field annotation inner tailrec operator infix external actual expect value",
+    constants: "true false null",
+    defs: { def: FUNCTION, fun: FUNCTION, class: TYPE, object: TYPE, trait: TYPE, interface: TYPE, typealias: TYPE },
+  },
+  groovy: {
+    ...C_COMMENTS, strings: [TRIPLE_DQ, TRIPLE_SQ, DQ, SQ], at: FUNCTION, camel: true, caps: true, calls: true,
+    keywords: "abstract as assert break case catch class continue def default do else enum extends final finally for if implements import in instanceof interface new package private protected public return static super switch this throw throws trait try while",
+    constants: "true false null",
+    defs: { class: TYPE, interface: TYPE, enum: TYPE, trait: TYPE },
+  },
+  go: {
+    ...C_COMMENTS, strings: [TRIPLE_DQ, DQ, SQ, BACKTICK_RAW], calls: true,
+    keywords: "break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var let guard protocol extension enum class self Self throws deinit mutating inout fileprivate associatedtype",
+    types: "bool byte complex64 complex128 error float32 float64 int int8 int16 int32 int64 rune string uint uint8 uint16 uint32 uint64 uintptr any comparable",
+    constants: "true false nil iota",
+    defs: { func: FUNCTION, type: TYPE, class: TYPE, protocol: TYPE, enum: TYPE, extension: TYPE },
+  },
+  rs: {
+    ...C_COMMENTS, strings: [DQ_LONG], charQuote: true, rawStrings: true, macros: true, camel: true, caps: true, calls: true,
+    keywords: "as async await break const continue crate dyn else enum extern fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait type unsafe use where while yield union var comptime defer errdefer orelse usingnamespace",
+    types: "i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f32 f64 bool char str anytype anyerror noreturn",
+    constants: "true false null undefined",
+    defs: { fn: FUNCTION, struct: TYPE, enum: TYPE, trait: TYPE, type: TYPE, union: TYPE },
+  },
+  py: {
+    line: ["#"], strings: [TRIPLE_DQ, TRIPLE_SQ, DQ, SQ], at: FUNCTION, camel: true, caps: true, calls: true,
+    keywords: "and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield",
+    soft: "match case type",
+    types: "int float str bool bytes bytearray list dict set frozenset tuple object complex",
+    constants: "True False None NotImplemented Ellipsis",
+    defs: { def: FUNCTION, class: TYPE },
+  },
+  rb: {
+    line: ["#", "//"], block: [["=begin", "=end", true], ["/*", "*/"]], strings: [DQ_LONG, SQ_LONG, BACKTICK],
+    heredoc: "rb", symbols: true, regex: true, camel: true, caps: true, calls: true,
+    keywords: "BEGIN END alias and begin break case class def defined do else elsif end ensure for if in module next not or redo rescue retry return self super then undef unless until when while yield require require_relative include extend attr_reader attr_writer attr_accessor private protected public raise defmodule defp defmacro defstruct defimpl defprotocol fn receive",
+    constants: "true false nil",
+    defs: { def: FUNCTION, defp: FUNCTION, defmacro: FUNCTION, class: TYPE, module: TYPE, defmodule: TYPE },
+  },
+  sh: {
+    line: ["#"], lineAt: WORD, strings: [DQ_LONG, SQ_RAW_LONG], heredoc: "sh", dollar: "sh", calls: true,
+    keywords: "if then else elif fi case esac for select while until do done in function time coproc return exit break continue local export readonly declare typeset unset shift source alias eval exec set trap wait",
+    lead: "FROM RUN CMD LABEL EXPOSE ENV ADD COPY ENTRYPOINT VOLUME USER WORKDIR ARG ONBUILD STOPSIGNAL HEALTHCHECK SHELL MAINTAINER",
+  },
+  make: {
+    line: ["#"], strings: [DQ, SQ], dollar: "make", targets: true,
+    lead: "include -include sinclude ifeq ifneq ifdef ifndef else endif define endef export unexport override undefine vpath set alias import mod",
+  },
+  css: {
+    line: ["//"], lineAt: WORD, block: [["/*", "*/"]], strings: [DQ, SQ], css: true, dollar: "scss", at: KEYWORD, calls: true, extra: "-", extraStart: "-",
+  },
+  sql: {
+    line: ["--"], block: [["/*", "*/"]], strings: [{ open: "'", close: "'", esc: false }, { open: '"', close: '"', esc: false }], caseless: true, calls: true,
+    keywords: "select from where insert into values update set delete create table drop alter add column index primary key foreign references not null and or in is like ilike between join left right inner outer full cross on as group by order having limit offset union all distinct case when then else end exists default constraint unique check view trigger procedure function begin commit rollback transaction declare returns return if while loop grant revoke with recursive asc desc cascade database schema use show describe explain truncate replace merge using natural lateral window partition over rows range current row following preceding unbounded interval returning conflict do nothing language execute temporary temp sequence",
+    types: "int integer bigint smallint tinyint serial bigserial varchar char character text boolean bool date time timestamp timestamptz numeric decimal real float double precision json jsonb uuid blob bytea",
+    constants: "true false null",
+  },
+  lua: {
+    line: ["--"], block: [["--[[", "]]"]], strings: [DQ, SQ, { open: "[[", close: "]]", esc: false, multi: true }], calls: true,
+    keywords: "and break do else elseif end for function goto if in local not or repeat return then until while",
+    constants: "true false nil", defs: { function: FUNCTION },
+  },
+  hs: {
+    line: ["--"], block: [["{-", "-}"]], strings: [DQ], camel: true, extra: "'",
+    keywords: "case class data default deriving do else foreign if import in infix infixl infixr instance let module newtype of then type where qualified as hiding forall",
+    defs: { data: TYPE, newtype: TYPE, class: TYPE, type: TYPE },
+  },
+  ml: {
+    line: ["//"], block: [["(*", "*)"]], strings: [DQ], camel: true, extra: "'",
+    keywords: "abstract and as assert begin class default do done downto elif else end exception external finally for fun function if in include inherit inline interface lazy let match member method module mutable namespace new not object of open or override private public rec sig static struct then to try type use val virtual when while with yield",
+    constants: "true false null",
+  },
+  lisp: {
+    line: [";"], strings: [DQ_LONG], symbols: true, lispCalls: true, extra: "-?!*<>=/+.", extraStart: "*",
+    keywords: "def defn defn- defmacro defprotocol defrecord deftype defmulti defmethod defonce fn let letfn loop recur if if-not when when-not cond condp case do doseq dotimes for ns require import quote try catch finally throw binding lambda define defun defvar defparameter setq setf progn let* labels flet unless and or not",
+    constants: "nil true false t",
+  },
+  erl: {
+    line: ["%"], strings: [DQ], calls: true,
+    keywords: "after and andalso band begin bnot bor bsl bsr bxor case catch cond div end fun if let not of or orelse receive rem try when xor",
+    constants: "true false undefined",
+  },
+  r: {
+    line: ["#"], strings: [DQ_LONG, SQ_LONG], calls: true,
+    keywords: "if else repeat while function for in next break return",
+    constants: "TRUE FALSE NULL NA NaN Inf NA_integer_ NA_real_ NA_character_",
+  },
+  pl: {
+    line: ["#"], lineAt: WORD, strings: [DQ_LONG, SQ_LONG], heredoc: "rb", calls: true,
+    keywords: "my our local sub if elsif else unless while until for foreach do last next redo return use no require package and or not eq ne lt gt le ge cmp",
+    defs: { sub: FUNCTION },
+  },
+  php: {
+    line: ["//", "#"], block: [["/*", "*/"]], strings: [DQ_LONG, SQ_LONG], camel: true, caps: true, calls: true, extra: "$", extraStart: "$",
+    keywords: "abstract and array as break callable case catch class clone const continue declare default do echo else elseif empty enddeclare endfor endforeach endif endswitch endwhile enum extends final finally fn for foreach function global goto if implements include include_once instanceof insteadof interface isset list match namespace new or print private protected public readonly require require_once return static switch throw trait try unset use var while xor yield",
+    constants: "true false null TRUE FALSE NULL",
+    defs: { function: FUNCTION, class: TYPE, interface: TYPE, trait: TYPE, enum: TYPE },
+  },
+  markup: { read: readMarkup },
+  md: { read: readMarkdown },
+  yaml: { read: readYaml },
+  properties: { read: readIni },
+};
+
+// editorLanguage names → a family.
+const NAMES = {
+  js: ["js"], json: ["json"], c: ["c", "h"], cpp: ["cpp", "cc", "cxx", "c++", "hpp", "hh", "hxx", "h++", "inl"], cs: ["cs", "csx"],
+  java: ["java"], scala: ["scala", "sc"], groovy: ["groovy", "gradle"], go: ["go"], rs: ["rs"], py: ["py", "pyw", "pyi"],
+  rb: ["rb", "rake", "gemspec"], sh: ["sh", "bash", "zsh", "fish"], make: ["make", "mk", "mak"], css: ["css"], sql: ["sql"],
+  lua: ["lua"], hs: ["hs"], ml: ["ml", "mli"], lisp: ["clj", "lisp", "el", "scm", "ss"], erl: ["erl", "hrl"], r: ["r"],
+  pl: ["pl", "pm"], php: ["php", "phtml"], markup: ["html", "htm", "xhtml", "xml", "svg", "xsd", "rss", "atom"],
+  md: ["md", "markdown", "mdown"], yaml: ["yaml", "yml"], properties: ["properties"],
+};
+
+const words = (list) => new Set(list ? list.split(" ") : []);
+
+function compile(spec) {
+  const L = {
+    read: spec.read ?? readCode,
+    line: spec.line ?? [], lineAt: spec.lineAt ?? ANY, block: spec.block ?? [],
+    strings: spec.strings ?? [],
+    keywords: words(spec.keywords), soft: words(spec.soft), lead: words(spec.lead), types: words(spec.types), constants: words(spec.constants),
+    defs: new Map(Object.entries(spec.defs ?? {})),
+    caseless: Boolean(spec.caseless), camel: Boolean(spec.camel), caps: Boolean(spec.caps), calls: Boolean(spec.calls),
+    lispCalls: Boolean(spec.lispCalls), macros: Boolean(spec.macros), regex: Boolean(spec.regex), at: spec.at ?? 0,
+    symbols: Boolean(spec.symbols), keyStrings: Boolean(spec.keyStrings), preproc: Boolean(spec.preproc), heredoc: spec.heredoc ?? "",
+    dollar: spec.dollar ?? "", css: Boolean(spec.css), targets: Boolean(spec.targets), charQuote: Boolean(spec.charQuote), rawStrings: Boolean(spec.rawStrings),
+    first: new Uint8Array(128), start: new Uint8Array(128), part: new Uint8Array(128), longest: 0,
+  };
+  for (let c = 0; c < 128; c++) {
+    const name = isLetter(c) || c === 95;
+    L.start[c] = name ? 1 : 0;
+    L.part[c] = name || isDigit(c) ? 1 : 0;
+  }
+  for (const ch of spec.extraStart ?? "") L.start[ch.charCodeAt(0)] = 1;
+  for (const ch of spec.extra ?? "") L.part[ch.charCodeAt(0)] = 1;
+  for (const m of L.line) L.first[m.charCodeAt(0)] |= 1;
+  for (const [open] of L.block) L.first[open.charCodeAt(0)] |= 2;
+  for (const s of L.strings) L.first[s.open.charCodeAt(0)] |= 4;
+  if (L.charQuote) L.first[39] |= 4;
+  for (const set of [L.keywords, L.soft, L.lead, L.types, L.constants]) for (const w of set) L.longest = Math.max(L.longest, w.length);
+  return L;
+}
+
+const LANGUAGES = new Map();
+for (const [family, names] of Object.entries(NAMES)) {
+  const syntax = compile(FAMILIES[family]);
+  for (const name of names) LANGUAGES.set(name, syntax);
+}

@@ -68,6 +68,9 @@ assert.deepEqual(colored("a.swift", ["  var a: Int { get }", "  var b: Int { get
   [["keyword var", "type Int", "keyword get"], ["keyword var", "type Int", "keyword get set"], ["keyword let", "type Set", "type Int"]]);
 assert.deepEqual(colored("a.proto", ['syntax = "proto3";', "message User { string name = 1; enum Kind { A = 0; } }"]),
   [["keyword syntax", 'string "proto3"'], ["keyword message", "type User", "type string", "number 1", "keyword enum", "type Kind", "number 0"]]);
+// "to" and "max" are words only in a reserved or extensions range.
+assert.deepEqual(colored("a.proto", ["  int32 max = 1;", "  string to = 2;", "  reserved 10 to max;"]),
+  [["type int32", "number 1"], ["type string", "number 2"], ["keyword reserved", "number 10", "keyword to max"]]);
 
 // Rust: lifetimes aren't characters, raw strings hold quotes, strings run on.
 assert.deepEqual(colored("lib.rs", ["fn main<'a>(x: &'a str) -> Vec<u8> {", "let c = '\\n'; let s = r#\"a \"q\" b\"#;", 'println!("{}", MAX); // done', 'let s = "a', 'b";']),

@@ -255,7 +255,7 @@ function readCode(L, text, st, job) {
   // prev: the last character that wasn't a space (0 at the start), for regular expressions
   // and member names. after: the kind the next name takes ("class" Name). first: no token
   // yet on this line.
-  let prev = 0, prevKeyword = false, after = 0, first = i === 0;
+  let prev = 0, prevKeyword = false, after = 0, first = i === 0, head = null;
   // Shell arithmetic, $(( )) and (( )), open on this line: "<<" in it is a shift.
   let arith = 0;
   // A CSS name before ":" is a property, unless a "{" follows on the line (a:hover {).
@@ -384,7 +384,8 @@ function readCode(L, text, st, job) {
       after = 0;
       if (!member && j - i <= L.longest) {
         const word = L.caseless ? text.slice(i, j).toLowerCase() : text.slice(i, j);
-        if (L.keywords.has(word) || (first && L.lead.has(word)) || (L.soft.has(word) && softHere(text, j, L.softBrace))) {
+        if (first) head = L.lineKeywords.get(word) ?? null;
+        if (L.keywords.has(word) || (head && head.has(word)) || (first && L.lead.has(word)) || (L.soft.has(word) && softHere(text, j, L.softBrace))) {
           kind = KEYWORD;
           after = L.defs.get(word) ?? 0;
           if (after && !nameNext(L, text, j)) after = 0;
@@ -1013,7 +1014,9 @@ const FAMILIES = {
   },
   proto: {
     ...C_COMMENTS, strings: [DQ, SQ], camel: true,
-    keywords: "syntax edition package import public weak option message enum service rpc returns stream oneof map reserved repeated optional required extend extensions to max",
+    keywords: "syntax edition package import public weak option message enum service rpc returns stream oneof map reserved repeated optional required extend extensions",
+    // "reserved 9 to max;": words only after these, elsewhere field names.
+    lineKeywords: { reserved: "to max", extensions: "to max" },
     types: "double float int32 int64 uint32 uint64 sint32 sint64 fixed32 fixed64 sfixed32 sfixed64 bool string bytes",
     constants: "true false",
     defs: { message: TYPE, enum: TYPE, service: TYPE, rpc: FUNCTION },
@@ -1162,6 +1165,7 @@ function compile(spec) {
     dollar: spec.dollar ?? "", css: Boolean(spec.css), targets: Boolean(spec.targets), charQuote: Boolean(spec.charQuote), rawStrings: Boolean(spec.rawStrings),
     transpose: Boolean(spec.transpose), charSlash: Boolean(spec.charSlash), hashAttributes: Boolean(spec.hashAttributes), toml: Boolean(spec.toml),
     digitQuotes: Boolean(spec.digitQuotes), softBrace: Boolean(spec.softBrace),
+    lineKeywords: new Map(Object.entries(spec.lineKeywords ?? {}).map(([head, list]) => [head, words(list)])),
     first: new Uint8Array(128), start: new Uint8Array(128), part: new Uint8Array(128), longest: 0,
   };
   for (let c = 0; c < 128; c++) {

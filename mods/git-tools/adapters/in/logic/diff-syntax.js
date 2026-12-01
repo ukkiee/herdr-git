@@ -731,7 +731,7 @@ function readMarkup(L, text, st, job) {
         while (j < n && !(text.charCodeAt(j) < 128 && NAME_STOP[text.charCodeAt(j)])) j++;
         mark(job, s, j, KEYWORD);
         const name = next === 47 ? "" : text.slice(s, j).toLowerCase();
-        c = name === "script" || name === "style" ? "</" + name : "";
+        c = L.bodies && (name === "script" || name === "style") ? "</" + name : "";
         x = c ? bodyRules(c, "", "", null) : null;
         m = TAG; i = j;
         continue;
@@ -1255,7 +1255,10 @@ const FAMILIES = {
     constants: "true false null TRUE FALSE NULL",
     defs: { function: FUNCTION, class: TYPE, interface: TYPE, trait: TYPE, enum: TYPE },
   },
-  markup: { read: readMarkup },
+  // HTML (and Vue, Svelte, Astro through it) and SVG read a <script> or <style> body by its
+  // language; in XML they are elements like any other (an Android <style name="…">).
+  markup: { read: readMarkup, bodies: true },
+  xml: { read: readMarkup },
   md: { read: readMarkdown },
   yaml: { read: readYaml },
   // TOML borrows YAML's editor syntax: keys end at "=", strings in """ or ''' run over lines.
@@ -1279,7 +1282,7 @@ const NAMES = {
   java: ["java"], scala: ["scala", "sc"], groovy: ["groovy", "gradle"], go: ["go"], rs: ["rs"], py: ["py", "pyw", "pyi"],
   rb: ["rb", "rake", "gemspec"], sh: ["sh", "bash", "zsh", "fish"], make: ["make", "mk", "mak"], css: ["css"], sql: ["sql"],
   lua: ["lua"], hs: ["hs"], ml: ["ml", "mli"], lisp: ["clj", "lisp", "el", "scm", "ss"], erl: ["erl", "hrl"], r: ["r"],
-  pl: ["pl", "pm"], php: ["php", "phtml"], markup: ["html", "htm", "xhtml", "xml", "svg", "xsd", "rss", "atom"],
+  pl: ["pl", "pm"], php: ["php", "phtml"], markup: ["html", "htm", "xhtml", "svg"], xml: ["xml", "xsd", "rss", "atom"],
   md: ["md", "markdown", "mdown"], yaml: ["yaml", "yml"], properties: ["properties"],
 };
 
@@ -1298,7 +1301,7 @@ function compile(spec) {
     dollar: spec.dollar ?? "", css: Boolean(spec.css), targets: Boolean(spec.targets), charQuote: Boolean(spec.charQuote), rawStrings: Boolean(spec.rawStrings),
     transpose: Boolean(spec.transpose), charSlash: Boolean(spec.charSlash), hashAttributes: Boolean(spec.hashAttributes), toml: Boolean(spec.toml),
     digitQuotes: Boolean(spec.digitQuotes), softBrace: Boolean(spec.softBrace),
-    escapedQuotes: Boolean(spec.escapedQuotes), cppRaw: Boolean(spec.cppRaw),
+    escapedQuotes: Boolean(spec.escapedQuotes), cppRaw: Boolean(spec.cppRaw), bodies: Boolean(spec.bodies),
     lineKeywords: new Map(Object.entries(spec.lineKeywords ?? {}).map(([head, list]) => [head, words(list)])),
     first: new Uint8Array(128), start: new Uint8Array(128), part: new Uint8Array(128), longest: 0,
   };

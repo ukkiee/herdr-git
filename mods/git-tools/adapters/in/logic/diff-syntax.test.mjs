@@ -148,6 +148,10 @@ assert.deepEqual(colored("App.vue", ["<template>", '<script setup lang="ts">', "
     ["comment /* open"], ["comment still */", "keyword let", "number 1"], ["keyword script"],
     ["keyword style", "type scoped lang", 'string "scss"'], ["type .a", "keyword color", "number #fff"], ["keyword style"], ["keyword style", "type lang", 'string "stylus"'], [], ["keyword style"]]);
 assert.deepEqual(one("index.html", '<script type="application/json">{ "a": 1 }</script>'), ["keyword script", "type type", 'string "application/json"', 'keyword "a"', "number 1", "keyword script"]);
+// In XML a <style> is an element like any other; SVG's is CSS.
+assert.deepEqual(colored("themes.xml", ['<style name="AppTheme">', "<item name=\"label\">Don't {stop}</item>", "</style>"]),
+  [["keyword style", "type name", 'string "AppTheme"'], ["keyword item", "type name", 'string "label"', "keyword item"], ["keyword style"]]);
+assert.deepEqual(one("a.svg", "<style>.b { fill: #fff }</style>"), ["keyword style", "type .b", "keyword fill", "number #fff", "keyword style"]);
 // A closing tag in capitals closes the body too.
 assert.deepEqual(colored("i.html", ["<SCRIPT>", 'var a = "x";', "</SCRIPT>", '<p class="a">after</p>']), [["keyword SCRIPT"], ["keyword var", 'string "x"'], ["keyword SCRIPT"], ["keyword p", "type class", 'string "a"', "keyword p"]]);
 

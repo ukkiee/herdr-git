@@ -1111,7 +1111,8 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   Buffers, Zig, PowerShell, Julia, HCL, TOML)는 확장자로 제 가족을 고른다. 빌려 준 언어의 변수
   이름이 키워드색이 되지 않게 하려는 것이다. HTML 계열(`.html`, `.vue`, `.svelte`, `.astro`)의
   `<script>`·`<style>` 본문은 태그의 `lang`·`type`에 따라 JS·JSON·CSS 가족으로 읽고, 그 가족과
-  상태를 쪽 상태에 함께 담아 줄을 넘긴다. 표에 없는 언어는 단색이다. 색 이름은 미리보기와 같다(키워드
+  상태를 쪽 상태에 함께 담아 줄을 넘긴다. SVG도 같다. XML(`.xml` 등)에서는 `<script>`·`<style>`도
+  여느 요소다(Android `styles.xml`의 `<style name="…">`). 표에 없는 언어는 단색이다. 색 이름은 미리보기와 같다(키워드
   `ansi5`, 문자열 `ansi2`, 주석 `dim`, 함수 `ansi4`, 타입 `ansi3`, 숫자 `ansi1`, 상수 `ansi6`).
   정규식 대신 글자를 하나씩 읽고 낱말은 집합에서 찾는다. 앱 엔진은 캡처가 255개를 넘는
   정규식을 거부하고, 긴 대안 정규식은 느리다.

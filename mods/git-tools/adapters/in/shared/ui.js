@@ -14,7 +14,7 @@ import { fileIcon, folderIcon, darkColor } from "../logic/icon-theme.js";
 import { iconShape, iconDraw } from "../logic/ui-icons.js";
 import { menuWidth, dialogFills, dialogRoom, MENU_CHECK, MENU_GAP } from "../logic/ui-size.js";
 import { skeletonRows, skeletonCount, skeletonFills, skeletonSize, checkSize, HEIGHT as SKELETON_HEIGHT } from "../logic/skeleton.js";
-import { whereFocused, newPanes, rememberTab, registerTab, forgetTab, paneRename, ownPaneRename } from "../logic/focus-repo.js";
+import { whereFocused, noteOpened, registerTab, forgetTab, paneRename, ownPaneRename } from "../logic/focus-repo.js";
 import { anchorPane, popupOverlay } from "../logic/diff-popup.js";
 import { watchSettled as watchFolderSettled } from "../../out/folder-watch.js";
 import { spawnOrUndo } from "../logic/later.js";
@@ -417,16 +417,22 @@ export function openTab(view, props = {}, name) {
 // panes() may not show the new pane yet, and the tab's screen records itself (claimTab).
 const TABS = "git-tools.tabs";
 
-// claimTab(props): a tab's screen records its own pane with its repository. Returns the
-// pane recorded, or null (not a tab's screen, or its pane not known yet). It also names
-// that pane when it has no name yet (focus-repo.js ownPaneRename): newTab and splitPane
-// name it only when panes() lists it right after, and when they do they record it too, so
-// this screen then finds no pane to claim and names nothing twice.
+// A key for the props of a screen newTab or splitPane opens, no other screen's: the opener
+// notes the pane it added under it, and the screen finds that pane by it (focus-repo.js
+// registerTab). It is saved with the tab, so the screen finds its pane again after a layout
+// switch.
+const claimKey = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+// claimTab(props): a tab's screen finds its own pane and records it with its repository.
+// Returns that pane, or null (not a tab's screen, or its pane not known yet). It also names
+// the pane when it has no name yet (focus-repo.js ownPaneRename): newTab and splitPane name
+// it only when panes() lists it right after, and a name it has stays, so nothing is named
+// twice.
 export function claimTab(p) {
   const all = panes();
   const tabs = spaces().flatMap((s) => s.tabs ?? []).map((tab) => ({ id: tab.id, name: tab.name, named: Boolean(tab.named) }));
   const got = registerTab(shared(TABS), { props: p, focused: focused(), panes: all, tabs });
-  if (got) setShared(TABS, got.record);
+  if (got?.record) setShared(TABS, got.record);
   namePane(got ? ownPaneRename(p, got.pane, all, tabs) : null);
   return got?.pane ?? null;
 }
@@ -450,33 +456,35 @@ export function tabRecorded(pane) {
   return Boolean(pane && record && typeof record === "object" && record[pane]);
 }
 
-// The tab's name goes in its props (tabName): the screen finds its own pane by it when
-// several tabs open at once (focus-repo.js registerTab). The pane gets the tab's name too,
-// here or from its screen (claimTab).
+// The tab's name goes in its props (tabName): should panes() not list the pane right
+// after, the screen guesses its own pane by it when several tabs open at once
+// (focus-repo.js registerTab). The pane gets the tab's name too, here or from its screen
+// (claimTab).
 export function newTab(name, props) {
   const before = panes();
-  if (typeof name === "string" && name) props = { ...props, tabName: name };
+  props = { ...props, claim: claimKey() };
+  if (typeof name === "string" && name) props.tabName = name;
   run("tab.new", { name, mod: MOD, props });
   namePane(paneRename(notePanes(before, props), name));
 }
 
 // splitPane(args, name): pane.split { pane, direction, mod, props } for one of this mod's
-// screens, and, as newTab does, a first try at recording the pane it added with its
-// repository and at naming it `name` (a tab's name, as tab.new names a tab): a mod pane
-// with no name shows the mod's id. When panes() doesn't list the pane yet, the pane's own
-// screen does both (claimTab). Throws when Herdr refuses the split.
+// screens, and, as newTab does, a claim in the props, a first try at recording the pane it
+// added with its repository and that claim, and one at naming it `name` (a tab's name, as
+// tab.new names a tab): a mod pane with no name shows the mod's id. When panes() doesn't
+// list the pane yet, the pane's own screen does both (claimTab). Throws when Herdr refuses
+// the split.
 export function splitPane(args, name = null) {
   const before = panes();
-  run("pane.split", args);
-  namePane(paneRename(notePanes(before, args.props ?? {}), name));
+  const props = { ...args.props, claim: claimKey() };
+  run("pane.split", { ...args, props });
+  namePane(paneRename(notePanes(before, props), name));
 }
 
-// Records the panes of this mod that weren't in `before` with the repository of `props`,
-// and returns their ids.
+// Records the pane of this mod that wasn't in `before` with the repository and claim of
+// `props` (focus-repo.js noteOpened), and returns the ids of all such panes.
 function notePanes(before, props) {
-  const after = panes();
-  const added = newPanes(before, after);
-  const record = rememberTab(shared(TABS), added, { root: props.root, on: props.on ?? null }, after);
+  const { added, record } = noteOpened(shared(TABS), { before, after: panes(), props });
   if (JSON.stringify(record) !== JSON.stringify(shared(TABS) ?? {})) setShared(TABS, record);
   return added;
 }

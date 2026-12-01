@@ -126,12 +126,20 @@ assert.deepEqual(colored("d.css", ["  margin: 0; /* c */", "}", "#fade {"]), [["
 assert.deepEqual(colored("a.scss", ["$primary: #3366ff;", "@media (min-width: 1px) {", "  .grid .item, .card > p {", "    #fade { color: #fade; }", "  }", "}"]),
   [["constant $primary", "number #3366ff"], ["keyword @media", "number 1px"], ["type .grid .item", "type .card"], ["type #fade", "keyword color", "number #fade"], [], []]);
 
-// HTML and XML: tags, attributes, entities, comments over lines; a script's body stays plain.
+// HTML and XML: tags, attributes, entities, comments over lines; a script's body is JavaScript.
 assert.deepEqual(colored("i.html", ["<!DOCTYPE html>", "<div class=\"a\" data-x='1'>Hi &amp; bye <!-- c", "d --></div>", "<script>if (a<b) x();</script>", "<p", '  id="x">text</p>']),
   [["keyword DOCTYPE", "type html"], ["keyword div", "type class", 'string "a"', "type data-x", "string '1'", "constant &amp;", "comment <!-- c"],
-    ["comment d -->", "keyword div"], ["keyword script", "keyword script"], ["keyword p"], ["type id", 'string "x"', "keyword p"]]);
+    ["comment d -->", "keyword div"], ["keyword script", "keyword if", "function x", "keyword script"], ["keyword p"], ["type id", 'string "x"', "keyword p"]]);
 assert.deepEqual(colored("a.xml", ['<?xml version="1.0"?>', "<a><![CDATA[ x < y ]]></a>"]),
   [["keyword xml", "type version", 'string "1.0"'], ["keyword a", "string <![CDATA[ x < y ]]>", "keyword a"]]);
+// A <script> or <style> body is read by its lang or type: JavaScript, JSON or CSS, or one
+// color for another language; what it leaves open carries over lines.
+assert.deepEqual(colored("App.vue", ["<template>", '<script setup lang="ts">', "import { ref } from 'vue';", "const count = ref<number>(0); // c", "/* open", "still */ let x = 1;", "</script>",
+  '<style scoped lang="scss">', ".a { color: #fff; }", "</style>", '<style lang="stylus">', "  color red", "</style>"]),
+  [["keyword template"], ["keyword script", "type setup lang", 'string "ts"'], ["keyword import", "keyword from", "string 'vue'"], ["keyword const", "type number", "number 0", "comment // c"],
+    ["comment /* open"], ["comment still */", "keyword let", "number 1"], ["keyword script"],
+    ["keyword style", "type scoped lang", 'string "scss"'], ["type .a", "keyword color", "number #fff"], ["keyword style"], ["keyword style", "type lang", 'string "stylus"'], [], ["keyword style"]]);
+assert.deepEqual(one("index.html", '<script type="application/json">{ "a": 1 }</script>'), ["keyword script", "type type", 'string "application/json"', 'keyword "a"', "number 1", "keyword script"]);
 
 // Shell: comments start a word, variables, heredocs, quotes over lines; Dockerfile and .env.
 assert.deepEqual(colored("run.sh", ["#!/bin/bash", 'echo "$HOME ${PATH}" $1 ${#a} # note', "cat <<EOF", "it's text", "EOF", "if [ -f x ]; then foo() { :; }; fi", "a=b#c", "x='multi", "line'"]),

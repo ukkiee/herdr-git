@@ -124,9 +124,11 @@ export function paintSome(job, budget = SLICE) {
 // m: the mode, c: the text that closes it, e: a backslash escapes that text, d: brace depth
 // (CSS) or the indent a block scalar's lines are deeper than (YAML).
 const NORMAL = 0, BLOCK = 1, LONG_STRING = 2, HEREDOC = 3, TAG = 4, TAG_STRING = 5, RAW = 6, FENCE = 7, YAML_BLOCK = 8;
+// In markup, x: the rules a <script> or <style> body is read by, s: what its last line left
+// open (TAG and RAW only).
 const START = Object.freeze({ m: NORMAL, c: "", e: false, d: 0 });
 const state = (m, c = "", e = false, d = 0) => (m === NORMAL && d === 0 ? START : { m, c, e, d });
-const same = (a, b) => a === b || (a.m === b.m && a.c === b.c && a.e === b.e && a.d === b.d);
+const same = (a, b) => a === b || (a.m === b.m && a.c === b.c && a.e === b.e && a.d === b.d && a.x === b.x && (a.s === b.s || (a.s !== undefined && b.s !== undefined && same(a.s, b.s))));
 
 // A colored stretch of the line being read, kept in the job's own list (start, end, kind).
 function mark(job, s, e, kind) {
@@ -652,7 +654,7 @@ for (const ch of " =>/\"'<") NAME_STOP[ch.charCodeAt(0)] = 1;
 
 function readMarkup(L, text, st, job) {
   const n = text.length;
-  let i = 0, m = st.m, c = st.c;
+  let i = 0, m = st.m, c = st.c, x = st.x ?? null, s = st.s ?? START, attr = "";
   while (i < n) {
     if (m === BLOCK || m === LONG_STRING) {
       const k = text.indexOf(c, i);
@@ -664,8 +666,10 @@ function readMarkup(L, text, st, job) {
     }
     if (m === RAW) {
       const k = text.indexOf(c, i);
-      if (k < 0) return state(RAW, c);
-      i = k; m = NORMAL;
+      const end = k < 0 ? n : k;
+      if (x && end > i) s = embedded(x, text, i, end, s, job);
+      if (k < 0) return { m: RAW, c, e: false, d: 0, x, s };
+      i = k; m = NORMAL; x = null; s = START;
       continue;
     }
     if (m === TAG_STRING) {
@@ -678,18 +682,20 @@ function readMarkup(L, text, st, job) {
     const ch = text.charCodeAt(i);
     if (m === TAG) {
       if (ch === 32 || ch === 61) { i++; continue; }
-      if (ch === 62) { i++; m = c ? RAW : NORMAL; continue; }
-      if ((ch === 47 || ch === 63) && text.charCodeAt(i + 1) === 62) { i += 2; m = NORMAL; c = ""; continue; }
+      if (ch === 62) { i++; m = c ? RAW : NORMAL; s = START; if (!c) x = null; continue; }
+      if ((ch === 47 || ch === 63) && text.charCodeAt(i + 1) === 62) { i += 2; m = NORMAL; c = ""; x = null; continue; }
       if (ch === 34 || ch === 39) {
         const k = text.indexOf(text[i], i + 1);
         if (k < 0) { mark(job, i, n, STRING); return state(TAG_STRING, text[i]); }
         mark(job, i, k + 1, STRING);
-        i = k + 1;
+        if (c && (attr === "lang" || attr === "type")) x = bodyRules(c, attr, text.slice(i + 1, k).toLowerCase(), x);
+        i = k + 1; attr = "";
         continue;
       }
       let j = i + 1;
       while (j < n && !(text.charCodeAt(j) < 128 && NAME_STOP[text.charCodeAt(j)])) j++;
       mark(job, i, j, TYPE);
+      if (c) attr = text.slice(i, j).toLowerCase();
       i = j;
       continue;
     }
@@ -704,6 +710,7 @@ function readMarkup(L, text, st, job) {
         mark(job, s, j, KEYWORD);
         const name = next === 47 ? "" : text.slice(s, j).toLowerCase();
         c = name === "script" || name === "style" ? "</" + name : "";
+        x = c ? bodyRules(c, "", "", null) : null;
         m = TAG; i = j;
         continue;
       }
@@ -714,7 +721,33 @@ function readMarkup(L, text, st, job) {
     }
     i++;
   }
+  if ((m === TAG || m === RAW) && c) return { m, c, e: false, d: 0, x, s };
   return m === NORMAL ? START : state(m, c);
+}
+
+// The rules a <script> or <style> body is read by, from the tag (close: "</script" or
+// "</style") and its lang or type attribute: JavaScript (TypeScript and JSX too) or JSON for
+// a script, CSS (SCSS and Less too) for a style; null for another language (a template, Sass,
+// Stylus), drawn in one color. x: the rules so far, for an attribute that says nothing.
+function bodyRules(close, attr, value, x) {
+  if (close === "</style") {
+    if (attr !== "lang" || !value) return LANGUAGES.get("css");
+    return value === "css" || value === "scss" || value === "less" || value === "postcss" ? LANGUAGES.get("css") : null;
+  }
+  if (!attr) return LANGUAGES.get("js");
+  if (attr === "lang") return /^(js|jsx|ts|tsx|javascript|typescript)$/.test(value) ? LANGUAGES.get("js") : null;
+  if (value.includes("json")) return LANGUAGES.get("json");
+  if (value === "module" || value.endsWith("javascript") || value.endsWith("ecmascript") || value.endsWith("babel") || value.endsWith("typescript")) return LANGUAGES.get("js");
+  return value ? null : x;
+}
+
+// Reads text's columns from..to by the rules x after what state s left open, its marks
+// moved to those columns; what it leaves open.
+function embedded(x, text, from, to, s, job) {
+  const count = job.count;
+  const after = x.read(x, from === 0 && to === text.length ? text : text.slice(from, to), s, job);
+  if (from) for (let k = count; k < job.count; k += 3) { job.marks[k] += from; job.marks[k + 1] += from; }
+  return after;
 }
 
 // ---- Markdown

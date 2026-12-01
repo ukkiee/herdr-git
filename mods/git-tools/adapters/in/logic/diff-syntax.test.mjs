@@ -125,6 +125,8 @@ assert.deepEqual(colored("Dockerfile", ["FROM node:18 AS build", "RUN npm ci # c
 // "<<" in arithmetic is a shift, not a heredoc.
 assert.deepEqual(colored("run.sh", ["echo $(( x << n ))", "echo done", "n", "(( y <<= 2 ))", "cat <<EOF", "it's", "EOF"]),
   [[], ["keyword done"], [], ["number 2"], [], ["string it's"], ["string EOF"]]);
+// "((" in a string opens no arithmetic; arithmetic nests.
+assert.deepEqual(colored("run.sh", ['echo "((" ; cat <<EOF', "x $y", "EOF", "echo $(( $((a)) << n ))", "after"]), [['string "(("'], ["string x $y"], ["string EOF"], [], []]);
 // PowerShell borrows the shell's rules, with <# #> block comments.
 assert.deepEqual(colored("a.ps1", ["<# Don't", "  use #>", "$x = 1 # c"]), [["comment <# Don't"], ["comment use #>"], ["constant $x", "number 1", "comment # c"]]);
 // 1'2' in the shell is two words joined, not a number with a separator.

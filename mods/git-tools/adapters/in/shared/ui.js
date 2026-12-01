@@ -284,15 +284,33 @@ export function releaseWrite(screen) {
 // kept in localStorage under `key`, so a copy keeps one file per repository across
 // restarts. Copies of another Herdr app have other ids and never write that file; copies
 // of this app that share the storage take turns under the write lock. Without storage,
-// an id for this run only.
+// an id for this run only. Only for a copy whose props stay the same from one opening to
+// the next (a layout's panels): localStorage is kept per props, so a screen newTab or
+// splitPane opens, whose props carry a new claim each time, takes appCopyId.
 const COPY_ID = /^[0-9a-f]{16,64}$/;
+const newCopyId = () => Array.from({ length: 20 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
 export function copyId(key) {
   try {
     const kept = localStorage.getItem(key);
     if (COPY_ID.test(kept ?? "")) return kept;
   } catch { /* no storage: a new id below */ }
-  const id = Array.from({ length: 20 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+  const id = newCopyId();
   try { localStorage.setItem(key, id); } catch { /* kept for this run only */ }
+  return id;
+}
+
+// appCopyId(): an id of the same kind, one for the whole app, kept in the shared values
+// (Herdr keeps them in the app home), for the screens newTab and splitPane open. With
+// copyId such a screen would make a new id each time it opens, and every id leaves its
+// own scratch index file in the git folder of each repository it wrote to. Copies of
+// another Herdr app have their own shared values, so their own id; the copies of this app
+// all write the one file per repository, taking turns under the write lock.
+const APP_COPY = "git-tools.copy";
+export function appCopyId() {
+  const kept = shared(APP_COPY);
+  if (typeof kept === "string" && COPY_ID.test(kept)) return kept;
+  const id = newCopyId();
+  setShared(APP_COPY, id);
   return id;
 }
 

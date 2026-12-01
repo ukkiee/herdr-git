@@ -162,7 +162,7 @@ mods/git-tools/
   `sentence(t, …)`. 문구 표와 `i18n.js`는 herdr를 모르는 순수 코드라 core에 있어도 의존 방향이 깨지지 않는다.
 - **테스트는 모듈 옆에 있다.** `x.test.mjs`는 `x.js`와 같은 폴더다. 여러 파일을 보는 테스트는 그것이 보는
   쪽에 둔다: 패널 소스를 읽는 `commit-move.test.mjs`·`commit-press.test.mjs`는 `adapters/in/panels`,
-  화면 전체를 훑는 `screen-fields.test.mjs`·`space-tab-reads.test.mjs`·`ui-ids.test.mjs`는
+  화면 전체를 훑는 `screen-fields.test.mjs`·`space-tab-reads.test.mjs`·`tab-storage.test.mjs`·`ui-ids.test.mjs`는
   `adapters/in/shared`, `git-operation-*.test.mjs`·`git-rewrite-fixup.test.mjs`는 `core/app`. 설치는
   테스트를 복사하지 않는다(아래 "설치와 레이아웃").
 
@@ -235,9 +235,9 @@ mods/git-tools/
 함수만 두고 사본의 상태는 인스턴스에 둔다.
 
 - **`localStorage`**: 사본마다 따로이고 재시작해도 남으며, 같은 props의 사본들은 함께 쓴다. 키는
-  `commit.grouped`(보기), `commit.copy`·`compare.copy`(기록에 쓰는 사본 식별자),
+  `commit.grouped`(보기), `commit.copy`(기록에 쓰는 사본 식별자),
   `log.branches`·`log.details`(열 폭)다.
-- **공유 값**: Herdr의 공유 상태에 키 여섯 개를 둔다. 값을 쓰면 창 전체가 다시 그려지고 값은
+- **공유 값**: Herdr의 공유 상태에 키 일곱 개를 둔다. 값을 쓰면 창 전체가 다시 그려지고 값은
   저장된 상태에 남으므로 작게 두고, 바뀔 때만 쓴다.
   - `git-tools.bus`: 사본 사이의 알림. 최근 사건 8개와 번호만 둔다(`bus.js`). 사건은 이름과 짧은
     인자뿐이다: `changed`, 창의 요청과 답, `console`(콘솔 기록이 늘었다), `log-options`(그래프·표시
@@ -247,6 +247,8 @@ mods/git-tools/
     싣지 않는다. Merge Revisions dialog가 저장할 결과 글은 그 머신의 임시 파일
     `git-tools-result.XXXXXXXX`(이 컴퓨터는 앱 홈의 `git-tools` 폴더, 원격은 `$TMPDIR`나 `/tmp`,
     권한 0600)에 쓰고 요청에는 경로만 담는다. 패널은 저장한 뒤 그 파일을 지운다.
+  - `git-tools.copy`: 앱 하나에 하나인 사본 식별자(`appCopyId`). 비교 탭의 Get과 Commit details의 Get
+    from Revision이 Rollback 기록의 임시 인덱스 이름에 쓴다(아래 "임시 인덱스는 사본마다 따로다").
   - `git-tools.lock`: 저장소별 쓰기 잠금(`lock.js`).
   - `git-tools.lang`: 마지막으로 읽은 시스템 언어, `"en"` 또는 `"ko"`.
   - `git-tools.menus`: 지금 열린 팝업 메뉴의 수. 메뉴가 열려 있는 동안 어느 화면도 툴팁을 달지
@@ -267,7 +269,9 @@ mods/git-tools/
     화면은 열 때(`init`)와, 제 창을 찾기 전에는 다시 그릴 때마다 제 창을 찾아 기록하고, 닫을 때 지운다
     (`main.js`가 모든 화면에서 `claimTab`·`releaseTab`을 부른다). 제 창은 Herdr의 `props().pane`이
     있으면 그것, 없으면 기록에서 제 열쇠가 붙은 창이다. 열쇠는 탭과 함께 저장되어, 레이아웃을 바꿔 다시
-    시작한 사본도 같은 창을 찾는다. 열쇠가 필요한 것은 아래의 짐작이 기록된 창을 잡지 않아서다. 열쇠가
+    시작한 사본도 같은 창을 찾는다. 열쇠 때문에 그런 화면의 props는 열 때마다 달라, props로 나뉘는
+    `localStorage`도 열 때마다 새것이다. 그래서 그런 화면은 `localStorage`에 아무것도 두지 않는다
+    (`tab-storage.test.mjs`). 열쇠가 필요한 것은 아래의 짐작이 기록된 창을 잡지 않아서다. 열쇠가
     없으면 여는 쪽이 기록한 창의 화면은 제 창을 끝내 찾지 못해 닫을 때 지우지 못하고, 다시 그릴 때마다
     짐작하다 같은 탭의 기록 없는 다른 git-tools 창을 제 것으로 기록하고 이름까지 붙일 수 있다.
   - 기록에 제 창이 없으면(여는 쪽이 바로 뒤의 `panes()`에서 새 창을 못 봤거나 열쇠 없이 연 탭) 짐작한
@@ -543,7 +547,10 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
 - **기록을 만들지 못하면 Rollback하지 않는다.** 되돌릴 것이 없으면 기록도 만들지 않는다.
 - **임시 인덱스는 사본마다 따로다.** 기록은 `GIT_INDEX_FILE`을 `<git 폴더>/git-tools-rollback-index-<id>`로
   두고 만들어서 실제 인덱스와 작업 트리를 건드리지 않는다. `<id>`는 Commit panel 사본이
-  `localStorage`에 한 번 만들어 두는 16진 20자리다. 쓰기 잠금은 한 Herdr 앱 안에서만 줄을
+  `localStorage`에 한 번 만들어 두는 16진 20자리다. 비교 탭의 Get과 Commit details의 Get from
+  Revision은 앱 하나에 하나인 id(`appCopyId`, 공유 값 `git-tools.copy`)를 쓴다. 탭 화면은 props가 열
+  때마다 달라(위 "패널이 따르는 저장소"의 열쇠) `localStorage`의 id도 열 때마다 새로 생기고, id마다 파일이 하나씩
+  남기 때문이다. 같은 앱의 사본은 같은 파일을 쓰기 잠금 아래서 번갈아 쓴다. 쓰기 잠금은 한 Herdr 앱 안에서만 줄을
   세우므로, 파일 이름이 하나면 다른 앱의 사본이 단계 사이에 같은 파일을 써서 틀린 트리가
   기록될 수 있다. 식별자가 없거나 16진이 아니면 기록도 Restore도 하지 않는다.
 - 임시 인덱스는 끝나면 비운다. git만으로는 파일을 지울 수 없으므로, 그 저장소에서 Rollback이나

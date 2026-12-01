@@ -1544,7 +1544,7 @@ out adapters (`makeGit`, the locks, the bus) directly; an out adapter never impo
 screen. A file's name is unique across the folders, so the rest of this brief names files
 alone. Every `*.test.mjs` sits beside the module it tests; one that reads several
 files sits with them (`commit-move`, `commit-press` in `adapters/in/panels/`;
-`screen-fields`, `space-tab-reads`, `ui-ids` in `adapters/in/shared/`).
+`screen-fields`, `space-tab-reads`, `tab-storage`, `ui-ids` in `adapters/in/shared/`).
 
 ```text
 mods/git-tools/
@@ -1762,7 +1762,10 @@ shows it: with `<folder name>: ` in front when the screen no longer shows `repo`
 `takeWrite(screen, repo, work)` → bool (takes the lock with the work and its words, sets
 `screen.busy` to the work and `screen.held`), `releaseWrite(screen)`,
 `copyId(key)` (the copy's id for its scratch index: lower-case hex kept in
-`localStorage` under `key`, or made for the run without storage);
+`localStorage` under `key`, or made for the run without storage), `appCopyId()` (the
+same kind of id, one for the app, kept in the shared value `git-tools.copy`: for the
+screens `newTab` and `splitPane` open, whose props, and so whose `localStorage`, are new
+each time; the compare tabs' Get and Get from Revision in Commit details use it);
 dialog requests: `ASK_WITHIN` (3000), `askOwner(screen, action, args, who, cx, done)`
 (from a dialog; `done(r, cx)` gets `{ ok, err, moved? }`, or `{ ok: false, err,
 unheard: true }` when the owner didn't take it in time),
@@ -2034,7 +2037,7 @@ preview, a compare Diff tab's working-tree side, the Conflicts dialog's working-
 Apply Patch's patch file, and the app home's `console.jsonl` and `settings.json`),
 `openOverlay` (with `at` for the Push dialog's ▾ menu), `closeOverlay`, the app action
 `overlay.close` (Esc; answered with `on_action`), `shared`,
-`setShared` (keys `git-tools.bus`, `git-tools.lock`, `git-tools.lang`, `git-tools.menu-rows`, `git-tools.menus`
+`setShared` (keys `git-tools.bus`, `git-tools.copy`, `git-tools.lock`, `git-tools.lang`, `git-tools.menu-rows`, `git-tools.menus`
 and `git-tools.tabs`), `window` (its `platform`, for reading the system language, the
 Files panel's folder reads and Reveal in Finder) and `settings().dark` (Herdr's look, for
 the dark icon variants only when the theme's color can't be read). Also
@@ -2076,7 +2079,10 @@ before its first write, under the Rollback's write lock:
    `<git dir>/git-tools-rollback-index-<copy>`. `<copy>` is the id of the Commit panel copy
    that runs the Rollback (or Restore): 20 random lower-case hex digits made once and kept
    in that copy's `localStorage` (`commit.copy`), or made for the run when there is no
-   storage. Copies of another Herdr app have other ids, so none of them writes this file;
+   storage. A compare tab's Get and Get from Revision in Commit details take the app's
+   id instead (`appCopyId`, the shared value `git-tools.copy`): a tab's props carry a
+   new claim each time it opens, and `localStorage` is kept per props, so an id kept there
+   would be new, and leave one more file, each time. Copies of another Herdr app have other ids, so none of them writes this file;
    copies of one app that share the storage take turns under the write lock. `record`
    and `restore` take the id as an argument and refuse anything but lower-case hex, and
    a missing id, before any git call:
@@ -2764,7 +2770,8 @@ in English.
   `refs/git-tools/deleted-branches`. Each Rollback leaves the
   emptied file `<git dir>/git-tools-rollback-index-<copy>` (65 bytes in a SHA-1
   repository, 89 in a SHA-256 one) in the git folder, one for each Commit panel copy that
-  rolled back or restored there. A history edit writes `rebase-merge/gittools-vars` in
+  rolled back or restored there, and one for the app's id once a compare tab's Get or
+  Get from Revision ran there. A history edit writes `rebase-merge/gittools-vars` in
   the git folder while its rebase runs or is stopped (the new messages and the picked
   paths, as shell assignments); git removes it with that folder when the rebase ends.
   Restore
@@ -2772,9 +2779,9 @@ in English.
   is written only by a deleted branch's Restore, putting back that branch's
   `branch.<name>.remote` and `.merge`. The Files panel writes nothing.
 - **Outside the mod folder**: the clipboard (Copy Revision Number, Copy Path, Copy
-  Relative Path, Create Patch to the clipboard), six keys of the app
+  Relative Path, Create Patch to the clipboard), seven keys of the app
   home's `shared.json` (through `setShared`): `git-tools.bus` (the last 8 events),
-  `git-tools.lock` (`{}` when nothing writes), `git-tools.lang` (`"en"` or `"ko"`),
+  `git-tools.copy` (the app's scratch index id, `appCopyId`), `git-tools.lock` (`{}` when nothing writes), `git-tools.lang` (`"en"` or `"ko"`),
   `git-tools.menu-rows` (the open menu's settled rows), `git-tools.menus` (the open menus' count) and `git-tools.tabs` (the open git-tools tabs'
   panes and repositories), `localStorage`, and the app home's `git-tools/` folder:
   `console.jsonl` (at most 512 KiB), `settings.json`, and a `git-tools-result.XXXXXXXX`
@@ -3161,12 +3168,14 @@ in English.
   (its id from `localStorage`, `commit.copy`), reused by every snapshot and Restore it
   runs there: a repository keeps one small file per id that rolled back or restored in
   it. Copies with the same props share their storage and so one id and one file; a copy
-  without storage makes a new id each run, so it leaves one more file per run.
+  without storage makes a new id each run, so it leaves one more file per run. The
+  compare tabs and Get from Revision share the app's one id (`git-tools.copy`) and its
+  file.
 - The file is per copy because the write lock is per Herdr app (shared state): two apps
   on different machines rolling back the same repository at the same moment would
   otherwise write one file between each other's steps and record the wrong tree. With
   their own files they don't meet; copies of one app share an id only when they share
-  storage, and then the lock makes them take turns. Two apps can still hold the same id
+  storage or take the app's id, and then the lock makes them take turns. Two apps can still hold the same id
   when Herdr's app home is copied to another computer or kept in sync between two: if such apps roll back the same repository at the same
   moment, their snapshots can get mixed up. The tree is still checked outside
   the recorded paths (it must be HEAD), and a mismatch stops the Rollback with
@@ -3379,7 +3388,7 @@ Each line is one check: do what it says, see what follows.
 **Offline**
 
 1. Run `bun layout.test.mjs` and `bun install.test.mjs` at the root, `bun <file>` for
-   every `*.test.mjs` in `mods/git-tools` (74 files), `bun tools/gen-icon-theme.test.mjs`
+   every `*.test.mjs` in `mods/git-tools` (75 files), `bun tools/gen-icon-theme.test.mjs`
    and `bun tools/docs.test.mjs`: each exits 0 and prints `ok` (`docs: pass` for the last; the
    icon theme's after `skip: …` unless `ICON_THEME_SOURCE` is set). `node layout.test.mjs`
    and `node install.test.mjs` pass too: the install runs on node.

@@ -181,6 +181,13 @@ function closeAt(text, from, close, escapes) {
   }
 }
 
+// Whether the character at i follows an odd run of backslashes.
+function escaped(text, i) {
+  let b = i - 1;
+  while (b >= 0 && text.charCodeAt(b) === 92) b--;
+  return (i - 1 - b) % 2 === 1;
+}
+
 // The index after the name that starts at i.
 function nameEnd(L, text, i) {
   let j = i + 1;
@@ -287,6 +294,8 @@ function readCode(L, text, st, job) {
       }
       if (f & 1 && lineCommentAt(L, text, i, first)) { mark(job, i, n, COMMENT); break; }
       if (f & 4) {
+        // In the shell a quote after an odd run of backslashes is a character: echo \"hi\".
+        if (L.escapedQuotes && i > 0 && text.charCodeAt(i - 1) === 92 && escaped(text, i)) { i++; prev = c; prevKeyword = false; after = 0; first = false; continue; }
         if (L.charQuote && c === 39) {
           // Julia's transpose: x', A[1]', (a)'.
           const before = i > 0 ? text.charCodeAt(i - 1) : 32;
@@ -952,7 +961,7 @@ const JAVA_KEYWORDS = "abstract assert break case catch class continue default d
 const JS_KEYWORDS = "break case catch class const continue debugger default delete do else enum export extends finally for function if implements import in instanceof interface let new private protected public return static super switch this throw try typeof var void while with yield await";
 
 const SH = {
-  line: ["#"], lineAt: WORD, strings: [DQ_LONG, SQ_RAW_LONG], heredoc: "sh", dollar: "sh", calls: true,
+  line: ["#"], lineAt: WORD, strings: [DQ_LONG, SQ_RAW_LONG], heredoc: "sh", dollar: "sh", escapedQuotes: true, calls: true,
   keywords: "if then else elif fi case esac for select while until do done in function time coproc return exit break continue local export readonly declare typeset unset shift source alias eval exec set trap wait",
   lead: "FROM RUN CMD LABEL EXPOSE ENV ADD COPY ENTRYPOINT VOLUME USER WORKDIR ARG ONBUILD STOPSIGNAL HEALTHCHECK SHELL MAINTAINER",
 };
@@ -1065,7 +1074,7 @@ const FAMILIES = {
   },
   sh: SH,
   // PowerShell borrows the shell's editor syntax; <# #> is its block comment.
-  ps: { ...SH, block: [["<#", "#>"]] },
+  ps: { ...SH, block: [["<#", "#>"]], escapedQuotes: false },
   make: {
     line: ["#"], strings: [DQ, SQ], dollar: "make", targets: true,
     lead: "include -include sinclude ifeq ifneq ifdef ifndef else endif define endef export unexport override undefine vpath set alias import mod",
@@ -1173,6 +1182,7 @@ function compile(spec) {
     dollar: spec.dollar ?? "", css: Boolean(spec.css), targets: Boolean(spec.targets), charQuote: Boolean(spec.charQuote), rawStrings: Boolean(spec.rawStrings),
     transpose: Boolean(spec.transpose), charSlash: Boolean(spec.charSlash), hashAttributes: Boolean(spec.hashAttributes), toml: Boolean(spec.toml),
     digitQuotes: Boolean(spec.digitQuotes), softBrace: Boolean(spec.softBrace),
+    escapedQuotes: Boolean(spec.escapedQuotes),
     lineKeywords: new Map(Object.entries(spec.lineKeywords ?? {}).map(([head, list]) => [head, words(list)])),
     first: new Uint8Array(128), start: new Uint8Array(128), part: new Uint8Array(128), longest: 0,
   };

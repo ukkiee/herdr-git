@@ -138,6 +138,8 @@ assert.deepEqual(colored("run.sh", ['echo "((" ; cat <<EOF', "x $y", "EOF", "ech
 assert.deepEqual(colored("a.ps1", ["<# Don't", "  use #>", "$x = 1 # c"]), [["comment <# Don't"], ["comment use #>"], ["constant $x", "number 1", "comment # c"]]);
 // 1'2' in the shell is two words joined, not a number with a separator.
 assert.deepEqual(colored("run.sh", ["x=1'2'", "echo next", "echo 'q'"]), [["number 1", "string '2'"], [], ["string 'q'"]]);
+// A quote after an odd run of backslashes is a character.
+assert.deepEqual(colored("run.sh", ['echo \\"hi\\" > out', "next=1", "echo don\\'t stop", "next line", 'echo \\\\"real" x']), [[], ["number 1"], [], [], ['string "real"']]);
 assert.deepEqual(one(".env.local", 'API_KEY="x" # c'), ['string "x"', "comment # c"]);
 
 // Ruby: an append is no heredoc; symbols, =begin blocks, regular expressions, // is one.

@@ -175,6 +175,10 @@ assert.deepEqual(colored("Dockerfile", ["USER app", "ENV A=1"]), [["keyword USER
 assert.deepEqual(colored("Makefile", ["else", "endif"]), [["keyword else"], ["keyword endif"]]);
 // A quote after an odd run of backslashes is a character.
 assert.deepEqual(colored("run.sh", ['echo \\"hi\\" > out', "next=1", "echo don\\'t stop", "next line", 'echo \\\\"real" x']), [[], ["number 1"], [], [], ['string "real"']]);
+// $'…' escapes a quote with a backslash, over lines too.
+assert.deepEqual(colored("run.sh", ["echo $'it\\'s' x", "x=1", "y=$'a", "b\\'c'", "z=1"]), [["string $'it\\'s'"], ["number 1"], ["string $'a"], ["string b\\'c'"], ["number 1"]]);
+// $$ is the shell's PID: a quote after it opens a plain string, after $$$ a $'…'.
+assert.deepEqual(colored("run.sh", ["echo $$'a' q", "echo $$$'b\\'c' z", "y=1"]), [["constant $$", "string 'a'"], ["constant $$", "string $'b\\'c'"], ["number 1"]]);
 assert.deepEqual(one(".env.local", 'API_KEY="x" # c'), ['string "x"', "comment # c"]);
 
 // Ruby: an append is no heredoc; symbols, =begin blocks, regular expressions, // is one.

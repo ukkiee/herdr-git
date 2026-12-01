@@ -183,6 +183,14 @@ function closeAt(text, from, close, escapes) {
   }
 }
 
+// Whether the quote at i opens $'…': an odd run of "$" before it, $$ being the shell's PID
+// ($$$' is the PID and then $'), and an escaped first "$" a plain character (\$'q').
+function ansiQuote(text, i) {
+  let b = i - 1;
+  while (b >= 0 && text.charCodeAt(b) === 36) b--;
+  return (i - 1 - b - (escaped(text, b + 1) ? 1 : 0)) % 2 === 1;
+}
+
 // Whether the character at i follows an odd run of backslashes.
 function escaped(text, i) {
   let b = i - 1;
@@ -306,6 +314,14 @@ function readCode(L, text, st, job) {
       }
       if (f & 1 && lineCommentAt(L, text, i, first)) { mark(job, i, n, COMMENT); break; }
       if (f & 4) {
+        // The shell's $'…' (ANSI-C quoting), where a backslash escapes, \' too.
+        if (L.escapedQuotes && c === 39 && i > 0 && text.charCodeAt(i - 1) === 36 && ansiQuote(text, i)) {
+          const end = closeAt(text, i + 1, "'", true);
+          if (end < 0) { mark(job, i - 1, n, STRING); return state(LONG_STRING, "'", true, d); }
+          mark(job, i - 1, end, STRING);
+          i = end; prev = 34; prevKeyword = false; after = 0; first = false;
+          continue;
+        }
         // In the shell a quote after an odd run of backslashes is a character: echo \"hi\".
         if (L.escapedQuotes && i > 0 && text.charCodeAt(i - 1) === 92 && escaped(text, i)) { i++; prev = c; prevKeyword = false; after = 0; first = false; continue; }
         if (L.charQuote && c === 39) {

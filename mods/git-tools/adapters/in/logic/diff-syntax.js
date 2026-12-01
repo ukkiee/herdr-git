@@ -215,9 +215,10 @@ function softHere(text, j) {
   return isLetter(c) || c === 95 || c === 36 || c >= 128 || c === 123 || c === 91 || c === 42 || c === 34 || c === 39 || c === 96 || c === 40;
 }
 
-// After these a slash starts a regular expression, not a division.
+// After these a slash starts a regular expression, not a division. Not after "<": in JSX and
+// TSX "</a>" closes a tag, and a second one on the line would end the "expression".
 const BEFORE_REGEX = new Uint8Array(128);
-for (const ch of "(,=:[!&|?{};+-*%<>~^") BEFORE_REGEX[ch.charCodeAt(0)] = 1;
+for (const ch of "(,=:[!&|?{};+-*%>~^") BEFORE_REGEX[ch.charCodeAt(0)] = 1;
 
 // ---- code: the families with comments, strings, numbers and words
 

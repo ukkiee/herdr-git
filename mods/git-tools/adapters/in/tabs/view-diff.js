@@ -102,6 +102,7 @@ export default class DiffView {
     // moves with. Null in a pane or a tab.
     this.overlay = p.overlay ?? null; this.anchor = p.anchor ?? null;
     this.opened = this.overlay ? p : null;
+    this.exits = null;
     // The popup's Keep Beside and Open in New Tab close it in the same click that opens
     // this copy, and a copy opened so gets no answer to a read init starts directly
     // (docs/herdr-mod-platform.md); one started from a timer answers. Should the first read
@@ -190,7 +191,9 @@ export default class DiffView {
   // The Diff popup's ways out (diff-popup.js), right of Refresh: Keep Beside only with an
   // anchor, Open in New Tab, ×.
   popupButtons(t) {
-    const exits = () => popupExits({ props: this.opened, panes, split: splitPane, openTab, notify, close: () => close(this.overlay), t: this.t });
+    // One set for as long as the popup is open: it ignores the second click of a double-click
+    // once the first has moved the diff or closed the popup.
+    const exits = () => (this.exits ??= popupExits({ props: this.opened, panes, split: splitPane, openTab, notify, close: () => close(this.overlay), t: this.t }));
     return [
       ...(this.anchor ? [button("diff-beside", this.t("dialogs.diff.keepBeside"), t, { onClick: () => { exits().keepBeside(); } })] : []),
       button("diff-new-tab", this.t("dialogs.diff.newTab"), t, { onClick: () => { exits().toTab(); } }),

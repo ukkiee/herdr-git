@@ -72,15 +72,21 @@ export function newTabOf(props) {
 // popupExits(host) → { keepBeside(), toTab(), close() }: the popup's ways out. Each that
 // moves the diff asks for the new pane or tab first and then closes the popup. Keep Beside
 // with no anchor to split, or one Herdr refuses, leaves the popup open and says so in a
-// notification.
+// notification. One set serves a popup for as long as it is open: once a way out has moved
+// the diff or closed the popup, none does anything more. The popup is still there for the
+// second click of a double-click (a hand that opened it with one), which would otherwise
+// open a second tab.
 //   host: { props: the popup's props(), panes() (Herdr's), split(args, name) (ui.js splitPane),
 //   openTab(view, props, name) (ui.js), notify(n) (Herdr's), close() (closes the popup),
 //   t: the popup's t(key, args) }
-// keepBeside() returns whether it moved the diff.
+// Each returns whether it did anything.
 export function popupExits(host) {
   const failed = (body) => host.notify({ title: host.t("dialogs.diff.besideFailed"), body, level: "warning" });
+  let gone = false;
+  const leave = () => { gone = true; host.close(); return true; };
   return {
     keepBeside() {
+      if (gone) return false;
       const split = besideSplit(host.props, host.panes());
       if (!split) { failed(host.t("dialogs.diff.anchorGone")); return false; }
       try {
@@ -89,14 +95,14 @@ export function popupExits(host) {
         failed(String(error?.message ?? error));
         return false;
       }
-      host.close();
-      return true;
+      return leave();
     },
     toTab() {
+      if (gone) return false;
       const tab = newTabOf(host.props);
       host.openTab(tab.view, tab.props, tab.name);
-      host.close();
+      return leave();
     },
-    close() { host.close(); },
+    close() { return gone ? false : leave(); },
   };
 }

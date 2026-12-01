@@ -102,8 +102,53 @@ function host(props, { panes = [term("p1")], refuse = null } = {}) {
   assert.deepEqual(h.did, [["tab", "diff", "a.js", null], ["close"]]);
   // × only closes.
   h = host(props);
-  popupExits(h).close();
+  assert.equal(popupExits(h).close(), true);
   assert.deepEqual(h.did, [["close"]]);
+}
+
+// One set for a popup's life: once a way out has moved the diff or closed the popup, a
+// second click (a double-click) does nothing; one that failed and left the popup open can
+// be pressed again.
+{
+  const props = { ...diff, view: "diff", anchor: "p1", overlay: "o1" };
+  let h = host(props);
+  let exits = popupExits(h);
+  assert.equal(exits.toTab(), true);
+  assert.equal(exits.toTab(), false, "a double-click opens one tab");
+  assert.equal(exits.keepBeside(), false);
+  assert.equal(exits.close(), false);
+  assert.deepEqual(h.did, [["tab", "diff", "a.js", null], ["close"]]);
+
+  h = host(props);
+  exits = popupExits(h);
+  assert.equal(exits.keepBeside(), true);
+  assert.equal(exits.keepBeside(), false, "a double-click splits once");
+  assert.equal(exits.toTab(), false);
+  assert.deepEqual(h.did, [["split", "p1", "a.js"], ["close"]]);
+
+  h = host(props);
+  exits = popupExits(h);
+  assert.equal(exits.close(), true);
+  assert.equal(exits.close(), false);
+  assert.equal(exits.toTab(), false, "nothing opens from a closed popup");
+  assert.deepEqual(h.did, [["close"]]);
+
+  // The anchor is gone: each press says so and the popup stays; Open in New Tab still works.
+  h = host(props, { panes: [term("p7")] });
+  exits = popupExits(h);
+  assert.equal(exits.keepBeside(), false);
+  assert.equal(exits.keepBeside(), false);
+  assert.equal(exits.toTab(), true);
+  assert.deepEqual(h.did.map((d) => d[0]), ["notify", "notify", "tab", "close"]);
+
+  // Herdr refused the split once: the next press splits.
+  let refuse = "busy";
+  h = host(props);
+  h.split = (args, name) => { if (refuse) { const e = new Error(refuse); refuse = null; throw e; } h.did.push(["split", args.pane, name]); };
+  exits = popupExits(h);
+  assert.equal(exits.keepBeside(), false);
+  assert.equal(exits.keepBeside(), true);
+  assert.deepEqual(h.did, [["notify", "dialogs.diff.besideFailed", "busy", "warning"], ["split", "p1", "a.js"], ["close"]]);
 }
 
 console.log("ok");

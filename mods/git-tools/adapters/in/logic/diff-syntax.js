@@ -208,14 +208,22 @@ function isCaps(text, i, j) {
 }
 
 // A soft keyword (async, type, get, match…) is one only when a space and something it can
-// stand before follow it: "type Name =" but not "type = 1" or "obj.type".
+// stand before follow it: "type Name =" but not "type = 1", "obj.type" or "type in obj".
 function softHere(text, j) {
   if (text.charCodeAt(j) !== 32) return false;
   let k = j + 1;
   while (text.charCodeAt(k) === 32) k++;
   const c = text.charCodeAt(k);
-  return isLetter(c) || c === 95 || c === 36 || c >= 128 || c === 123 || c === 91 || c === 42 || c === 34 || c === 39 || c === 96 || c === 40;
+  if (isLetter(c)) {
+    let e = k + 1;
+    while (isLetter(text.charCodeAt(e))) e++;
+    return !(e - k <= 10 && OPERATOR_WORDS.has(text.slice(k, e)) && !isDigit(text.charCodeAt(e)) && text.charCodeAt(e) !== 95);
+  }
+  return c === 95 || c === 36 || c >= 128 || c === 123 || c === 91 || c === 42 || c === 34 || c === 39 || c === 96 || c === 40;
 }
+
+// Words that join two values: a soft keyword before one of them is a name.
+const OPERATOR_WORDS = new Set(["in", "of", "instanceof", "is", "as", "and", "or", "not", "satisfies"]);
 
 // After these a slash starts a regular expression, not a division. Not after "<": in JSX and
 // TSX "</a>" closes a tag, and a second one on the line would end the "expression".

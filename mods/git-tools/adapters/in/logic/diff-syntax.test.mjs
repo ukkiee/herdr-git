@@ -56,6 +56,9 @@ assert.deepEqual(colored("main.go", ["func (r *T) Name() error {", "    var s = 
   [["keyword func", "function Name", "type error"], ["keyword var", "string `raw"], ["string line`", 'string "x"'],
     ["function Println", "constant nil", "number 42", "constant iota"]]);
 assert.deepEqual(one("a.swift", "guard let x = y else { return nil }"), ["keyword guard let", "keyword else", "keyword return", "constant nil"]);
+// A soft keyword before a word that joins two values is a name.
+assert.deepEqual(one("a.js", "if (type in obj) {}"), ["keyword if", "keyword in"]);
+assert.deepEqual(one("x.kt", "if (value in range) {}"), ["keyword if", "keyword in"]);
 // Swift and Protocol Buffers borrow Go's editor syntax but keep their own words: a Go
 // variable named like a Swift keyword stays a name, and back.
 assert.deepEqual(colored("a.go", ["for _, protocol := range protocols {", "extension := filepath.Ext(name)", "self := x"]), [["keyword for", "keyword range"], ["function Ext"], []]);

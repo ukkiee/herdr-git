@@ -141,6 +141,11 @@ assert.deepEqual(colored("x.c", ["#include <stdio.h>", "#define MAX 10", "struct
     ["type int", "function main", "type void", "keyword return", "function printf", 'string "%d\\n"', "string 'c'"]]);
 assert.deepEqual(colored("x.hpp", ["template <typename T> class Box : public Base {", "  std::vector<int> v; auto p = nullptr;"]),
   [["keyword template", "keyword typename", "keyword class", "type Box", "keyword public", "type Base"], ["type int", "keyword auto", "constant nullptr"]]);
+// C++14 digit separators.
+assert.deepEqual(one("x.cpp", "int x = 1'000; long m = 0xFF'FF; char c = 'a';"), ["type int", "number 1'000", "type long", "number 0xFF'FF", "type char", "string 'a'"]);
+
+// PHP 8's #[ ] attribute is code, not a comment.
+assert.deepEqual(colored("a.php", ['#[Route("/a")]', "function f() {} # c"]), [["function Route", 'string "/a"'], ["keyword function", "function f", "comment # c"]]);
 
 // SQL: words in any case.
 assert.deepEqual(colored("q.sql", ["SELECT id, COUNT(*) FROM users u -- c", "WHERE name = 'it''s' AND age > 10;", "create table t (id integer primary key);"]),

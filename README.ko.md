@@ -364,3 +364,16 @@ widget은 Log panel 툴바에 있으며, Log panel은 `cmd-shift-g`나 Commit pa
 ## 구조
 
 [RECIPE.md](RECIPE.md)에 화면별 구조와 주의점이 있습니다.
+
+## 기여
+
+버그 신고, 아이디어, 풀 리퀘스트를 환영합니다. 영어나 한국어로 쓰면 됩니다. 준비하고,
+테스트하고, 변경을 보내는 방법은 [CONTRIBUTING.ko.md](CONTRIBUTING.ko.md) 파일에 있습니다.
+보안 문제는 공개 이슈에 올리지 말고 [SECURITY.ko.md](SECURITY.ko.md) 파일대로 비공개로
+신고해 주세요. 참여하는 모든 사람은 [행동 강령](CODE_OF_CONDUCT.ko.md)을 따릅니다.
+
+## 라이선스
+
+저장소는 [MIT 라이선스](LICENSE)를 따릅니다. `mods/git-tools/icons/theme/`와
+`mods/git-tools/icons/ui/`의 아이콘은 각 폴더의 `LICENSE`와 `NOTICE.md`를 따릅니다
+([아이콘과 크기](#아이콘과-크기)). 제품의 로고나 상표를 그린 아이콘은 그 소유자의 것입니다.

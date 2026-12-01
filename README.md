@@ -402,3 +402,17 @@ Herdr. git's own messages are shown as git writes them.
 ## How it's built
 
 [RECIPE.md](RECIPE.md) walks through the build screen by screen, with what to watch for.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome, in English or Korean.
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to set up, test and send a change. Report a
+security problem privately as [SECURITY.md](SECURITY.md) says, not in a public issue.
+Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+The repository is under the [MIT License](LICENSE). The icons in
+`mods/git-tools/icons/theme/` and `mods/git-tools/icons/ui/` follow the `LICENSE` and
+`NOTICE.md` in their folder (see [Icons and size](#icons-and-size)); icons that depict a
+product's logo or mark stay that owner's.

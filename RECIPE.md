@@ -77,7 +77,8 @@ panel's tree and search results, and the Diff tab's header draws the Atom Materi
 compact row `src/app` by `app`); an unfolded folder shows the open icon. 48 file icons
 have a dark variant (`_dark`), used while Herdr's look is dark. A name no rule matches
 gets the theme's plain `file` or `folder` icon. The status color stays on the name's
-text. The Branch tree's folders, toolbars and buttons keep the Lucide icons.
+text. The Branch tree's folders, toolbars and buttons draw UI icons instead (see **Art.**
+under Mod).
 
 ### Commit panel
 
@@ -1559,7 +1560,7 @@ files sits with them (`commit-move`, `commit-press` in `adapters/in/panels/`;
 ```text
 mods/git-tools/
   main.js, mod.json         the router and the mod's entry; Herdr looks for them here
-  icons/                    theme/ (the Icon theme), ui/ (UI icons), the Lucide SVGs
+  icons/                    theme/ (the Icon theme), ui/ (UI icons), git-tools' own line icons
   jsconfig.json, gpui-kit.d.ts   types for an editor
   core/                     knows neither herdr nor the screens
     domain/                 git rules as pure functions: tree, merge-chunks, rebase-plan, branch-order
@@ -2062,12 +2063,16 @@ the dark icon variants only when the theme's color can't be read). Also
 `TextareaState`, `Input`, `InputState`, `Popover`, `Scrollbar`, `Editor` and
 `EditorState` (the Files panel's read-only preview). No shipped mod is used.
 
-**Art.** `mods/git-tools/icons/`, Lucide style (24px viewBox, `currentColor` strokes):
-`branch-delete`, `branch-item`, `case-sensitive`, `check`, `chevron-down`,
-`chevron-right`, `collapse-all`, `diff`, `expand-all`, `eye`, `fetch`, `file`,
-`filter-x`, `folder`, `minus`, `panel-bottom`, `plus`, `refresh`, `regex`, `restore`,
-`rollback`, `search`, `spinner`, `x`. `folder` is the Branch tree's folder; `file` is
-drawn by no screen.
+**Art.** Directly under `mods/git-tools/icons/`, git-tools' own line icons (`currentColor`
+strokes, no fill, drawn in the text color through `svg`): `spinner`, `checkbox-all` and
+`checkbox-some` (24px viewBox: the spinner, and the Commit panel checkbox's tick and dash;
+the tick is also a menu's check mark), `beside` and `new-tab` (16px viewBox: the Diff
+popup's Keep Beside and Open in New Tab). Every other button and menu icon is a UI icon in
+`mods/git-tools/icons/ui/`: Atom Material Icons by Elior "Mallowigi" Boukhobza, MIT License, from
+`AtomMaterialUI/a-file-icon-idea` at commit `12c2ce7a0dd4c00f92437034417d44dfbc8f7976`
+(plugin 210.0.2), the source's bytes at their path below `common/src/main/resources/`,
+with the source's `LICENSE` and a `NOTICE.md`. `ui-icons.js` names each file and says
+whether it keeps its colors or takes the text color.
 
 The Icon theme in `mods/git-tools/icons/theme/`: Atom Material Icons by Elior
 "Mallowigi" Boukhobza, MIT License, from `AtomMaterialUI/iconGenerator` at commit

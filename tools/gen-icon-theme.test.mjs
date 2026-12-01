@@ -1,14 +1,15 @@
 // node tools/gen-icon-theme.test.mjs: the lookup hints never answer less than the pattern, a
-// pattern fix lands only on the source pattern it names, and regenerating the Icon theme gives
-// the committed bytes. The second check runs only when
-// ICON_THEME_SOURCE names the unpacked iconGenerator folder (see gen-icon-theme.mjs); without it
-// that check is skipped, since the mod's own tests read only the committed output.
+// pattern fix lands only on the source pattern it names and takes the names that pattern misses,
+// each fix only widens its rule, and regenerating the Icon theme gives the committed bytes. The
+// last two checks read the source, so they run only when ICON_THEME_SOURCE names the unpacked
+// iconGenerator folder (see gen-icon-theme.mjs); without it they are skipped, since the mod's
+// own tests read only the committed output.
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DATA_FILE, PATTERN_FIXES, assertFixesKept, fixPatterns, generate, hintOf } from "./gen-icon-theme.mjs";
+import { DATA_FILE, PATTERN_FIXES, assertFixesKept, fixPatterns, generate, hintOf, sourceRules } from "./gen-icon-theme.mjs";
 
 // Would the mod try this rule for `name`? Filed under the whole name or the last extension
 // (when it is filed at all), and holding one of the needles (when it has any).
@@ -66,12 +67,31 @@ const tried = (hint, name) => {
   assert.throws(() => fixPatterns("file", [{ name: "A", pattern: "a(b)" }], [{ ...fix, kind: "files" }]), /neither "file" nor "folder"/);
   assert.throws(() => assertFixesKept([{ kind: "file", name: "A", reason: "missing icon /icons/files/a.svg" }], [fix]), /left out \(missing icon/);
   assert.doesNotThrow(() => assertFixesKept([{ kind: "folder", name: "A", reason: "missing icon /icons/folders/a.svg" }], [fix]));
-  // Each shipped fix matches a name its source pattern misses.
-  const whole = (pattern) => new RegExp(`^(?:${pattern})$`);
-  const svelte = PATTERN_FIXES.find((f) => f.kind === "file" && f.name === "Svelte");
-  assert.ok(!whole(svelte.source).test("Widget.svelte") && whole(svelte.pattern).test("Widget.svelte"), "Svelte fix");
-  assert.ok(whole(svelte.source).test("x.svelte-kit") && whole(svelte.pattern).test("x.svelte-kit"), "Svelte fix keeps -kit");
-  assert.equal(PATTERN_FIXES.length, 1, "a new fix gets its own check here");
+}
+
+// The way the build and the mod run a pattern on a file at `path`: on the path with a leading
+// "/" when the pattern holds "/", else on the file's name.
+const whole = (pattern) => new RegExp(`^(?:${pattern})$`);
+const inputOf = (pattern, path) => (pattern.includes("/") ? `/${path}` : path.slice(path.lastIndexOf("/") + 1));
+const listedName = (listed) => listed.replaceAll("*", "x");
+
+// Every shipped fix names a rule once per kind and says why, and takes each name in its `misses`
+// ("*" read as "x"), none of which its source pattern takes.
+{
+  const seen = new Set();
+  for (const fix of PATTERN_FIXES) {
+    const id = `${fix.kind} rule ${fix.name}`;
+    assert.ok(fix.kind === "file" || fix.kind === "folder", `${id}: kind`);
+    assert.ok(!seen.has(`${fix.kind}:${fix.name}`), `${id} is listed twice`);
+    seen.add(`${fix.kind}:${fix.name}`);
+    assert.ok(fix.why && fix.misses.length > 0, `${id}: why and misses`);
+    assert.notEqual(fix.pattern, fix.source, `${id}: the same pattern`);
+    for (const listed of fix.misses) {
+      const name = listedName(listed);
+      assert.ok(!whole(fix.source).test(inputOf(fix.source, name)), `${id}: the source pattern takes ${name}`);
+      assert.ok(whole(fix.pattern).test(inputOf(fix.pattern, name)), `${id}: the fix misses ${name}`);
+    }
+  }
 }
 
 const src = process.env.ICON_THEME_SOURCE;
@@ -79,6 +99,27 @@ if (!src) {
   console.log("skip: set ICON_THEME_SOURCE to the unpacked iconGenerator folder to compare");
   console.log("ok");
   process.exit(0);
+}
+
+// Each fix only widens its rule: over every name the source's rules of its kind list ("*" read
+// as "x"), at the top and in a folder, a file the source pattern takes the fix takes too, each
+// pattern run as the mod runs it. Its `misses` are names its own rule lists.
+{
+  const rules = sourceRules(src);
+  const listed = (rule) => (rule.fileNames ?? rule.folderNames ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  for (const fix of PATTERN_FIXES) {
+    const id = `${fix.kind} rule ${fix.name}`;
+    const own = listed(rules[fix.kind].find((rule) => rule.name === fix.name));
+    for (const name of fix.misses) assert.ok(own.includes(name), `${id}: ${name} is not a name it lists`);
+    const source = whole(fix.source), fixed = whole(fix.pattern);
+    for (const name of new Set(rules[fix.kind].flatMap(listed).map(listedName))) {
+      for (const path of [name, `src/${name}`]) {
+        if (source.test(inputOf(fix.source, path))) {
+          assert.ok(fixed.test(inputOf(fix.pattern, path)), `${id}: the source pattern takes ${JSON.stringify(path)}, the fix does not`);
+        }
+      }
+    }
+  }
 }
 
 const committed = join(dirname(fileURLToPath(import.meta.url)), "../mods/git-tools");

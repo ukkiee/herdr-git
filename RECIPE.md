@@ -2265,7 +2265,7 @@ nothing and has no setting for it.
 `icon-theme.js` (no herdr) picks icons the way the plugin does: among the rules whose
 pattern matches the **whole** name (`^(?:pattern)$`), the one with the highest
 priority; on a tie the one first in the source. A pattern holding `/` is matched against
-the repository-relative path with a `/` in front (76 file rules, e.g. tests folders).
+the repository-relative path with a `/` in front (75 file rules, e.g. tests folders).
 Rules of the `ANGULAR` pack are left out (the plugin's default). Examples: `package.json`
 is NPM (100) over JSON (1), `a.test.ts` Test TypeScript over TypeScript. Each rule in
 `icon-theme-data.js` carries hints the generator read from its pattern: `names` (every whole
@@ -2274,7 +2274,7 @@ extension holding no `.` or `/`), `sure` (`.*\.ext$`: the extension alone decide
 `needles` (runs of plain characters one of which any match holds), `path` and `rank` (its
 place in rank order). The mod never reads a pattern: once, on the first lookup or
 `warmIcons()`, it files each rule in rank order under its names and extensions, and a rule
-with neither (81 file rules, 3 folder rules, and any rule written by hand) is tried for
+with neither (80 file rules, 3 folder rules, and any rule written by hand) is tried for
 every name, after the needles check. A lookup tries, in rank order, only the rules filed
 under the name and its last extension plus those, each with its own `^(?:pattern)$`, made
 the first time it is needed. Over the source's example names a first lookup runs 0.9 regular expressions on
@@ -2291,9 +2291,12 @@ never downloads) builds `icons/theme/` and `icon-theme-data.js` from the source 
 at the pinned commit (`git archive` or GitHub's tarball; its head comment has both
 commands). It refuses another version (the two rule files' SHA-256 are pinned), leaves out
 the four `<type>` rules (IDE file types, not names) and rules whose icon is missing
-(`Groovyfile`), replaces the source patterns listed in its `PATTERN_FIXES` (`Svelte`'s
-`.*\.svelte(-kit)(\.[cm]?[jt]s)?` becomes `.*\.svelte(-kit)?(\.[cm]?[jt]s)?`, so `.svelte`
-files get the Svelte icon; every other rule keeps the source's pattern), adds each rule's
+(`Groovyfile`), replaces the source patterns listed in `PATTERN_FIXES`
+(`tools/icon-pattern-fixes.mjs`: 34 file rules and 8 folder rules whose pattern misses a
+name the rule itself lists, such as `Skill`'s `^skills?\.md$`, which becomes
+`^(skills?|SKILLS?)\.md$` for `SKILL.md`; each replacement still takes every name the
+source pattern took, and a rule that misses only names that are the mistake keeps the
+source's pattern), adds each rule's
 lookup hints and rank, and writes the same bytes for the same input (hint lists sorted by
 code point). It stops when a listed rule is not in the source exactly once, its source pattern is not the
 one written there, its kind is neither `file` nor `folder`, or the rule is left out.

@@ -22,7 +22,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, Editor, EditorState } from "gpui-base";
 import { exec, theme, settings, readTextFile } from "herdr";
-import { tip, ROW, ICON, uiGlyph, fileGlyph, folderGlyph, darkLook, row, toolbar,spacer, iconButton, notice, skeleton, skeletonSize, errorStrip, openMenu, openTab, broadcast, takeWrite, releaseWrite, writeBlock, copyId, sentence, WindowedList, panelFrame } from "../shared/ui.js";
+import { tip, ROW, ICON, uiGlyph, fileGlyph, folderGlyph, darkLook, row, toolbar,spacer, iconButton, notice, skeleton, skeletonSize, errorStrip, openMenu, openTab, openDiffPopup, broadcast, takeWrite, releaseWrite, writeBlock, copyId, sentence, WindowedList, panelFrame } from "../shared/ui.js";
 import { makeGit } from "../../out/git.js";
 import { readTurns } from "../logic/read-turns.js";
 import { buildRows } from "../../../core/domain/tree.js";
@@ -68,10 +68,13 @@ export function openVersionsCompare(t, { root, on = null, from, to }) {
 }
 
 // One file from revision `from` to revision `to` (null: the working file); reverse: the
-// other way round. oldPath: its name in `from` when renamed since. A new tab each time,
-// as Show Diff opens one. name: the tab's name (default: the file's).
-export function openFileDiff({ root, on = null, path, from, to = null, oldPath = null, reverse = false, name }) {
-  openTab("compare-diff", { root, on, path, from, commit: to, oldPath, reverse }, name ?? path.split("/").pop());
+// other way round. oldPath: its name in `from` when renamed since. In a Diff popup over the
+// window (diff-popup.js), as view-diff.js openDiff opens one, or with tab: true in a new tab
+// each time. name: the tab's name (default: the file's).
+export function openFileDiff({ root, on = null, path, from, to = null, oldPath = null, reverse = false, name }, { tab = false } = {}) {
+  const props = { root, on, path, from, commit: to, oldPath, reverse };
+  if (tab) openTab("compare-diff", props, name ?? path.split("/").pop());
+  else openDiffPopup("compare-diff", props);
 }
 
 // rev: a commit (Open Repository Version) or null (the file on disk: Edit Source).
@@ -127,8 +130,9 @@ export function beforeWithLocal(host, m, cx) {
   withParent(host, m, cx, (repo, p) => openFileDiff({ root: repo.root, on: repo.on, path: m.path, from: p.parent, oldPath: p.path }));
 }
 
-// Show Changes to Parents: the picked commit's file against its parent, a tab per parent
-// of a merge commit (git-compare.js parentDiffs).
+// Show Changes to Parents: the picked commit's file against its parent in a Diff popup, or
+// a tab per parent of a merge commit (git-compare.js parentDiffs): popups would open one
+// over another.
 export function changesToParents(host, m, cx) {
   if (!usable(host, m)) return;
   const repo = host.repo, commit = commitOf(host, m);
@@ -141,7 +145,7 @@ export function changesToParents(host, m, cx) {
     const diffs = parentDiffs({ commit, parents: p.parents, path: m.path, from: fromOf(m) });
     for (const d of diffs) {
       const name = diffs.length > 1 ? host.t("compare.revisionFileTab", { name: d.path.split("/").pop(), rev: short(d.from) }) : undefined;
-      openFileDiff({ root: repo.root, on: repo.on, path: d.path, from: d.from, to: d.to, oldPath: d.oldPath, name });
+      openFileDiff({ root: repo.root, on: repo.on, path: d.path, from: d.from, to: d.to, oldPath: d.oldPath, name }, { tab: diffs.length > 1 });
     }
     cx.notify();
   });

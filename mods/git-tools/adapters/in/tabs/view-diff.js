@@ -2,8 +2,15 @@
 // and its Editor can't color a line's background, so each line is a row of plain elements
 // (no syntax highlighting, no side-by-side view).
 //
-// props: { view: "diff", root, on, path, commit, status, oldPath } (see openDiff). They are
-// saved with the tab, so the tab reads its diff again after a restart.
+// openDiff shows it in a Diff popup over the window (diff-popup.js). The popup's header
+// moves it: Keep Beside into a pane right of the pane that had the focus, Open in New Tab
+// into a tab of its own. Each is a copy of its own that reads the diff again. A dialog
+// opens a tab directly.
+//
+// props: { view: "diff", root, on, path, commit, status, oldPath } (see openDiff), and the
+// popup's anchor and lang (diff-popup.js), a split pane's beside (focus-repo.js), a tab's
+// tabName (ui.js newTab). A pane's and a tab's are saved with it, so it reads its diff again
+// after a restart.
 //
 // A working file's diff follows the file: it is read again when a folder watch reports a
 // change that can touch it (this computer only), every POLL, and after a git write
@@ -15,15 +22,18 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { exec, theme, settings } from "herdr";
-import { openTab, watchSettled, notice, skeleton, skeletonSize, iconButton, errorStrip, spacer, fileGlyph, darkLook, WindowedList, sentence } from "../shared/ui.js";
+import { exec, theme, settings, panes, notify } from "herdr";
+import { openTab, openDiffPopup, splitPane, close, watchSettled, notice, skeleton, skeletonSize, iconButton, button, errorStrip, spacer, fileGlyph, darkLook, WindowedList, sentence } from "../shared/ui.js";
 import { oneTimer, spawnOrUndo } from "../logic/later.js";
+import { popupExits } from "../logic/diff-popup.js";
 import { makeGit } from "../../out/git.js";
 import { readDiff, touchesDiff, MAX_ROWS, MAX_CHARS } from "../../../core/app/git-diff.js";
 import { rowColor } from "../logic/diff-colors.js";
 
-// openDiff({ root, on, path, commit?, status?, oldPath? })
-//   Opens a Diff tab in the shown space, titled with the file's name.
+// openDiff({ root, on, path, commit?, status?, oldPath? }, { tab? })
+//   Opens the file's diff in a Diff popup over the window, or with tab: true a Diff tab in
+//   the shown space, titled with the file's name (a dialog's: a popup over a dialog isn't
+//   known to work).
 //   root: repository root. on: the machine git runs on (null: this computer).
 //   path: the file, relative to root.
 //   commit: omitted or null → the working file against HEAD;
@@ -32,14 +42,18 @@ import { rowColor } from "../logic/diff-colors.js";
 //           "conflict" | "unversioned"), as git-status.js reports it.
 //   oldPath: for a file the commit renamed, the path it had before (git-show.js `from`):
 //           the diff is then against that file.
-//   The tab's props are saved with the tab, so everything here is plain JSON.
-export function openDiff({ root, on = null, path, commit = null, status = null, oldPath = null }) {
-  openTab("diff", { root, on, path, commit, status, oldPath }, path.split("/").pop());
+//   A pane's or a tab's props are saved with it, so everything here is plain JSON.
+export function openDiff({ root, on = null, path, commit = null, status = null, oldPath = null }, { tab = false } = {}) {
+  const props = { root, on, path, commit, status, oldPath };
+  if (tab) openTab("diff", props, path.split("/").pop());
+  else openDiffPopup("diff", props);
 }
 
 // How often a working file's diff is read again without a watch saying so: a space on
 // another machine has no watch at all, and a watch can miss things.
 const POLL = 10000;
+// ms: a first read still unanswered then is made again once.
+const FIRST_LOOK = 6000;
 
 const LINE = 20; // row height
 const SIZE = 12; // text size
@@ -84,8 +98,19 @@ export default class DiffView {
     this.drawn = false; this.stale = false;
     this.waking = oneTimer(); // render's read for a tab shown again, in a timer
     this.watcher = null; // the folder watch while the tab is shown (watch)
-    this.load(cx);
+    // In a Diff popup: its overlay id, its anchor (null: no Keep Beside), and the props it
+    // moves with. Null in a pane or a tab.
+    this.overlay = p.overlay ?? null; this.anchor = p.anchor ?? null;
+    this.opened = this.overlay ? p : null;
+    // The popup's Keep Beside and Open in New Tab close it in the same click that opens
+    // this copy, and a copy opened so gets no answer to a read init starts directly
+    // (docs/herdr-mod-platform.md); one started from a timer answers. Should the first read
+    // still get none, once, a little later, it reads again beside it.
+    cx.timer.after(0, (cx) => { this.load(cx); cx.notify(); });
+    cx.timer.after(FIRST_LOOK, (cx) => { if (!this.result) { this.loading = false; this.load(cx); } });
     this.follow(cx);
+    // A popup takes the keyboard: the arrows and page keys scroll it at once.
+    if (this.overlay) this.handle.focus();
   }
 
   // ---- reading
@@ -154,6 +179,17 @@ export default class DiffView {
   }
 
   close() { this.closed = true; this.unwatch(); }
+
+  // The Diff popup's ways out (diff-popup.js), right of Refresh: Keep Beside only with an
+  // anchor, Open in New Tab, ×.
+  popupButtons(t) {
+    const exits = () => popupExits({ props: this.opened, panes, split: splitPane, openTab, notify, close: () => close(this.overlay), t: this.t });
+    return [
+      ...(this.anchor ? [button("diff-beside", this.t("dialogs.diff.keepBeside"), t, { onClick: () => { exits().keepBeside(); } })] : []),
+      button("diff-new-tab", this.t("dialogs.diff.newTab"), t, { onClick: () => { exits().toTab(); } }),
+      iconButton("diff-close", "x", t, { title: this.t("ui.close"), onClick: () => { exits().close(); } }),
+    ];
+  }
 
   // Everything render needs is worked out here, once per read.
   apply(r) {
@@ -289,7 +325,8 @@ export default class DiffView {
         .child(spacer())
         .when(Boolean(r?.ok && this.adds), (el) => el.child(div().flex_none().text_size(12).text_color(t[ADD]).child(`+${count(this.adds)}`)))
         .when(Boolean(r?.ok && this.dels), (el) => el.child(div().flex_none().text_size(12).text_color(t[DEL]).child(`−${count(this.dels)}`)))
-        .child(iconButton("diff-refresh", "refresh", t, { title: this.t("dialogs.diff.refresh"), busy: Boolean(this.loading && r), onClick: (_e, cx) => { this.load(cx); cx.notify(); } })))
+        .child(iconButton("diff-refresh", "refresh", t, { title: this.t("dialogs.diff.refresh"), busy: Boolean(this.loading && r), onClick: (_e, cx) => { this.load(cx); cx.notify(); } }))
+        .when(Boolean(this.overlay), (el) => el.children(this.popupButtons(t))))
       .when(Boolean(cut), (el) => el.child(div().flex_none().w_full().px(10).py(5).border_b(1).border_color(t.border).bg(t.raised).text_size(12).text_color(t.ansi3).child(cut ?? "")))
       .child(div().id("diff-body").flex_1().min_h(0).min_w(0).overflow_hidden()
         .on_size_change((size, cx) => {

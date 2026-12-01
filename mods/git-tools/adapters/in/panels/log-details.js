@@ -450,11 +450,11 @@ export default class LogDetails {
   // the commit with its first parent; the first commit shows as all added; a renamed
   // file is compared with the file it was). With several commits picked it is the newest
   // commit's own change (`own`): the row's status and old name are the whole range's.
-  showDiff(m) {
+  showDiff(m, { tab = false } = {}) {
     const repo = this.host.repo;
     if (!repo || !this.info?.ok || !m || m.folder) return false;
     const change = m.item.own ?? m.item;
-    openDiff({ root: repo.root, on: repo.on, path: m.path, commit: m.item.commit ?? this.info.hash, status: change.status, oldPath: change.from ?? null });
+    openDiff({ root: repo.root, on: repo.on, path: m.path, commit: m.item.commit ?? this.info.hash, status: change.status, oldPath: change.from ?? null }, { tab });
     return true;
   }
 

@@ -15,6 +15,7 @@ import { iconShape, iconDraw } from "../logic/ui-icons.js";
 import { menuWidth, dialogFills, dialogRoom, MENU_CHECK, MENU_GAP } from "../logic/ui-size.js";
 import { skeletonRows, skeletonCount, skeletonFills, skeletonSize, checkSize, HEIGHT as SKELETON_HEIGHT } from "../logic/skeleton.js";
 import { whereFocused, newPanes, rememberTab, registerTab, forgetTab } from "../logic/focus-repo.js";
+import { anchorPane, popupOverlay } from "../logic/diff-popup.js";
 import { watchSettled as watchFolderSettled } from "../../out/folder-watch.js";
 import { spawnOrUndo } from "../logic/later.js";
 import { en as consoleEn, ko as consoleKo } from "../../../core/i18n/messages-console.js";
@@ -443,9 +444,31 @@ export function newTab(name, props) {
   const before = panes();
   if (typeof name === "string" && name) props = { ...props, tabName: name };
   run("tab.new", { name, mod: MOD, props });
+  notePanes(before, props);
+}
+
+// splitPane(args): pane.split { pane, direction, mod, props } for one of this mod's screens,
+// and, as newTab does, a first try at recording the pane it added with its repository.
+// Throws when Herdr refuses the split.
+export function splitPane(args) {
+  const before = panes();
+  run("pane.split", args);
+  notePanes(before, args.props ?? {});
+}
+
+// Records the panes of this mod that weren't in `before` with the repository of `props`.
+function notePanes(before, props) {
   const after = panes();
   const record = rememberTab(shared(TABS), newPanes(before, after), { root: props.root, on: props.on ?? null }, after);
   if (JSON.stringify(record) !== JSON.stringify(shared(TABS) ?? {})) setShared(TABS, record);
+}
+
+// openDiffPopup(view, props): the Diff popup (diff-popup.js) of the Diff tab's screen `view`
+// ("diff" or "compare-diff") with `props`, over the window, in the language openDialog
+// gives a dialog. Its anchor is the pane that has the focus now: by the time Keep Beside is
+// pressed the focus may be elsewhere.
+export function openDiffPopup(view, props) {
+  return openOverlay(popupOverlay(view, props, { anchor: anchorPane({ focused: focused(), panes: panes() }), lang: openingLang(props.lang) }));
 }
 
 const MENU_ROW = 28, MENU_PAD = 5, MENU_RULE = 9;

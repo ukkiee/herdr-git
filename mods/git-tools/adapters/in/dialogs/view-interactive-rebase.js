@@ -469,7 +469,8 @@ export default class InteractiveRebaseView {
       .map((el) => tip(el, f.path))
       .on_click((e, cx) => {
         this.fileAt = i;
-        if (e.click_count === 2 && this.root) openDiff({ root: this.root, on: this.on, path: f.path, commit: this.cursor, oldPath: f.from ?? null });
+        // A tab, not a Diff popup: whether a popup opens over this dialog isn't known.
+        if (e.click_count === 2 && this.root) openDiff({ root: this.root, on: this.on, path: f.path, commit: this.cursor, oldPath: f.from ?? null }, { tab: true });
         cx.notify();
       })
       .child(fileGlyph(f.path, { dark: this.dark }))

@@ -67,6 +67,10 @@ export const en = {
   "dialogs.diff.empty": "Empty file",
   "dialogs.diff.cutLines": "This diff is too large to show in full: it stops after {n} lines.",
   "dialogs.diff.cutChars": "This diff is too large to show in full: it stops after {n} characters.",
+  "dialogs.diff.keepBeside": "Keep Beside",
+  "dialogs.diff.newTab": "Open in New Tab",
+  "dialogs.diff.besideFailed": "Can't keep the diff beside",
+  "dialogs.diff.anchorGone": "The pane that had the focus when the diff opened is closed. Open in New Tab still works.",
 
   "dialogs.rollback.title": "Rollback Changes",
   "dialogs.rollback.run": "Rollback",
@@ -165,6 +169,10 @@ export const ko = {
   "dialogs.diff.empty": "빈 파일",
   "dialogs.diff.cutLines": "Diff가 너무 커서 전부 표시할 수 없습니다. {n}줄까지만 표시합니다.",
   "dialogs.diff.cutChars": "Diff가 너무 커서 전부 표시할 수 없습니다. {n}자까지만 표시합니다.",
+  "dialogs.diff.keepBeside": "옆에 두기",
+  "dialogs.diff.newTab": "새 탭으로 열기",
+  "dialogs.diff.besideFailed": "Diff를 옆에 둘 수 없습니다",
+  "dialogs.diff.anchorGone": "Diff를 열 때 포커스가 있던 pane이 닫혔습니다. 새 탭으로는 열 수 있습니다.",
 
   "dialogs.rollback.title": "변경 내용 롤백",
   "dialogs.rollback.run": "롤백",

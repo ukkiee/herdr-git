@@ -147,10 +147,10 @@ export default class StashTab {
     return files?.ok ? files.files[0] ?? null : null;
   }
 
-  showDiff(file = this.diffFile()) {
+  showDiff(file = this.diffFile(), { tab = false } = {}) {
     const repo = this.repo;
     if (!repo || !file) return false;
-    openDiff({ root: repo.root, on: repo.on, path: file.path, commit: file.commit, status: file.status, oldPath: file.from ?? null });
+    openDiff({ root: repo.root, on: repo.on, path: file.path, commit: file.commit, status: file.status, oldPath: file.from ?? null }, { tab });
     return true;
   }
 
@@ -208,7 +208,7 @@ export default class StashTab {
       if (picked === "pop" || picked === "apply") this.unstash(picked === "pop", cx, s);
       else if (picked === "unstash") this.unstashAs(s);
       else if (picked === "drop" || picked === "clear") this.ask(picked, s);
-      else if (picked === "diff" || picked === "diff-tab") this.showDiff();
+      else if (picked === "diff" || picked === "diff-tab") this.showDiff(undefined, { tab: picked === "diff-tab" });
       cx.notify();
     });
   }

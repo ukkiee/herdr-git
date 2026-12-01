@@ -1,6 +1,8 @@
-// Diff tab: one file's unified diff, drawn line by line. The platform has no diff viewer
-// and its Editor can't color a line's background, so each line is a row of plain elements
-// (no syntax highlighting, no side-by-side view).
+// Diff: one file's unified diff, drawn line by line, in a Diff popup, a pane or a Diff tab.
+// The platform has no diff viewer and its Editor can't color a line's background, so each
+// line is a row of plain elements (no side-by-side view). A line's text is colored by the
+// file's language (diff-syntax.js): the colors are worked out after each read, a part per
+// timer turn, and a line not worked out yet is drawn in one color.
 //
 // openDiff shows it in a Diff popup over the window (diff-popup.js). The popup's header
 // moves it: Keep Beside into a pane right of the pane that had the focus, Open in New Tab
@@ -29,6 +31,7 @@ import { popupExits } from "../logic/diff-popup.js";
 import { makeGit } from "../../out/git.js";
 import { readDiff, touchesDiff, MAX_ROWS, MAX_CHARS } from "../../../core/app/git-diff.js";
 import { rowColor } from "../logic/diff-colors.js";
+import { diffSyntax, paintJob, paintSome, KINDS, pieceStart, pieceKind } from "../logic/diff-syntax.js";
 
 // openDiff({ root, on, path, commit?, status?, oldPath? }, { tab? })
 //   Opens the file's diff in a Diff popup over the window, or with tab: true a Diff tab in
@@ -78,6 +81,29 @@ function expandTabs(text) {
 const ADD = "ansi4";
 const DEL = "ansi1";
 
+// The theme color of each kind of text, as the Files panel's preview colors code.
+const SYNTAX = { plain: "foreground", keyword: "ansi5", string: "ansi2", comment: "dim", function: "ansi4", type: "ansi3", number: "ansi1", constant: "ansi6" };
+
+// The colored pieces of a line (diff-syntax.js) that fall in the columns from..to, each its
+// own element: the font is monospace, so the pieces line up as one run of text would.
+function painted(text, colors, from, to, palette) {
+  const out = [];
+  for (let k = 0; k < colors.length; k++) {
+    const s = Math.max(pieceStart(colors[k]), from);
+    if (s >= to) break;
+    const e = Math.min(k + 1 < colors.length ? pieceStart(colors[k + 1]) : text.length, to);
+    if (e > s) out.push(div().flex_none().text_color(palette[pieceKind(colors[k])]).child(text.slice(s, e)));
+  }
+  return out;
+}
+
+// Two reads that gave the same lines: their colors are the same too.
+function sameRows(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i].kind !== b[i].kind || a[i].text !== b[i].text) return false;
+  return true;
+}
+
 // 5000 → "5,000". Written out: toLocaleString doesn't group digits in the app's runtime.
 const count = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
 
@@ -97,6 +123,8 @@ export default class DiffView {
     // drawn: render ran since the last wake. stale: a wake came while it hadn't.
     this.drawn = false; this.stale = false;
     this.waking = oneTimer(); // render's read for a tab shown again, in a timer
+    this.paint = null; // the rows' colors, worked out a part at a time (diff-syntax.js paintJob)
+    this.painter = oneTimer(); // the next part of the paint
     this.watcher = null; // the folder watch while the tab is shown (watch)
     // In a Diff popup: its overlay id, its anchor (null: no Keep Beside), and the props it
     // moves with. Null in a pane or a tab.
@@ -204,6 +232,7 @@ export default class DiffView {
   // Everything render needs is worked out here, once per read.
   apply(r) {
     this.result = r;
+    const before = this.rows;
     let adds = 0, dels = 0, last = 1, widest = 0, olds = false, news = false;
     this.rows = r.rows.map((row) => {
       if (row.kind === "add") adds++;
@@ -221,6 +250,19 @@ export default class DiffView {
     this.sides = (olds ? 1 : 0) + (news ? 1 : 0);
     this.olds = olds; this.news = news;
     this.left = Math.min(this.left, this.maxLeft());
+    // A working file is read again every POLL: the same lines keep the colors they have.
+    if (!this.paint || !sameRows(before, this.rows)) this.paint = paintJob(diffSyntax(this.path), this.rows);
+  }
+
+  // One part of the paint, in a timer. The lines in view are drawn again once they have
+  // their colors; the next part waits for the next turn, so the screen keeps drawing between.
+  paintMore(cx) {
+    const job = this.paint;
+    if (!job || job.done || this.closed) return;
+    const from = job.next, done = paintSome(job);
+    const top = this.list.top;
+    if (done || (from <= top + this.list.fit + 1 && job.next > top)) cx.notify();
+    if (!done) this.painter.after(cx, 0, (cx) => this.paintMore(cx));
   }
 
   // ---- scrolling
@@ -274,7 +316,9 @@ export default class DiffView {
     const number = (n) => div().w(look.gutter).flex_none().pr(6).text_right().text_color(mark).child(n === null ? "" : String(n));
     // Only the columns in view are handed over: a 100,000-character line costs the same
     // as a short one, and sideways scrolling is a different slice.
-    const text = this.left ? r.text.slice(this.left, this.left + look.columns + 8) : r.text.slice(0, look.columns + 8);
+    const to = this.left + look.columns + 8;
+    const colors = r.kind === "note" ? null : this.paint?.colors[i];
+    const text = colors ? null : r.text.slice(this.left, to);
     return h_flex().h(LINE).w_full().flex_none().items_center()
       .when(r.kind === "add", (el) => el.bg(look.addBg))
       .when(r.kind === "del", (el) => el.bg(look.delBg))
@@ -282,9 +326,11 @@ export default class DiffView {
       .when(this.news, (el) => el.child(number(r.new)))
       .child(div().w(18).flex_none().pl(6).text_color(mark)
         .child(r.kind === "add" ? "+" : r.kind === "del" ? "-" : ""))
-      .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden()
-        .text_color(r.kind === "note" ? t.dim : t.foreground)
-        .child(r.kind === "note" ? `\\ ${r.text}` : text));
+      .child(colors
+        ? h_flex().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().children(painted(r.text, colors, this.left, to, look.palette))
+        : div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden()
+          .text_color(r.kind === "note" ? t.dim : t.foreground)
+          .child(r.kind === "note" ? `\\ ${r.text}` : text));
   }
 
   compared() {
@@ -301,11 +347,13 @@ export default class DiffView {
     if (this.stale) {
       this.waking.after(cx, 0, (cx) => this.wake(cx));
     }
+    if (this.paint && !this.paint.done && !this.painter.busy()) this.painter.after(cx, 0, (cx) => this.paintMore(cx));
     const t = theme(), r = this.result;
     const renamed = Boolean(this.commit && this.oldPath && this.oldPath !== this.path);
     const parts = this.path.split("/"), name = parts.pop(), folder = parts.join("/");
     const dark = darkLook(t.background);
     const look = { gutter: this.gutter(), columns: this.columns(), addBg: rowColor(t[ADD], dark) ?? t.raised, delBg: rowColor(t[DEL], dark) ?? t.raised };
+    look.palette = KINDS.map((kind) => t[SYNTAX[kind]]);
     const body = !r ? skeleton(t, undefined, this.listSize ??= skeletonSize("diff-wait"))
       : !r.ok ? notice(this.t("dialogs.diff.cantShow"), t)
       : r.binary ? notice(this.t("dialogs.diff.binary"), t)

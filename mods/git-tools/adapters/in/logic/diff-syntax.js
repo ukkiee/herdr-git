@@ -245,6 +245,9 @@ function readCode(L, text, st, job) {
   let prev = 0, prevKeyword = false, after = 0, first = i === 0;
   // A CSS name before ":" is a property, unless a "{" follows on the line (a:hover {).
   const lastOpen = L.css ? text.lastIndexOf("{") : -1;
+  // No rule at the top holds a declaration ("color: red;"), so one there means the hunk
+  // started inside a rule (its context lines usually do) and the depth read so far is short.
+  if (L.css && d === 0 && i === 0 && lastOpen < 0 && declaration(L, text)) d = 1;
   if (L.targets && i === 0) i = makeTarget(text, job);
   while (i < n) {
     const c = text.charCodeAt(i);
@@ -512,6 +515,21 @@ function regexEnd(text, i) {
   j++;
   while (j < n && isLetter(text.charCodeAt(j))) j++;
   return j;
+}
+
+// "name: value" or "name:value;" from the line's start: a CSS declaration, not a selector
+// ("a:hover,", "a::before").
+function declaration(L, text) {
+  let i = 0;
+  while (text.charCodeAt(i) === 32) i++;
+  const c = text.charCodeAt(i);
+  if (!(c < 128 && L.start[c])) return false;
+  let j = nameEnd(L, text, i);
+  while (text.charCodeAt(j) === 32) j++;
+  if (text.charCodeAt(j) !== 58) return false;
+  const next = text.charCodeAt(j + 1);
+  if (next === 32 || j + 1 === text.length) return true;
+  return next !== 58 && text.trimEnd().endsWith(";");
 }
 
 // Whether ":" follows (spaces between): a JSON key, a CSS property, a Ruby "key: value".

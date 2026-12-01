@@ -725,6 +725,12 @@ const YAML_CONSTANTS = new Set(["true", "false", "null", "yes", "no", "on", "off
 function readYaml(L, text, st, job) {
   const n = text.length;
   let i = 0;
+  if (st.m === LONG_STRING) {
+    const close = tomlClose(text, 0, st.c);
+    if (close < 0) { mark(job, 0, n, STRING); return st; }
+    mark(job, 0, close, STRING);
+    return readValue(L, text, close, job, -1);
+  }
   while (i < n && text.charCodeAt(i) === 32) i++;
   if (st.m === YAML_BLOCK) {
     if (i === n || i > st.d) { mark(job, 0, n, STRING); return st; }
@@ -738,16 +744,19 @@ function readYaml(L, text, st, job) {
   let indent = i;
   while ((text.charCodeAt(i) === 45 || text.charCodeAt(i) === 63) && (text.charCodeAt(i + 1) === 32 || i + 1 === n)) { i += 2; while (text.charCodeAt(i) === 32) i++; }
   const keyAt = i;
-  // A key: up to ": " (or ":" at the end, or " = " in TOML), quoted or plain.
+  // A key: up to ": " (or ":" at the end), or up to "=" in TOML; quoted or plain.
   const q = text.charCodeAt(i);
+  const sep = L.toml ? 61 : 58;
   if (q === 34 || q === 39) {
     const end = closeAt(text, i + 1, text[i], q === 34);
-    if (end > 0 && colonNext(text, end)) { mark(job, i, end, KEYWORD); i = text.indexOf(":", end) + 1; indent = keyAt; }
+    let j = end;
+    while (j > 0 && text.charCodeAt(j) === 32) j++;
+    if (end > 0 && text.charCodeAt(j) === sep) { mark(job, i, end, KEYWORD); i = j + 1; indent = keyAt; }
   } else if (i < n && q !== 123 && q !== 91 && q !== 38 && q !== 42 && q !== 33 && q !== 124 && q !== 62) {
     let j = i;
     for (; j < n; j++) {
       const k = text.charCodeAt(j);
-      if (k === 58 && (j + 1 === n || text.charCodeAt(j + 1) === 32)) break;
+      if (L.toml ? k === 61 : k === 58 && (j + 1 === n || text.charCodeAt(j + 1) === 32)) break;
       if (k === 61 && text.charCodeAt(j - 1) === 32) break;
       if (k === 35 && text.charCodeAt(j - 1) === 32) { j = n; break; }
     }
@@ -758,13 +767,27 @@ function readYaml(L, text, st, job) {
       i = j + 1; indent = keyAt;
     }
   }
-  // The value: strings, comments, anchors and tags, words that are numbers or constants.
+  return readValue(L, text, i, job, indent);
+}
+
+// The value: strings, comments, anchors and tags, words that are numbers or constants. A
+// block indicator ("|", ">") ending the line opens a block deeper than indent.
+function readValue(L, text, i, job, indent) {
+  const n = text.length;
   let blockAt = -1;
   while (i < n) {
     const k = text.charCodeAt(i);
     if (k === 32 || k === 44 || k === 91 || k === 93 || k === 123 || k === 125 || k === 58 || k === 61) { i++; continue; }
     if (k === 35 && (i === 0 || text.charCodeAt(i - 1) === 32)) { mark(job, i, n, COMMENT); break; }
     if (k === 34 || k === 39) {
+      if (L.toml && text.charCodeAt(i + 1) === k && text.charCodeAt(i + 2) === k) {
+        const quotes = text.slice(i, i + 3);
+        const close = tomlClose(text, i + 3, quotes);
+        if (close < 0) { mark(job, i, n, STRING); return state(LONG_STRING, quotes, false, 0); }
+        mark(job, i, close, STRING);
+        i = close;
+        continue;
+      }
       const end = closeAt(text, i + 1, text[i], k === 34);
       const stop = end < 0 ? n : end;
       mark(job, i, stop, STRING);
@@ -778,7 +801,7 @@ function readYaml(L, text, st, job) {
       j++;
     }
     if (k === 38 || k === 42 || k === 33) mark(job, i, j, TYPE);
-    else if ((k === 124 || k === 62) && blockAt < 0) blockAt = i;
+    else if ((k === 124 || k === 62) && blockAt < 0 && indent >= 0) blockAt = i;
     else {
       const word = text.slice(i, j);
       if (YAML_CONSTANTS.has(word)) mark(job, i, j, CONSTANT);
@@ -793,6 +816,22 @@ function readYaml(L, text, st, job) {
     if (j === n || text.charCodeAt(j) === 35) return state(YAML_BLOCK, "", false, indent);
   }
   return START;
+}
+
+// The index after a TOML """ or ''' closing from i, or -1; a backslash escapes in """.
+function tomlClose(text, i, quotes) {
+  const escapes = quotes === '"""';
+  for (let j = i; j < text.length; j++) {
+    const c = text.charCodeAt(j);
+    if (escapes && c === 92) j++;
+    else if (text.startsWith(quotes, j)) {
+      let e = j + 3;
+      // Up to two quotes of the string's own may stand before the closing three.
+      while (e < j + 5 && text.charCodeAt(e) === quotes.charCodeAt(0)) e++;
+      return e;
+    }
+  }
+  return -1;
 }
 
 // 12, -3.5, 1e9, 0x1f, 1_000, .5: a whole word that is a number.
@@ -990,11 +1029,16 @@ const FAMILIES = {
     defs: { def: FUNCTION, class: TYPE },
   },
   rb: {
-    line: ["#", "//"], block: [["=begin", "=end", true], ["/*", "*/"]], strings: [DQ_LONG, SQ_LONG, BACKTICK],
+    line: ["#"], block: [["=begin", "=end", true]], strings: [DQ_LONG, SQ_LONG, BACKTICK],
     heredoc: "rb", symbols: true, regex: true, camel: true, caps: true, calls: true,
     keywords: "BEGIN END alias and begin break case class def defined do else elsif end ensure for if in module next not or redo rescue retry return self super then undef unless until when while yield require require_relative include extend attr_reader attr_writer attr_accessor private protected public raise defmodule defp defmacro defstruct defimpl defprotocol fn receive",
     constants: "true false nil",
     defs: { def: FUNCTION, defp: FUNCTION, defmacro: FUNCTION, class: TYPE, module: TYPE, defmodule: TYPE },
+  },
+  // HCL (Terraform) borrows Ruby's editor syntax: // and /* */ comments, no regular expressions.
+  hcl: {
+    line: ["#", "//"], block: [["/*", "*/"]], strings: [DQ], heredoc: "rb", calls: true,
+    keywords: "for in if else endif endfor", constants: "true false null",
   },
   sh: SH,
   // PowerShell borrows the shell's editor syntax; <# #> is its block comment.
@@ -1066,14 +1110,20 @@ const FAMILIES = {
   markup: { read: readMarkup },
   md: { read: readMarkdown },
   yaml: { read: readYaml },
+  // TOML borrows YAML's editor syntax: keys end at "=", strings in """ or ''' run over lines.
+  toml: { read: readYaml, toml: true },
   properties: { read: readIni },
 };
 
 // Extensions whose editor syntax is another language's (editor-language.js: Swift and
-// Protocol Buffers take Go's, Zig Rust's, PowerShell the shell's, Julia Ruby's) but that read
+// Protocol Buffers take Go's, Zig Rust's, PowerShell the shell's, Julia and HCL Ruby's, TOML
+// YAML's) but that read
 // differently: their own family, so a Go variable named protocol or a Rust one named defer
 // stays a name.
-const EXTENSIONS = { swift: ["swift"], proto: ["proto"], zig: ["zig"], ps: ["ps1", "psm1", "psd1"], jl: ["jl"] };
+const EXTENSIONS = {
+  swift: ["swift"], proto: ["proto"], zig: ["zig"], ps: ["ps1", "psm1", "psd1"], jl: ["jl"],
+  hcl: ["tf", "tfvars", "hcl", "nomad"], toml: ["toml"],
+};
 
 // editorLanguage names → a family.
 const NAMES = {
@@ -1098,7 +1148,7 @@ function compile(spec) {
     lispCalls: Boolean(spec.lispCalls), macros: Boolean(spec.macros), regex: Boolean(spec.regex), at: spec.at ?? 0,
     symbols: Boolean(spec.symbols), keyStrings: Boolean(spec.keyStrings), preproc: Boolean(spec.preproc), heredoc: spec.heredoc ?? "",
     dollar: spec.dollar ?? "", css: Boolean(spec.css), targets: Boolean(spec.targets), charQuote: Boolean(spec.charQuote), rawStrings: Boolean(spec.rawStrings),
-    transpose: Boolean(spec.transpose), charSlash: Boolean(spec.charSlash), hashAttributes: Boolean(spec.hashAttributes),
+    transpose: Boolean(spec.transpose), charSlash: Boolean(spec.charSlash), hashAttributes: Boolean(spec.hashAttributes), toml: Boolean(spec.toml),
     first: new Uint8Array(128), start: new Uint8Array(128), part: new Uint8Array(128), longest: 0,
   };
   for (let c = 0; c < 128; c++) {

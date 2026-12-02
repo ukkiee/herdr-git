@@ -80,13 +80,20 @@ export function appendEntries(text, entries, limit = LOG_BYTES) {
   return lines.slice(from).join("");
 }
 
-// consoleRows(entries) → the console's rows, one per drawn line: for each record its
+// A record's local day, to tell where the day changes.
+const dayOf = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+
+// consoleRows(entries) → the console's rows, one per drawn line: { kind: "day", at }
+// before a record whose local day isn't the record's before it, then for each record its
 // { kind: "command", id, at, root, on, text, failed }, its output lines
 // { kind: "output", text }, and { kind: "exit", code } when it didn't end with 0.
+// A day row holds the time, not its words: "Today" depends on when it is drawn.
 export function consoleRows(entries) {
   const rows = [];
+  let day = null;
   for (const e of entries) {
-    const failed = e.code !== 0;
+    const failed = e.code !== 0, d = dayOf(e.at);
+    if (d !== day) { rows.push({ kind: "day", at: e.at }); day = d; }
     rows.push({ kind: "command", id: e.id, at: e.at, root: e.root ?? null, on: e.on ?? null, text: e.command, failed });
     if (e.output) for (const line of String(e.output).split("\n")) rows.push({ kind: "output", text: line });
     if (failed) rows.push({ kind: "exit", code: e.code });

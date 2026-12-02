@@ -141,6 +141,18 @@ export function formatDateTime(seconds, lang) {
   return `${DAY[l](d)}${WORDS[l].sep}${CLOCK[l](d)}`;
 }
 
+// formatDay(seconds, lang, now?) → the local day: "Today" | "오늘", "Yesterday" | "어제",
+// else the date "11/9/26" | "26. 11. 9.". A day after now's (another clock) is a date.
+// now: a Date.
+export function formatDay(seconds, lang, now = new Date()) {
+  const l = known(lang), w = WORDS[l], then = new Date(seconds * 1000);
+  const start = (y, m, d) => new Date(y, m, d).getTime();
+  const day = start(then.getFullYear(), then.getMonth(), then.getDate());
+  if (day === start(now.getFullYear(), now.getMonth(), now.getDate())) return w.today;
+  if (day === start(now.getFullYear(), now.getMonth(), now.getDate() - 1)) return w.yesterday;
+  return DAY[l](then);
+}
+
 // formatTime(seconds, lang, now?) → how long ago, local: within the hour "25 minutes ago" |
 // "25분 전" (under a minute "Moments ago" | "방금 전"), then "Today 2:30 PM" | "오늘 오후
 // 2:30", "Yesterday 11:06 PM" | "어제 오후 11:06", else formatDateTime. A time ahead of

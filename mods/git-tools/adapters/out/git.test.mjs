@@ -3,7 +3,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, realpathSync, statSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
-import { makeGit, recordWith, PARALLEL } from "./git.js";
+import { makeGit, recordWith, inConsole, PARALLEL } from "./git.js";
 import { READ } from "../../core/ports/git-port.js";
 
 const root = realpathSync(mkdtempSync(`${tmpdir()}/git-tools-`));
@@ -146,6 +146,58 @@ const git = makeGit(exec, null);
   } finally { recordWith(null); }
   await makeGit(exec, null)(repo, ["branch", "-D", "console-installed"]);
   assert.deepEqual(calls.map((c) => c.args), [["branch", "console-installed"]]);
+}
+
+// An error strip offers the Git console only for a failure the console has (inConsole):
+// the first line of a failed write's err the recorder took, found anywhere in the strip's
+// text (after the repository's name, inside a sentence of ours). A failed read, a write
+// that worked and a record the recorder refused leave nothing to find.
+{
+  const kept = makeGit(exec, null, { record: () => {} });
+  const failed = await kept(repo, ["checkout", "-q", "no-such-branch-for-console"]);
+  assert.equal(failed.ok, false);
+  const first = failed.err.split("\n")[0];
+  assert.ok(first.includes("no-such-branch-for-console"), first);
+  assert.equal(inConsole(failed.err), true);
+  assert.equal(inConsole(`repo: ${failed.err}`), true, "with the repository's name before it");
+  assert.equal(inConsole(`Couldn't check out: ${first}`), true, "inside a sentence");
+  assert.equal(inConsole("No files to commit."), false, "a check's sentence");
+  assert.equal(inConsole(""), false);
+  assert.equal(inConsole(null), false);
+
+  const read = await kept.read(repo, ["rev-parse", "--verify", "no-such-read-for-console"]);
+  assert.equal(read.ok, false);
+  assert.equal(inConsole(read.err), false, "reads aren't recorded");
+
+  const refused = makeGit(exec, null, { record: () => { throw new Error("disk full"); } });
+  const lost = await refused(repo, ["checkout", "-q", "no-such-lost-for-console"]);
+  assert.equal(lost.ok, false);
+  assert.equal(inConsole(lost.err), false, "a record the recorder refused");
+
+  const worked = await kept(repo, ["branch", "console-worked"]);
+  assert.equal(worked.ok, true);
+  sh(repo, "git branch -D console-worked");
+
+  // Exec's own failure (the program couldn't start) counts: it is recorded with code -1.
+  const down = makeGit(() => Promise.reject(new Error("cannot run env for console")), null, { record: () => {} });
+  assert.equal(inConsole((await down(repo, ["fetch"])).err), true);
+  assert.equal(inConsole((await down.read(repo, ["status"])).err), true, "the same words as a recorded failure");
+
+  // A failure with no words is never kept: it would be found in every text.
+  const silent = makeGit(() => Promise.resolve({ code: 1, stdout: "", stderr: "" }), null, { record: () => {} });
+  await silent(repo, ["update-ref", "-d", "refs/x"]);
+  assert.equal(inConsole("anything at all"), false);
+
+  // The newest 20 are kept: the oldest goes first, one seen again moves to the end.
+  const many = (n) => makeGit(() => Promise.resolve({ code: 1, stdout: "", stderr: `error: failure number ${n} for console\nhint: more` }), null, { record: () => {} });
+  for (let n = 0; n < 20; n++) await many(n)(repo, ["merge", "x"]);
+  assert.equal(inConsole("error: failure number 0 for console"), true);
+  assert.equal(inConsole(failed.err), false, "pushed out by twenty newer");
+  await many(0)(repo, ["merge", "x"]);
+  await many(20)(repo, ["merge", "x"]);
+  assert.equal(inConsole("error: failure number 0 for console"), true, "seen again, it stays");
+  assert.equal(inConsole("error: failure number 1 for console"), false);
+  assert.equal(inConsole("hint: more"), false, "only the first line");
 }
 
 // An exec that takes a while and counts how many run at once, for everyone (`all`) and the

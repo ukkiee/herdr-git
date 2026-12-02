@@ -11,6 +11,32 @@ let installed = null;
 // recordWith(fn | null): installs the recorder for runners made without one.
 export function recordWith(fn) { installed = typeof fn === "function" ? fn : null; }
 
+// The first line of the err of each failed command a recorder took, newest last, at most
+// KEPT_FAILURES: what an error strip looks for in its text before it offers the Git
+// console (inConsole). A read's failure, a check made before git ran and a record the
+// recorder refused are not in the console, so their words are not here. One list for
+// all copies, like `installed`: the console is one file for all of them.
+const KEPT_FAILURES = 20;
+const FAILURE_CHARS = 200;
+const failures = [];
+
+function keepFailure(call) {
+  const err = String(call.stderr ?? "").trim() || String(call.stdout ?? "").trim();
+  const first = err.split("\n").map((line) => line.trim()).find(Boolean)?.slice(0, FAILURE_CHARS);
+  if (!first) return;
+  const at = failures.indexOf(first);
+  if (at >= 0) failures.splice(at, 1);
+  failures.push(first);
+  if (failures.length > KEPT_FAILURES) failures.shift();
+}
+
+// inConsole(text) → whether `text` holds the first line of a failed command's err that a
+// recorder took: an error strip showing it has a record in the Git console to point at.
+export function inConsole(text) {
+  const s = String(text ?? "");
+  return s !== "" && failures.some((words) => s.includes(words));
+}
+
 // A command that only looks starts with the READ flags (git.read): the console leaves it out.
 const reads = (args) => args[0] === READ[0];
 
@@ -58,7 +84,8 @@ export function makeGit(exec, on, { record, wait } = {}) {
   const note = async (call) => {
     const fn = record ?? installed;
     if (!fn || reads(call.args)) return;
-    try { await fn(call); } catch { /* the console misses one line; git's result stands */ }
+    try { await fn(call); } catch { return; /* the console misses one line; git's result stands */ }
+    if (call.code !== 0) keepFailure(call);
   };
   let running = 0, flying = 0;
   const queue = [], refused = [];

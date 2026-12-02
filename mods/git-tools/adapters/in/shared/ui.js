@@ -18,6 +18,7 @@ import { whereFocused, noteOpened, registerTab, paneRename, ownPaneRename } from
 import { anchorPane, popupOverlay } from "../logic/diff-popup.js";
 import { watchSettled as watchFolderSettled } from "../../out/folder-watch.js";
 import { spawnOrUndo } from "../logic/later.js";
+import { inConsole } from "../../out/git.js";
 import { en as consoleEn, ko as consoleKo } from "../../../core/i18n/messages-console.js";
 
 export const MOD = "git-tools";
@@ -813,14 +814,17 @@ function showConsole() {
 
 // git's own words under a panel or inside a dialog, with a way to dismiss them.
 // What was read before stays on screen above it. "View in Console" opens the Git
-// console, where a failed write's whole command and output are kept (git.js records it).
+// console, where a failed write's whole command and output are kept, and shows only
+// when the console has the failure the text holds (git.js inConsole): it records no
+// reads, so a read's failure, a check made before git ran or the Files panel's own
+// error would open it on older, unrelated lines.
 export function errorStrip(id, text, t, onDismiss) {
   return h_flex().id(id).w_full().flex_none().max_h(120).gap(8).px(10).py(6).items_start().border_t(1).border_color(t.border).bg(t.raised)
     .child(div().flex_1().min_w(0).child(scrollText(`${id}-text`, text, t, { maxHeight: 108 })))
-    .child(div().id(`${id}-console`).flex_none().text_size(12).text_color(t.accent).cursor_pointer().hover((s) => s.underline())
+    .when(inConsole(text), (el) => el.child(div().id(`${id}-console`).flex_none().text_size(12).text_color(t.accent).cursor_pointer().hover((s) => s.underline())
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); showConsole(); })
-      .child(words()("vcs-ops.viewInConsole")))
+      .child(words()("vcs-ops.viewInConsole"))))
     .when(Boolean(onDismiss), (el) => el.child(iconButton(`${id}-close`, "x", t, { title: words()("ui.dismiss"), size: 20, onClick: onDismiss })));
 }
 

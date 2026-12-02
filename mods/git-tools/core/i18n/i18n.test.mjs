@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { pickLang, readAppleLanguages, readLocaleEnv, systemLang, translator, sentence, formatTime, formatDateTime } from "./i18n.js";
+import { pickLang, readAppleLanguages, readLocaleEnv, systemLang, translator, sentence, formatTime, formatDateTime, formatDay } from "./i18n.js";
 
 // The system's language from what was read on the window's computer. Not knowing is its
 // own answer (null): right after the app starts there may be no window to ask about yet,
@@ -141,6 +141,19 @@ import { pickLang, readAppleLanguages, readLocaleEnv, systemLang, translator, se
   assert.equal(formatDateTime(at(2026, 10, 11, 14, 30, 0), "ko"), "26. 11. 11. 오후 2:30");
   assert.equal(formatDateTime(at(2026, 10, 9, 0, 5, 0), "en"), "11/9/26, 12:05 AM");
   assert.equal(formatDateTime(at(2026, 10, 9, 0, 5, 0), "ko"), "26. 11. 9. 오전 12:05");
+
+  // The day alone (the Git console's day rows): today and yesterday by the local day at
+  // `now`, not 24 hours; any other day, also one after now's, is the date.
+  const day = (seconds, when = now) => [formatDay(seconds, "en", when), formatDay(seconds, "ko", when)];
+  assert.deepEqual(day(at(2026, 10, 11, 0, 0, 0)), ["Today", "오늘"]);
+  assert.deepEqual(day(at(2026, 10, 11, 23, 59, 59)), ["Today", "오늘"]);
+  assert.deepEqual(day(at(2026, 10, 10, 23, 59, 59)), ["Yesterday", "어제"]);
+  assert.deepEqual(day(at(2026, 10, 10, 0, 0, 0)), ["Yesterday", "어제"]);
+  assert.deepEqual(day(at(2026, 10, 9, 23, 59, 59)), ["11/9/26", "26. 11. 9."]);
+  assert.deepEqual(day(at(2026, 10, 12, 0, 0, 0)), ["11/12/26", "26. 11. 12."]);
+  assert.deepEqual(day(at(2026, 10, 30, 12, 0, 0), new Date(2026, 11, 1, 0, 5, 0)), ["Yesterday", "어제"], "across a month");
+  assert.deepEqual(day(at(2025, 11, 31, 12, 0, 0), new Date(2026, 0, 1, 9, 0, 0)), ["Yesterday", "어제"], "across a year");
+  assert.equal(formatDay(at(2026, 10, 11, 9, 0, 0), "fr", now), "Today");
 }
 
 // Every .js of the mod by file name, from all its folders but icons/: a name is unique in the mod.

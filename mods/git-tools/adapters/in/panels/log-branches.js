@@ -52,7 +52,7 @@ const SKELETON = {
   indent: [6, INDENT], gap: GAP, padRight: 10, depth: [0, 0, 1, 1, 2, 2, 2, 1, 2],
   lead: ["slot", "icon"], at: { 0: { lead: ["slot"] } },
 };
-const FILTER_COMMAND = "branches-filter:";
+export const FILTER_COMMAND = "branches-filter:";
 const SETTINGS_KEY = "branchTree";
 // The vertical toolbar's width: all that shows of the column while it is hidden.
 export const TOOLS_WIDTH = 30;

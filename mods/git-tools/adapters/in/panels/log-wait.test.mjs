@@ -5,7 +5,9 @@
 // drawn as it is before its first search answers, after one that couldn't reach git, and
 // outside a repository; on the first frame after a move, with the folder left's picks,
 // branch limit, filter values and operation in progress still held; after a cd inside the
-// repository shown; with the VCS widget's place waiting; in a narrow column.
+// repository shown, while the search looks the folder up and once it answers; with the VCS
+// widget's place waiting, its read failed, at a zoom; in a narrow column. And which
+// commands run while it waits or looks a folder up.
 // Nothing is read: the timers and tasks it asks for never run.
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -57,12 +59,13 @@ function inputState({ value = "" } = {}) {
   return new Proxy(state, { get: (t, k) => (k in t ? t[k] : k === "then" ? undefined : ANY) });
 }
 const never = () => new Promise(() => {});
+let SETTINGS = {}; // what herdr's settings() gives: a test sets the zoom
 const FAKES = {
   "gpui-kit": { div: element, svg: element, image: element, list: element, View: class {} },
   "gpui-base": { h_flex: element, v_flex: element, InputState: { new: inputState }, Input: { new: (state) => { inputs.push(state); return element(); } } },
   herdr: {
     theme: () => new Proxy({}, { get: () => "#808080" }),
-    props: () => ({ view: "log" }), settings: () => ({}), shared: () => null,
+    props: () => ({ view: "log" }), settings: () => SETTINGS, shared: () => null,
     spaces: () => [], panes: () => [], focused: () => null, layout: () => null,
     exec: never, run: never, readTextFile: never, writeTextFile: never, appHome: never, home: never,
     pickFolder: never, watchFolder: never, notify: () => {}, setShared: () => {},
@@ -106,11 +109,13 @@ function draw(log) {
   log.render(cx);
   return new Set(ids);
 }
-// The panel on repository `root`, found, its folder taken up.
+// The panel on repository `root`, found for the folder shown, its folder taken up.
 function found(log, root) {
   log.repo = { git: ANY, root, on: null, folder: root }; log.folder = root; log.read = true; log.notRepo = false;
-  log.context = log.contextKey();
+  log.context = log.contextKey(); log.confirmed = log.context;
 }
+// The search's answer for the folder shown, as refresh takes it up.
+const answer = (log, root) => log.tookRoot({ ok: true, root }, { git: ANY, folder: log.where().folder, on: null, context: log.context }, cx);
 const has = (seen, list) => list.filter((id) => !seen.has(id));
 const COMMIT = { hash: "a".repeat(40), parents: [], subject: "A change", author: "A", email: "a@example.com", date: 0, time: 0, refs: [] };
 // The VCS widget on `key`'s folder, showing a branch, or an operation in progress on it.
@@ -220,10 +225,12 @@ for (const props of [{ view: "log" }, { view: "log", folder: "/somewhere" }]) {
 }
 
 // A cd below the repository shown is no move: the panel follows the terminal's folder, and
-// what it shows is still that repository's. The first frame keeps the rows, the pick, the
-// branch limit and the filter values, and refresh keeps them while it asks again which
-// repository holds the folder (one nested inside takes over once found). A folder beside
-// the root, or the same path on another machine, is a move.
+// what it shows is still that repository's unless one nested there holds the folder. The
+// first frame keeps the rows, the pick, the branch limit, the filter values and the strip,
+// and refresh keeps them, but nothing writes until the search says which repository holds
+// the folder: the same one gives the writes back and keeps the strip, a nested one takes
+// over without the parent's strip. A folder beside the root, or the same path on another
+// machine, is a move.
 {
   const log = panel({ view: "log" });
   log.fixed = { folder: "/a", on: null };
@@ -234,20 +241,70 @@ for (const props of [{ view: "log" }, { view: "log", folder: "/somewhere" }]) {
   log.select(COMMIT.hash, cx);
   log.branch = "feature-a";
   log.filters.values.path = "src";
+  log.error = "a's fetch failed";
   log.fixed = { folder: "/a/src", on: null };
   let seen = draw(log);
   assert.ok(seen.has("log-commit-0") && !seen.has("branch-tree-wait") && !seen.has("log-filters-wait"), "a cd below the root: the first frame keeps the rows, nothing waits");
-  assert.ok(pressable("log-cherry-pick") && texts.includes("feature-a") && texts.includes("src"), "a cd below the root: the pick, the branch limit and the filter values stay");
+  assert.ok(texts.includes("feature-a") && texts.includes("src") && seen.has("log-error"), "a cd below the root: the branch limit, the filter values and the strip stay");
+  assert.ok(!pressable("log-cherry-pick") && !pressable("log-fetch") && pressable("log-refresh"), "a cd below the root, not looked up: Cherry-Pick and Fetch off, Refresh on");
   log.refresh(cx);
   assert.equal(log.context, log.contextKey(), "refresh takes the folder up");
   assert.deepEqual([log.repo?.root, log.picks.picked.size, log.branch], ["/a", 1, "feature-a"], "refresh keeps the repository, the pick and the branch limit");
   seen = draw(log);
   assert.ok(seen.has("log-commit-0") && !seen.has("branch-tree-wait"), "and the rows");
-  for (const where of [{ folder: "/ab", on: null }, { folder: "/a/src", on: "box" }]) {
+  assert.deepEqual(["branches-checkout", "log-fetch", "vcs-ops", "branches-next"].map((n) => log.takes(n)), [false, false, false, true], "not looked up: write commands and the VCS Operations popup refused, the rest run");
+  assert.equal(log.setBusy({ key: "log.fetching" }, cx), false, "not looked up: a part's write on the repository shown doesn't start");
+  assert.ok(log.writeBlock(), "not looked up: the menus' write items say why they are off");
+  // A Log tab has no widget of its own: this one draws it as the panel does.
+  log.drawsWidget = () => true;
+  widgetOn(log, log.context, "sub-branch");
+  seen = draw(log);
+  assert.ok(!seen.has("vcs-widget") && seen.has("log-vcs-widget-wait"), "not looked up: the widget waits, though it has read the folder");
+  assert.ok(!seen.has("log-progress"), "not looked up: no progress strip, no write runs");
+  answer(log, "/a");
+  seen = draw(log);
+  assert.ok(seen.has("vcs-widget"), "the same repository found: the widget's face");
+  assert.ok(pressable("log-cherry-pick") && pressable("log-fetch") && log.takes("log-fetch") && !log.writeBlock(), "the same repository found: writes again");
+  assert.ok(seen.has("log-error") && log.branch === "feature-a", "and the strip and the branch limit stay");
+  // A cd into a repository nested there: the parent's rows until it is found, then it.
+  log.writeError = log.error = "a's write failed";
+  log.fixed = { folder: "/a/sub", on: null };
+  log.refresh(cx);
+  assert.ok(log.repo?.root === "/a" && log.takes("branches-next") && !log.takes("branches-checkout"), "a cd into a submodule: the parent's rows, nothing writes");
+  answer(log, "/a/sub");
+  assert.deepEqual([log.repo?.root, log.error, log.writeError, log.branch, log.picks.picked.size, log.takes("log-fetch")], ["/a/sub", null, null, null, 0, true], "the submodule found: it takes over, without the parent's strip, branch limit or pick");
+  for (const where of [{ folder: "/a/subx", on: null }, { folder: "/a/sub/x", on: "box" }]) {
     log.fixed = where;
     seen = draw(log);
     assert.ok(!seen.has("log-commit-0") && seen.has("log-filters-wait"), `a move to ${where.folder} on ${where.on ?? "this computer"} waits`);
   }
+}
+
+// A folder left keeps what it showed only for the folder the repository was found for: a cd
+// not looked up yet leaves it with the folder before, so a submodule never comes back with
+// its parent's rows, and the folder before comes back at once.
+{
+  const log = panel({ view: "log" });
+  const keyOf = (folder) => JSON.stringify([folder, null]);
+  const go = (folder) => { log.fixed = { folder, on: null }; log.refresh(cx); };
+  log.fixed = { folder: "/a", on: null };
+  found(log, "/a");
+  // What a part keeps is not the point here: only under which folder it goes.
+  log.list.keep = () => ({ commits: [COMMIT] }); log.list.restore = () => {};
+  go("/a/sub");
+  go("/b");
+  assert.deepEqual([...log.seen.keys()], [keyOf("/a")], "left before the search answered: kept for /a, not for /a/sub");
+  go("/a/sub");
+  assert.equal(log.repo, null, "back on /a/sub: nothing recalled, it waits for the search");
+  go("/a");
+  assert.ok(log.repo?.root === "/a" && log.takes("log-fetch"), "back on /a: shown at once, and it writes");
+  // /a → /a/src (found the same) → /b → /a: /a comes back at once too.
+  go("/a/src");
+  answer(log, "/a");
+  go("/b");
+  assert.deepEqual([...log.seen.keys()].sort(), [keyOf("/a"), keyOf("/a/src")], "both folders kept, each for itself");
+  go("/a");
+  assert.equal(log.repo?.root, "/a", "the folder before the cd comes back at once");
 }
 
 // The VCS widget's place keeps its width while the panel waits: the widget's waiting bar
@@ -270,18 +327,62 @@ for (const props of [{ view: "log" }, { view: "log", folder: "/somewhere" }]) {
   log.context = log.contextKey(); log.widget.heads = null;
   draw(log);
   assert.equal(widths.get("log-vcs-widget-wait"), 143, "the widget not answered yet: the same bar");
+  // A face the widget still holds for another folder is never drawn.
+  widgetOn(log, JSON.stringify(["/elsewhere", null]), "other");
+  seen = draw(log);
+  assert.ok(!seen.has("vcs-widget"), "the widget still on another folder: no face");
+  // Answered here with nothing to show (its read failed): no place, not a bar that never ends.
+  widgetOn(log, log.context, "main"); log.widget.heads = { ok: false, err: "git failed" }; log.widget.read = true;
+  seen = draw(log);
+  assert.ok(seen.has("log-vcs-widget-none") && !seen.has("log-vcs-widget-wait"), "the widget's read failed: no waiting bar");
+  // The face's size comes in window px: the bar is given layout px.
+  SETTINGS = { zoom: 1.5 };
+  widgetOn(log, log.context, "main");
+  draw(log);
+  sized.get("log-vcs-widget-face")({ width: 150 }, cx);
+  log.widget.heads = null; log.widget.read = false;
+  draw(log);
+  assert.equal(widths.get("log-vcs-widget-wait"), 100, "at 150% zoom a face 150 window px wide holds 100px");
+  SETTINGS = {};
 }
 
-// While waiting, only the commands that act on no row, pick or repository run.
+// While waiting, only the commands that act on no row, pick or repository run, and the
+// Branch tree's filter text, which no repository owns.
 {
   const log = panel({ view: "log", folder: "/b" });
   const routed = [];
   log.branches.command = (name) => routed.push(name);
-  for (const name of ["branches-checkout", "branches-toggle", "branches-collapse-all"]) log.route(name, cx);
-  assert.deepEqual(routed, ["branches-collapse-all"], "waiting: a row's command does nothing");
+  log.refresh = () => routed.push("refresh");
+  log.list.handle = { focus: () => routed.push("focus") };
+  for (const name of ["branches-checkout", "branches-toggle", "branches-collapse-all", "branches-filter:feat", "refresh", "focus"]) log.route(name, cx);
+  assert.deepEqual(routed, ["branches-collapse-all", "branches-filter:feat", "refresh", "focus"], "waiting: a row's command does nothing; the tree's filter text, Refresh and focus run");
   found(log, "/b");
   log.route("branches-toggle", cx);
-  assert.deepEqual(routed, ["branches-collapse-all", "branches-toggle"], "found: it runs");
+  assert.equal(routed.at(-1), "branches-toggle", "found: it runs");
+}
+// The filter text sent while waiting is in the Branch tree's box, and stays once found.
+{
+  const log = panel({ view: "log", folder: "/b" });
+  log.route("branches-filter:feat", cx);
+  draw(log);
+  found(log, "/b");
+  draw(log);
+  assert.equal(log.branches.input.value(), "feat", "waiting: the filter text set, kept once found");
+}
+
+// A command refused now is dropped before anything runs for it: a script's write reads no
+// opt-in first, and main.js asks the same before it hands a command or Cmd-Shift-V over.
+{
+  const log = panel({ view: "log", folder: "/b" });
+  let asked = 0;
+  log.whenScripted = () => { asked++; };
+  log.command("log-fetch", cx);
+  assert.ok(asked === 0 && !log.takes("vcs-ops"), "waiting: a script's Fetch reads no opt-in, and no VCS Operations popup");
+  found(log, "/b");
+  log.command("log-fetch", cx);
+  assert.ok(asked === 1 && log.takes("vcs-ops"), "found: both");
+  const main = readFileSync(join(MOD, "main.js"), "utf8");
+  assert.ok(/takes\?\.\(name\) === false[\s\S]{0,400}name === "vcs-ops"/.test(main), "main.js asks the screen before either path");
 }
 
 // A narrow column: the toolbar's buttons keep their room, the VCS widget takes at most what

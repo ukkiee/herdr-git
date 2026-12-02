@@ -45,11 +45,11 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex, TextareaState } from "gpui-base";
-import { theme, props, notify } from "herdr";
+import { theme, props } from "herdr";
 import { commit, lastMessage, headIsPushed } from "../../../core/app/git-commit.js";
 import { abortOperation, skipOperation, operationName } from "../../../core/app/git-operation.js";
 import { openPush } from "../dialogs/view-push.js";
-import { tip, broadcast, button, checkbox, errorStrip, textBox, writingOn, fromRepo, sentence } from "../shared/ui.js";
+import { tip, broadcast, button, checkbox, errorStrip, textBox, writingOn, fromRepo, sentence, notify } from "../shared/ui.js";
 import { askAbort } from "../dialogs/view-vcs-popup.js";
 import { openConflictsIfStopped } from "../dialogs/view-conflicts.js";
 import { sameRepo } from "../../out/lock.js";

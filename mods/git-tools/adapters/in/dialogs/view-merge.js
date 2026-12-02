@@ -15,13 +15,13 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { exec, theme, notify } from "herdr";
+import { exec, theme } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { readBranches } from "../../../core/app/git-branch.js";
 import { runOperation, requestProblem } from "../../../core/app/git-operation.js";
 import { offerSmart } from "./view-smart.js";
 import { openConflictsIfStopped } from "./view-conflicts.js";
-import { openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence, openMenu, iconButton } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence, openMenu, iconButton, notify } from "../shared/ui.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
 const str = (value) => (typeof value === "string" ? value : "");

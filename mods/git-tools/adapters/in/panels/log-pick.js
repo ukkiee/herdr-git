@@ -8,12 +8,11 @@
 // in the Conflicts dialog; local changes in the way in the Smart dialog (whole commits)
 // or the panel's error strip (some files); any other failure in the error strip.
 
-import { notify } from "herdr";
 import { runOperation } from "../../../core/app/git-operation.js";
 import { revertChanges, cherryPickChanges } from "../../../core/app/git-changes.js";
 import { readEditFacts } from "../../../core/app/git-rewrite.js";
 import { menuItems } from "../logic/log-menus.js";
-import { broadcast, sentence } from "../shared/ui.js";
+import { broadcast, sentence, notify } from "../shared/ui.js";
 import { openConflictsIfStopped } from "../dialogs/view-conflicts.js";
 import { offerSmart } from "../dialogs/view-smart.js";
 import { pickNotes, noteText } from "../logic/pick-notes.js";

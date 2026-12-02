@@ -2,7 +2,7 @@
 // answer, a failed push's text for other Commit panels): URL credentials hidden before any
 // cut, and all of it within SHARED_CHARS, a msg's words included.
 import assert from "node:assert/strict";
-import { shareText, shareAnswer, SHARED_CHARS } from "./shared-text.js";
+import { shareText, shareAnswer, shownText, shownNote, SHARED_CHARS } from "./shared-text.js";
 import { sentence, translator } from "../../../core/i18n/i18n.js";
 
 const en = translator("en"), ko = translator("ko");
@@ -109,6 +109,26 @@ const size = (r) => r.err.length + words(r.msg).reduce((n, s) => n + s.length, 0
     const r = shareAnswer("x".repeat(100), { key: "reset.notRecorded", args: { err: "y".repeat(100) } }, en, mark(en), max);
     assert.ok(size(r) <= max, `${max}: ${size(r)}`);
   }
+}
+
+// shownText: what a screen shows of git's words, its own panel's whole ones too. Hidden
+// words stay as they are, so a shared value's text shows as it came; ssh keeps its user.
+{
+  const raw = "pre-push: checking https://bot:tok123@example.invalid/r.git\nmirror git+https://ghp_TOKEN@example.invalid/r\nerror: failed to push";
+  const shown = shownText(raw);
+  assert.equal(shown, "pre-push: checking https://***@example.invalid/r.git\nmirror git+https://***@example.invalid/r\nerror: failed to push");
+  for (const hidden of [shown, "ssh://git:***@example.com/r.git", "ssh://git@example.com/r.git", "fatal: no URL here", ""]) assert.equal(shownText(hidden), hidden);
+  assert.equal(shownText(undefined), "");
+}
+
+// shownNote: a notification's title and body hidden, the rest as given, the given one
+// unchanged.
+{
+  const n = { title: "Push failed for https://me:s3cret@example.com", body: "fatal: https://ci:SECRET@example.com/r.git", level: "error" };
+  const shown = shownNote(n);
+  assert.deepEqual(shown, { title: "Push failed for https://***@example.com", body: "fatal: https://***@example.com/r.git", level: "error" });
+  assert.equal(n.body.includes("SECRET"), true);
+  assert.deepEqual(shownNote({ title: "Nothing to update", level: "info" }), { title: "Nothing to update", level: "info" });
 }
 
 console.log("shared-text: ok");

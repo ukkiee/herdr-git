@@ -19,13 +19,13 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, notify } from "herdr";
+import { theme } from "herdr";
 import { checkoutBranch, checkoutRevisionOf, smartRun, forceCheckout, readSmartMark, settleSmartStash } from "../../../core/app/git-smart.js";
 import { failureText } from "../../../core/app/git-remote.js";
 import { buildRows, folderKeys } from "../../../core/domain/tree.js";
 import { pickNotes, commitsOf, noteText } from "../logic/pick-notes.js";
 import { openConflicts } from "./view-conflicts.js";
-import { openDialog, dialogFrame, button, iconButton, row, notice, errorStrip, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, WindowedList, askOwner, writeBlock, sentence, broadcast, copyId } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, iconButton, row, notice, errorStrip, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, WindowedList, askOwner, writeBlock, sentence, broadcast, copyId, notify } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 const stop = (_e, cx) => cx.stop_propagation();

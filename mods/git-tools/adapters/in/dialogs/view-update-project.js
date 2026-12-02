@@ -16,7 +16,7 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, theme, notify } from "herdr";
+import { exec, theme } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { pull, updateProject, resetToRemote, updateBranch, updateBranches, checkoutAndUpdate, splitRemoteBranch, readTracking, failureText, branchesFailureText } from "../../../core/app/git-remote.js";
 import { operationName } from "../../../core/app/git-operation.js";
@@ -25,7 +25,7 @@ import { offerSmart, tellUnstaged } from "./view-smart.js";
 import { openConflictsIfStopped } from "./view-conflicts.js";
 import { openUpdateInfo } from "../tabs/view-update-info.js";
 import { radio } from "./view-reset.js";
-import { openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence, broadcast, copyId } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence, broadcast, copyId, notify } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 const COPY_KEY = "commit.copy";

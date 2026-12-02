@@ -6,7 +6,7 @@
 
 import { div, svg, image, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, Textarea, Scrollbar } from "gpui-base";
-import { spaces, panes, focused, layout, openOverlay, closeOverlay, run, shared, setShared, exec, settings, theme, watchFolder, window as hostWindow } from "herdr";
+import { spaces, panes, focused, layout, openOverlay, closeOverlay, run, shared, setShared, exec, settings, theme, watchFolder, notify as herdrNotify, window as hostWindow } from "herdr";
 import { makeCopy, post } from "../../out/bus.js";
 import { makeLocks, BEAT, sameRepo, repoName } from "../../out/lock.js";
 import { LANGS, translator, systemLang, sentence } from "../../../core/i18n/i18n.js";
@@ -19,7 +19,7 @@ import { anchorPane, popupOverlay } from "../logic/diff-popup.js";
 import { watchSettled as watchFolderSettled } from "../../out/folder-watch.js";
 import { spawnOrUndo } from "../logic/later.js";
 import { inConsole, vouchInConsole } from "../../out/git.js";
-import { shareText, shareAnswer } from "../logic/shared-text.js";
+import { shareText, shareAnswer, shownText, shownNote } from "../logic/shared-text.js";
 import { en as consoleEn, ko as consoleKo } from "../../../core/i18n/messages-console.js";
 
 export const MOD = "git-tools";
@@ -393,7 +393,8 @@ export function askOwner(screen, action, args, who, cx, done) {
 //   A failure that comes with msg (i18n.js `sentence`) is worded in the panel's language
 //   for its strip and the answer's err; the answer carries the msg on too, its words hidden
 //   and cut with err's so the whole answer stays within SHARED_CHARS (shared-text.js
-//   shareAnswer). The strip is this copy's own, not shared: it keeps git's words whole.
+//   shareAnswer). The strip is this copy's own, not shared: it keeps git's words whole and
+//   hides a URL's credentials only when it draws them (scrollText).
 //   inConsole: true in the answer when the console has the failure, told here by those
 //   whole words (git.js inConsole): the dialog's hidden and cut ones can't tell (askOwner).
 //   screen: setBusy(label, cx, repo) → bool, writeFailed(text | null, cx), repo, bus, t.
@@ -805,13 +806,14 @@ function skeletonPiece(p, t) {
 // itself isn't there (git-root.js repoRoot's gone).
 export const notRepository = (folder, tr, { gone = false } = {}) => words(tr)(gone ? "ui.folderGone" : "ui.notRepository", { folder: folder || words(tr)("ui.thisFolder") });
 
-// Text that is as tall as it needs, up to maxHeight, and scrolls past that. The area
-// that scrolls is a plain overflow_y_scroll() with its bar laid over it:
-// overflow_y_scrollbar() wraps its element, and the area inside the wrapper, given only
-// a maximum height, grows with its text and has nothing to scroll.
+// Text that is as tall as it needs, up to maxHeight, and scrolls past that: git's words in
+// an error strip or a dialog, a URL's credentials shown hidden (shared-text.js shownText)
+// while the screen keeps them whole. The area that scrolls is a plain overflow_y_scroll()
+// with its bar laid over it: overflow_y_scrollbar() wraps its element, and the area inside
+// the wrapper, given only a maximum height, grows with its text and has nothing to scroll.
 export function scrollText(id, text, t, { maxHeight, color } = {}) {
   return div().relative().w_full().min_w(0)
-    .child(div().id(id).w_full().max_h(maxHeight).overflow_y_scroll().text_size(12).text_color(color ?? t.ansi1).child(text))
+    .child(div().id(id).w_full().max_h(maxHeight).overflow_y_scroll().text_size(12).text_color(color ?? t.ansi1).child(shownText(text)))
     .child(Scrollbar.vertical(id).absolute().inset_0());
 }
 
@@ -837,7 +839,9 @@ function showConsole() {
 // when the console has the failure the text holds (git.js inConsole; a shared value's
 // text, hidden and cut, by what the copy that ran git said of it): it records no
 // READ reads, so such a read's failure, a check made before git ran or the Files
-// panel's own error would open it on older, unrelated lines.
+// panel's own error would open it on older, unrelated lines. The link is decided on the
+// text as the screen keeps it, git's whole words in the copy that ran git; scrollText
+// shows it with a URL's credentials hidden.
 export function errorStrip(id, text, t, onDismiss) {
   return h_flex().id(id).w_full().flex_none().max_h(120).gap(8).px(10).py(6).items_start().border_t(1).border_color(t.border).bg(t.raised)
     .child(div().flex_1().min_w(0).child(scrollText(`${id}-text`, text, t, { maxHeight: 108 })))
@@ -847,6 +851,14 @@ export function errorStrip(id, text, t, onDismiss) {
       .child(words()("vcs-ops.viewInConsole"))))
     .when(Boolean(onDismiss), (el) => el.child(iconButton(`${id}-close`, "x", t, { title: words()("ui.dismiss"), size: 20, onClick: onDismiss })));
 }
+
+// notify(n): Herdr's notification, its title and body as a screen shows git's words (a URL's
+// credentials hidden, shared-text.js shownNote). The mod's screens notify through here: the
+// lint stops an import of Herdr's notify anywhere else.
+export function notify(n) { herdrNotify(shownNote(n)); }
+
+// shownText, for the few texts a screen draws outside scrollText.
+export { shownText };
 
 // noteBar(id, text, t, { action, onDismiss }): a one-line notice where the error strip
 // goes (under a panel's body), in the ordinary text color: something that went right

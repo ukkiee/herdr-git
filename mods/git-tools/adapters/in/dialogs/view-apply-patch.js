@@ -14,12 +14,12 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
-import { exec, theme, notify, readTextFile, pickFolder, appHome, home } from "herdr";
+import { exec, theme, readTextFile, pickFolder, appHome, home } from "herdr";
 import { readPatchFiles, applyPatch, readMayBeCut, homePath } from "../../../core/app/git-patch.js";
 import { stageText, dropStaged, isStaged } from "../../../core/app/git-conflict.js";
 import { openConflicts } from "./view-conflicts.js";
 import { CheckedFiles, CHECKED_SKELETON } from "./view-create-patch.js";
-import { openDialog, dialogFrame, button, iconButton, skeleton, skeletonSize, errorStrip, close, askOwner, writeBlock, sentence } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, iconButton, skeleton, skeletonSize, errorStrip, close, askOwner, writeBlock, sentence, notify } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 const strings = (value) => (Array.isArray(value) ? value.filter((v) => typeof v === "string" && v) : []);

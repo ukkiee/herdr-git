@@ -24,8 +24,8 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { exec, theme, settings, panes, notify } from "herdr";
-import { openTab, openDiffPopup, splitPane, close, watchSettled, notice, skeleton, skeletonSize, iconButton, errorStrip, spacer, fileGlyph, darkLook, WindowedList, sentence } from "../shared/ui.js";
+import { exec, theme, settings, panes } from "herdr";
+import { openTab, openDiffPopup, splitPane, close, watchSettled, notice, skeleton, skeletonSize, iconButton, errorStrip, spacer, fileGlyph, darkLook, WindowedList, sentence, notify } from "../shared/ui.js";
 import { oneTimer, spawnOrUndo } from "../logic/later.js";
 import { popupExits } from "../logic/diff-popup.js";
 import { makeGit } from "../../out/git.js";

@@ -3,6 +3,7 @@
 // (view-push.js). A shared value is saved with the person's state and reaches every copy,
 // so a URL's credentials are hidden as the Git console hides them, before any cut (a URL
 // cut in two is no longer seen as one), and all its words stay within SHARED_CHARS.
+// Also git's words as a screen shows them (shownText, shownNote): hidden the same way.
 // Pure: no herdr import (shared-text.test.mjs).
 
 import { cutMiddle, hideCredentials } from "../../out/git-console.js";
@@ -15,6 +16,21 @@ export const SHARED_CHARS = 4000;
 // start and end with the line mark(n) for the n characters between (git-console.js
 // cutMiddle).
 export const shareText = (text, mark, max = SHARED_CHARS) => cutMiddle(hideCredentials(text), max, mark);
+
+// shownText(text) → git's words as a screen shows them: a URL's credentials hidden, as in
+// the Git console (ui.js scrollText, which every error strip and dialog text goes through).
+// A screen keeps the words whole and hides them only when it draws them, so what it decides
+// by them (an error strip's link, git.js inConsole) is decided on git's own words. Hiding
+// hidden words again changes nothing: a shared value's text shows as it came.
+export const shownText = (text) => hideCredentials(text);
+
+// shownNote(n) → Herdr notification `n` with its title and body as shownText shows them
+// (ui.js notify).
+export const shownNote = (n) => ({
+  ...n,
+  ...(typeof n?.title === "string" ? { title: shownText(n.title) } : {}),
+  ...(typeof n?.body === "string" ? { body: shownText(n.body) } : {}),
+});
 
 const isMsg = (msg) => Boolean(msg) && typeof msg === "object" && !Array.isArray(msg);
 

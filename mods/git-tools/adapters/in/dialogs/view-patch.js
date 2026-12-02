@@ -10,10 +10,10 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { exec, theme, notify, pickFolder } from "herdr";
+import { exec, theme, pickFolder } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { createPatch, patchFileName } from "../../../core/app/git-revision.js";
-import { openDialog, dialogFrame, button, checkbox, iconButton, close, askOwner, writeBlock, scrollText, sentence } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, checkbox, iconButton, close, askOwner, writeBlock, scrollText, sentence, notify } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 const strings = (value) => (Array.isArray(value) ? value.filter((v) => typeof v === "string" && v) : []);

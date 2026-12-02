@@ -26,8 +26,8 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex, TextareaState } from "gpui-base";
-import { theme, exec, notify } from "herdr";
-import { tip, openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence, textBox, row, spacer, notice, skeleton, skeletonSize, WindowedList, fileGlyph, darkLook, strokePath, openMenu, ROW, takeEscape } from "../shared/ui.js";
+import { theme, exec } from "herdr";
+import { tip, openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence, textBox, row, spacer, notice, skeleton, skeletonSize, WindowedList, fileGlyph, darkLook, strokePath, openMenu, ROW, takeEscape, notify } from "../shared/ui.js";
 import { makeGit } from "../../out/git.js";
 import { readCommit } from "../../../core/app/git-show.js";
 import { readEditFacts, readRebaseCommits, interactiveRebase } from "../../../core/app/git-rewrite.js";

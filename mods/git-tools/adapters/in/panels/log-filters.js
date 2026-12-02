@@ -26,7 +26,7 @@ import { h_flex, v_flex, InputState, Input, Popover } from "gpui-base";
 import { theme, props } from "herdr";
 import { resolveCommit } from "../../../core/app/git-log.js";
 import { filterArgs, isHash, isDate, readMe, userOf, readBranchNames, readAuthors, matchAuthors, DATE_PRESETS, datePreset, dateText } from "../../../core/app/git-log-filter.js";
-import { tip as tipOn, uiGlyph, darkLook, icon, iconButton, sentence, WindowedList } from "../shared/ui.js";
+import { tip as tipOn, uiGlyph, darkLook, icon, iconButton, sentence, WindowedList, shownText } from "../shared/ui.js";
 import { MENU_CHECK } from "../logic/ui-size.js";
 import { oneTimer } from "../logic/later.js";
 
@@ -555,7 +555,7 @@ export default class LogFilters {
   branchPopup(t) {
     const names = this.names, n = this.branchItems().length, tr = this.host.t;
     const state = !names ? this.item("log-filter-branch-wait", tr("ui.loading"), t, { disabled: true })
-      : !names.ok ? div().px(8).py(4).text_size(12).text_color(t.ansi1).child(names.err ?? "")
+      : !names.ok ? div().px(8).py(4).text_size(12).text_color(t.ansi1).child(shownText(names.err))
         : !n ? this.item("log-filter-branch-none", tr("log.noMatchingBranches"), t, { disabled: true })
           : null;
     return this.popup(t)
@@ -592,7 +592,7 @@ export default class LogFilters {
     const tr = this.host.t, authors = this.authors, n = this.userItems().length;
     const listed = n - 1 - this.values.users.filter((e) => !e.me && !e.name).length;
     const state = !authors ? this.item("log-filter-user-wait", tr("filters.loading"), t, { disabled: true })
-      : !authors.ok ? div().px(8).py(4).text_size(12).text_color(t.ansi1).child(authors.err ?? "")
+      : !authors.ok ? div().px(8).py(4).text_size(12).text_color(t.ansi1).child(shownText(authors.err))
         : !listed && this.userInput.value().trim() ? this.item("log-filter-user-none", tr("filters.noUsers"), t, { disabled: true })
           : null;
     return this.popup(t)

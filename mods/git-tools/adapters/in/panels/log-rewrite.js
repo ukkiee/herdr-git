@@ -16,11 +16,10 @@
 // changes to tracked files refuse a replay: the Smart dialog then offers to put them
 // aside, replay, and bring them back (git-smart.js SMART_RUNS).
 
-import { notify } from "herdr";
 import { readEditFacts, readMessages, undoCommit, editMessage, dropCommits, squashCommits } from "../../../core/app/git-rewrite.js";
 import { editCheck } from "../../../core/domain/rebase-plan.js";
 import { appSetting, saveAppSetting } from "../../out/app-files.js";
-import { broadcast, sentence } from "../shared/ui.js";
+import { broadcast, sentence, notify } from "../shared/ui.js";
 import { openConflictsIfStopped } from "../dialogs/view-conflicts.js";
 import { openReword } from "../dialogs/view-reword.js";
 import { openSquash } from "../dialogs/view-squash.js";

@@ -23,7 +23,7 @@ import { readRefsState, readGitDir, refsChanged, resolveCommit } from "../../../
 import { factsCache } from "../logic/facts-cache.js";
 import { fetchAll, restoreBranch, trackedBranch } from "../../../core/app/git-branch.js";
 import { remoteFailure } from "../../../core/app/git-remote.js";
-import { location, watchSettled, panelFrame, toolbar, spacer, iconButton, notice, skeleton, skeletonSize, notRepository, errorStrip, noteBar, sentence, toggleLogPanel, logPanelShown, broadcast, scriptedRepo, takeWrite, releaseWrite, writeBlock, writeName, writingOn, readBlocked, fromRepo, gitButtonPlaced, openMenu, progressBar } from "../shared/ui.js";
+import { location, watchSettled, panelFrame, toolbar, spacer, iconButton, notice, notRepository, errorStrip, noteBar, sentence, toggleLogPanel, logPanelShown, broadcast, scriptedRepo, takeWrite, releaseWrite, writeBlock, writeName, writingOn, readBlocked, fromRepo, gitButtonPlaced, openMenu, progressBar } from "../shared/ui.js";
 import { sameRepo } from "../../out/lock.js";
 import { serveBranch } from "../dialogs/view-branch-new.js";
 import { serveDeletedBranches } from "../dialogs/view-deleted-branches.js";
@@ -36,6 +36,7 @@ import LogFilters from "./log-filters.js";
 import LogList from "./log-list.js";
 import LogDetails, { copyRevision, checkoutCommit, newBranchAt, DETAILS_EVENT } from "./log-details.js";
 import { menuItems } from "../logic/log-menus.js";
+import { logFrame } from "../logic/log-frame.js";
 import { NONE, pickCommit, pickForMenu, keepPicked, pickedInOrder } from "../logic/log-select.js";
 import { commitWithLocal, commitVersions, fileWithLocal, beforeWithLocal, editSource, repositoryVersion, getFromCommit, changesToParents } from "../tabs/view-compare-files.js";
 import { compareWithCurrent, diffWithWorkingTree } from "../tabs/view-compare-branches.js";
@@ -301,6 +302,9 @@ export default class LogView {
   where() { return this.fixed ?? location(); }
   contextKey() { const { folder, on } = this.where(); return JSON.stringify([folder, on]); }
   shown() { return this.fixed ? true : logPanelShown() !== false; }
+  // What the panel draws for its search for the folder's repository (log-frame.js): the
+  // parts read it too.
+  get frame() { return logFrame(this); }
 
   // ---- what the parts call (host)
 
@@ -600,8 +604,9 @@ export default class LogView {
   // Refresh button; changes in the repository come through poll(). Never from render.
   // It never waits for a search still going: one whose answer never comes would keep the
   // panel on "Loading…" for every space it shows (read-turns.js). A folder moved to shows at
-  // once (its remembered view or the skeleton) and is read once it has stayed DWELL ms
-  // (later.js): switching spaces quickly reads none of the folders passed through.
+  // once (its remembered view, or the columns with their skeletons) and is read once it has
+  // stayed DWELL ms (later.js): switching spaces quickly reads none of the folders passed
+  // through.
   refresh(cx) {
     const { folder, on } = this.where(), context = this.contextKey();
     if (context !== this.context) {
@@ -610,7 +615,10 @@ export default class LogView {
       this.lost = false; this.lostMark = null; this.jumpTurn++;
       this.finding.drop();
       this.setRepo(null, cx);
-      if (this.recall(moveRecent(this.seen, left, kept, context, SEEN))) this.redraw(cx);
+      this.recall(moveRecent(this.seen, left, kept, context, SEEN));
+      // Drawn now, remembered or not: else the window keeps the folder left's commits and
+      // branches up until the search below ends, DWELL ms and a git call later.
+      this.redraw(cx);
       if (left !== undefined) this.stay.moved();
     }
     if (!folder || this.stay.hold(cx, (cx) => this.refresh(cx))) return;
@@ -898,7 +906,7 @@ export default class LogView {
           // padding and three buttons leave, TOOLBAR_REST), so the search box stays wide
           // enough to read. A running write is named by the progress strip under the panel.
           .child(div().flex_1().min_w(Math.min(FILTERS_MIN, Math.max(0, c.list - TOOLBAR_REST))).h_full().child(this.filters.render(cx)))
-          .children(this.items("logTools", { writing, picked: this.picks.picked.size }).map((it) => this.toolButton(it, t, it.id === "log.refresh" && loading))))
+          .children(this.items("logTools", { writing, picked: this.picks.picked.size, repo: Boolean(this.repo) }).map((it) => this.toolButton(it, t, it.id === "log.refresh" && loading))))
         .child(div().flex_1().min_h(0).w_full().child(this.list.render(cx))))
       .when(c.showDetails, (el) => el
         .child(this.split("log-split-details", "details", t))
@@ -930,17 +938,19 @@ export default class LogView {
   render(cx) {
     this.catchUp(cx);
     const t = theme();
-    const frame = panelFrame("log-panel", t);
-    const filled = this.repo
-      ? frame.child(this.body(cx, t))
-      : frame
+    const card = panelFrame("log-panel", t);
+    // The columns from the first frame, each waiting on its own (log-frame.js). Only a
+    // folder outside any repository has the panel's own toolbar over the notice instead.
+    const filled = this.frame.columns
+      ? card.child(this.body(cx, t))
+      : card
         .child(toolbar(t)
           .child(div().px(6).font_semibold().child("Git"))
           .child(div().text_size(12).text_color(t.muted).child(this.t("log.title")))
           .child(spacer())
           .child(iconButton("log-refresh", "refresh", t, { title: this.t("log.refresh"), busy: this.finding.busy() && this.read, onClick: (_e, cx) => this.refresh(cx) }))
           .when(!this.fixed, (el) => el.child(iconButton("log-hide", "x", t, { title: this.t("log.hide"), onClick: () => toggleLogPanel() }))))
-        .child(div().flex_1().min_h(0).child(this.notRepo ? notice(notRepository(this.folder, this.t, { gone: this.missing }), t) : !this.read ? skeleton(t, undefined, this.listSize ??= skeletonSize("log-panel-wait")) : notice("", t)));
+        .child(div().flex_1().min_h(0).child(notice(notRepository(this.folder, this.t, { gone: this.missing }), t)));
     const gone = this.deleted && sameRepo(this.deleted.repo, this.repo) ? this.deleted : null;
     // Any write on this repository (or this panel's elsewhere): its name over a moving bar.
     const writing = this.repo ? this.writeBlock() : null;

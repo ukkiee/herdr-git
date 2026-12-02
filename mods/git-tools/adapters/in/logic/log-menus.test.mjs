@@ -189,6 +189,15 @@ const all = (name, ctx = {}, t = ko) => look(menuItems(name, everything, ctx), t
   assert.equal(reason("logTools", "log.fetch", { writing: busy }), busy);
   assert.equal(reason("logTools", "log.refresh", { writing: busy }), null);
   assert.equal(reason("branchTools", "branches.expandAll", { writing: busy }), null);
+  // While the panel still looks for its repository (log-frame.js), what needs one is off;
+  // the panel's own buttons and the settings, which need none, stay on.
+  for (const [menu, id] of [["logTools", "log.fetch"], ["logTools", "log.goToHash"], ["branchTools", "branches.fetch"]]) {
+    assert.equal(reason(menu, id, { repo: false }), "", id);
+    assert.equal(reason(menu, id, { repo: true }), null, id);
+  }
+  for (const [menu, id] of [["logTools", "log.refresh"], ["logTools", "log.hide"], ["logTools", "log.graphOptions"], ["logTools", "log.displayOptions"], ["branchTools", "branches.hide"], ["branchTools", "branches.showMine"], ["branchTools", "branches.settings"]]) {
+    assert.equal(reason(menu, id, { repo: false }), null, id);
+  }
   // Update Selected: on only for a branch that tracks one (the toolbar's upstream).
   assert.equal(reason("branchTools", "branches.updateSelected", { loaded: true, name: "topic" }), "");
   assert.equal(reason("branchTools", "branches.updateSelected", { loaded: true }), "");

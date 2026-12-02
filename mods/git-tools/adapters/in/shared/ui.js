@@ -732,6 +732,15 @@ export function progressBar(id, t, { label, title, state }) {
         .loop("left", { from: 0, to: Math.max(0, width - piece), period: SLIDE })));
 }
 
+// faded(id, el) → `el` drawn before its screen has found the repository it would act on:
+// at half opacity, under a cover (element id `id`) that stops left and right presses, so
+// nothing in it acts on no repository or on the one left. The cover doesn't stop hovers:
+// draw `el` without its tooltips. Size the returned element as `el` would be sized.
+export function faded(id, el) {
+  return div().relative().child(el.opacity(0.5))
+    .child(div().id(id).absolute().inset_0().on_mouse_down("left", stop).on_mouse_down("right", stop));
+}
+
 // Centered words for an empty, loading or not-a-repository state. t: the theme.
 // "Loading…" is the shared loading word: it comes out in the screen's language whichever
 // way the screen spells it (the English word or t("ui.loading")).

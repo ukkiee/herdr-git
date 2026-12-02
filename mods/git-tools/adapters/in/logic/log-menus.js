@@ -25,7 +25,8 @@
 //   toolbars:      { loaded, name, upstream (the cursor's local branch tracks one),
 //                  favoritable (the cursor is on a local or remote branch), writing,
 //                  deleteBlock, fixed (a Log tab on a chosen folder),
-//                  picked (the Log toolbar: how many commits the Commit list has picked) }
+//                  picked (the Log toolbar: how many commits the Commit list has picked),
+//                  repo (false while the panel has no repository yet: log-frame.js) }
 
 import { editCheck } from "../../../core/domain/rebase-plan.js";
 import { shortenMiddle } from "../../../core/app/git-log.js";
@@ -36,6 +37,8 @@ const one = (ctx) => (ctx.count ?? 1) !== 1 ? { key: "log.selectOneCommit" } : n
 const deleteBlock = (ctx) => (ctx.deleteBlock ? { text: ctx.deleteBlock } : null);
 // Nothing read yet: off, with nothing to say about it.
 const unread = (ctx) => (ctx.loaded === false ? { text: "" } : null);
+// No repository yet (the panel is still looking for it): off, with nothing to say.
+const noRepo = (ctx) => (ctx.repo === false ? { text: "" } : null);
 const name = (ctx) => ({ name: ctx.name });
 const current = (ctx) => ({ current: ctx.current });
 const both = (ctx) => ({ name: ctx.name, current: ctx.current });
@@ -151,7 +154,7 @@ const ITEMS = {
   // On the cursor's branch: off without one.
   "branches.compareWithCurrent": { key: "branches.compareWithCurrent", when: (ctx) => (ctx.name ? null : { text: "" }) },
   "branches.showMine": { key: "branches.showMine" },
-  "branches.fetch": { key: "log.fetch", write: true, work: "log.fetching" },
+  "branches.fetch": { key: "log.fetch", write: true, work: "log.fetching", when: noRepo },
   // On the cursor's branch, local or remote (ctx.favoritable).
   "branches.favorite": { key: "branches.favorite", when: (ctx) => (ctx.favoritable ? null : { text: "" }) },
   "branches.navigateLog": { key: "branches.navigateLog", when: (ctx) => (ctx.name ? null : { text: "" }) },
@@ -164,11 +167,11 @@ const ITEMS = {
   "log.matchCase": { key: "log.matchCase" },
   "log.graphOptions": { key: "log.graphOptions" },
   "log.refresh": { key: "log.refresh" },
-  "log.fetch": { key: "log.fetch", write: true, work: "log.fetching" },
+  "log.fetch": { key: "log.fetch", write: true, work: "log.fetching", when: noRepo },
   // On the commits picked in the Commit list: off with none.
   "log.cherryPick": { key: "log.cherryPick", write: true, work: "pick.picking", when: (ctx) => (ctx.picked === 0 ? { text: "" } : null) },
   "log.displayOptions": { key: "log.displayOptions" },
-  "log.goToHash": { key: "log.goToHash" },
+  "log.goToHash": { key: "log.goToHash", when: noRepo },
   "log.hide": { key: "log.hide", shown: (ctx) => !ctx.fixed },
 };
 

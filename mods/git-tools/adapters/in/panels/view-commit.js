@@ -34,7 +34,7 @@ import { readGitDir, stateChanged } from "../../../core/app/git-log.js";
 import { readOperation } from "../../../core/app/git-operation.js";
 import { readLastCommit } from "../../../core/app/git-show.js";
 import { buildRows, checkState, toggleIncluded, keepIncluded, folderKeys, parentIndex } from "../../../core/domain/tree.js";
-import { tip, location, watchSettled, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, panelFrame, toolbar, spacer, iconButton, checkbox, row, notice, skeleton, skeletonSize, notRepository, errorStrip, noteBar, WindowedList, logPanelShown, toggleLogPanel, gitButtonPlaced, openMenu, openDialog, takeWrite, releaseWrite, writeBlock, writeName, readBlocked, sentence, copyId, progressBar, activeSpaceId } from "../shared/ui.js";
+import { tip, location, watchSettled, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, panelFrame, toolbar, spacer, iconButton, checkbox, row, notice, skeleton, skeletonSize, faded, notRepository, errorStrip, noteBar, WindowedList, logPanelShown, toggleLogPanel, gitButtonPlaced, openMenu, openDialog, takeWrite, releaseWrite, writeBlock, writeName, readBlocked, sentence, copyId, progressBar, activeSpaceId } from "../shared/ui.js";
 import { sameRepo } from "../../out/lock.js";
 import CommitForm from "./commit-form.js";
 import { openRollback, serveRollback } from "../dialogs/view-rollback.js";
@@ -824,9 +824,7 @@ export default class CommitView {
       .when(Boolean(this.repo), (el) => el.child(this.form.render(cx)))
       // The form stands from the start, faded and taking no presses until the first read
       // has found the repository it would commit to.
-      .when(!this.repo && loading, (el) => el.child(div().relative().w_full().flex_none()
-        .child(this.form.render(cx, { waiting: true }).opacity(0.5))
-        .child(div().id("commit-form-wait").absolute().inset_0().on_mouse_down("left", stop).on_mouse_down("right", stop))))
+      .when(!this.repo && loading, (el) => el.child(faded("commit-form-wait", this.form.render(cx, { waiting: true })).w_full().flex_none()))
       // Any write on this repository (or this panel's elsewhere): its name over a moving bar.
       .when(Boolean(writing), (el) => el.child(progressBar("commit-progress", t, { label: writeName(this, this.repo), title: writing, state: this.progress })))
       .when(Boolean(note), (el) => el.child(noteBar("commit-note", this.t("restore.rolledBack", { n: note?.n ?? 0 }), t, {

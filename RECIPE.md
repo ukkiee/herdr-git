@@ -251,6 +251,14 @@ widths), then the Branch tree (below 585px). Outside a repository, or on a folde
 isn't there, the card holds a toolbar (`Git` semibold, `Log` 12px `muted`, Refresh, Hide)
 and the notice: `<folder> is not in a git repository.` or `<folder> no longer exists.`
 
+While the panel looks for the folder's repository (from its first frame, and on a folder
+moved to that it doesn't remember) the three columns stand as they will once it is found:
+the Branch tree's and the Commit list's skeletons, `Select commit to view changes` in
+Commit details, both filter rows at half opacity, taking no presses and showing no
+tooltips, and Fetch and Go to Hash off. Refresh, Hide, Graph Options, Display Options and
+the Branch tree's Show My Branches, settings, Expand All and Collapse All work. When that
+search can't reach git the columns stay empty under the error strip.
+
 **Branch tree** (12.5px text):
 
 - A vertical toolbar on the left, 30px wide, line on its right. Top to bottom, each
@@ -327,8 +335,8 @@ and the notice: `<folder> is not in a git repository.` or `<folder> no longer ex
     `Yesterday 11:06 PM`, else `11/9/26, 9:05 AM` (local time).
 - **States**: the skeleton while commits are read (a lane's dot, a subject bar, and bars
   in the author and time columns the width shows), `No commits yet`,
-  `No commits matching filters`. Before the repository is found the whole panel is one
-  plain skeleton under a toolbar.
+  `No commits matching filters`. The skeleton also stands while the repository is still
+  looked for (above).
 
 **Filter row** (inside the Commit list's toolbar):
 
@@ -1015,8 +1023,8 @@ Diff popup changes nothing: they follow what had the focus under it.
   catches up once the write lets go. Refresh and a move to another folder look for the
   repository again, also while a search is still going (on any space: the
   panel shows every space it follows): Refresh at once, a move once the folder has stayed
-  the focused one 500 ms (it shows as left, or the skeleton, at once; a folder passed
-  through quickly is never read).
+  the focused one 500 ms (at once it shows as left, or the columns with their skeletons,
+  and none of the folder left's commits; a folder passed through quickly is never read).
 - **Failed reads**: when finding the repository or reading the branches, commits or
   Commit details fails, what was shown stays, git's words show in the error strip, and
   the next 10 s check reads again without Refresh (Refresh does too); the strip goes once
@@ -1572,7 +1580,7 @@ The files sit in folders by role, ports and adapters. Imports go `adapters/in` �
 out adapters (`makeGit`, the locks, the bus) directly; an out adapter never imports a
 screen. A file's name is unique across the folders, so the rest of this brief names files
 alone. Every `*.test.mjs` sits beside the module it tests; one that reads several
-files sits with them (`commit-move`, `commit-press` in `adapters/in/panels/`;
+files sits with them (`commit-move`, `commit-press`, `log-wait` in `adapters/in/panels/`;
 `first-reads`, `screen-fields`, `tab-storage`, `ui-ids` in `adapters/in/shared/`).
 
 ```text
@@ -1819,7 +1827,9 @@ in window coordinates, a mouse event's `position`, passed to `openOverlay` as it
 `button`, `notice`, `skeleton(t, specs, size)` (the loading skeleton: a screen's
 description of its rows, `skeleton.js`, or none for the plain shape; `size`, a
 `skeletonSize(id)` the screen keeps, one per list, where the list remembers its measured
-height; anything else is an error), `skeletonSize` (from `skeleton.js`), `notRepository`, `errorStrip`, `scrollText`, `dialogFrame`, `close`,
+height; anything else is an error), `skeletonSize` (from `skeleton.js`), `faded(id, el)`
+(`el` at half opacity under a cover, element id `id`, that stops left and right presses:
+what waits for its screen's repository, drawn without its tooltips), `notRepository`, `errorStrip`, `scrollText`, `dialogFrame`, `close`,
 `takeEscape(el, onEscape)` (answers Herdr's `overlay.close` on `el`, so Esc runs
 `onEscape(cx)` and the overlay stays; only while an inner menu, card or question is open), `textBox`,
 `strokePath`, and `WindowedList` (draws only the rows in view, its own wheel handling
@@ -1988,6 +1998,7 @@ repositories):
 | `git-patch.js` | `readPatchFiles(text)` (pure: a patch's files, statuses and names as `git apply -p1` takes them), `applyPatch(git, root, { file, paths })` (checked files only, always named with `--include`, in parts when there are many; a 3-way retry; conflicts from `ls-files -u`), `READ_LIMIT`, `readMayBeCut(text)` (the 1 MiB read limit in UTF-8 bytes), `homePath(typed, home)` (a leading `~` or `~/` as that machine's home), `changesCommit(git, root, { paths, message })` (a commit of the checked local changes on HEAD, no ref) |
 | `git-console.js`, `log-menus.js`, `log-select.js`, `log-options.js`, `branch-order.js`, `vcs-ops.js`, `ui-icons.js` | console records, with a URL's credentials hidden; the Log panel's menus; picking commits; graph and view options; branch order and favorites (the widget popup's favorites first) and the Branch tree's rows (`treeRows`, a tag's row made when asked for); the VCS Operations popup's items; UI icons |
 | `ui-size.js`, `focus-repo.js` | `textWidth`, `menuWidth`, `menuChecks`, `menuStates`, `MENU_TEXT`, `HINT_TEXT`, `MENU_GAP`, `MENU_CHECK`, `belowSpot`, `pressSpot`, `sideOf`, `dialogFills`, `dialogRoom`, `ERROR_BOX`, `ERROR_ROOM`, `widgetBlockWidth`; `whereFocused`, `newPanes`, `rememberTab`, `noteOpened(record, { before, after, props })` → `{ added, record }` (the new panes' ids, and the record with the pane noted under `props.claim` when they hold exactly one), `isTabScreen`, `registerTab` (→ `{ pane, record }`, `record` null when nothing changes), `paneRename(added, name)` → `{ pane, name }` for `pane.rename` when the new panes' ids hold exactly one and the name isn't empty, else null, `ownPaneRename(props, pane, panes, tabs)` → the same for a screen naming the pane it found, only while `panes()` lists that pane with no name: a Diff kept beside (`props.beside`) after its file, any other after its tab when the tab is named, else null |
+| `log-frame.js` | `logFrame({ repo, notRepo, read })` → `{ columns, waiting, empty }` (what the Log panel draws while it looks for the folder's repository: `columns`, the three columns, unless the folder is outside any repository; `waiting`, nothing to act on yet, so the filter rows are faded and Fetch and Go to Hash off; `empty`, the search ended without a repository, so no skeleton) |
 | `recent.js` | `keepRecent(map, key, value, limit)` (the newest last; past `limit` the oldest go: what a panel keeps of the folders it left), `takeRecent(map, key)` (taken out as it is used), `moveRecent(map, from, kept, to, limit)` (a move: the folder come back to is taken out before the one left goes in, so `limit` folders are kept besides the one shown), `firstBatch({ commits, seen, through }, batch)` → the Commit list's first `batch` commits, or null under No Merges with merges left out past one batch (where they end in git's order is lost) |
 | `diff-colors.js` | `DARK_ROW` (0.12: a row's lightness on a dark background), `LIGHT_ROW` (0.92: on a light one), `rowColor(color, dark)` → `#rrggbb` (a Diff tab row: `color`'s hue at full saturation and that lightness; a gray stays gray; null for what isn't `#rgb`, `#rrggbb`, `#rrggbbaa` or `rgb(…)`) |
 | `diff-popup.js` | `POPUP_SIZE` (0.8: the Diff popup's share of the window's width and height), `anchorPane({ focused, panes })` → the focused pane as `panes()` lists it, or null (the pane Keep Beside splits), `popupOverlay(view, props, { anchor, lang })` → the `openOverlay` spec (a dialog, not modal, `POPUP_SIZE` each way, the props with `view`, `anchor` and `lang`), `movedProps(props)` (the props without `overlay`, `anchor`, `lang`), `besideSplit(props, panes)` → `{ pane, direction: "right", mod, props }` with `beside` the anchor, or null once the anchor is gone, `diffName(props)` → the file's name (`""` without a path), `newTabOf(props)` → `{ view, props, name }` (`diffName`), `popupExits(host)` → `{ keepBeside, toTab, close }`, each returning whether it did anything (Keep Beside splits, passing `diffName` for the pane's name, then closes, or posts `dialogs.diff.besideFailed` and stays; Open in New Tab opens the tab then closes; once one has moved the diff or closed the popup, none does anything more) |
@@ -3431,7 +3442,7 @@ Each line is one check: do what it says, see what follows.
 **Offline**
 
 1. Run `bun layout.test.mjs` and `bun install.test.mjs` at the root, `bun <file>` for
-   every `*.test.mjs` in `mods/git-tools` (76 files), `bun tools/gen-icon-theme.test.mjs`
+   every `*.test.mjs` in `mods/git-tools` (78 files), `bun tools/gen-icon-theme.test.mjs`
    and `bun tools/docs.test.mjs`: each exits 0 and prints `ok` (`docs: pass` for the last; the
    icon theme's after `skip: …` unless `ICON_THEME_SOURCE` is set). `node layout.test.mjs`
    and `node install.test.mjs` pass too: the install runs on node.
@@ -4385,3 +4396,8 @@ and `b.txt` and a new file `c.txt`)
      panel, the Commit panel and the VCS widget fill in within about 2 s, three times in a row.
      With Files picked in the right panel, do the same round trip: the focused repository's
      tree fills in without another click.
+274. With the Log panel shown, move the focused tab to a repository the panel hasn't shown
+     (`cd` there): by the next frame it shows the three columns with their skeletons and
+     none of the folder left's commits, and the columns don't move when the commits come.
+     In the round trip of 273 the panel shows the three columns from its first frame. On a
+     folder outside any repository it ends on the toolbar and the notice.

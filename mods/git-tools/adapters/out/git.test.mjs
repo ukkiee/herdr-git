@@ -247,6 +247,26 @@ const git = makeGit(exec, null);
   vouchInConsole(hidden);
   assert.equal(inConsole(hidden), true, "told");
   assert.equal(inConsole(`repo: ${hidden}`), false, "a text told of counts only as it is");
+  // Two failures that read the same once hidden: a recorded write's and an unrecorded read's,
+  // their URLs differing only in the user part. The last word on the text counts.
+  const sameHidden = makeGit((cmd, args) => Promise.resolve({ code: 1, stdout: "", stderr: `fatal: unable to access 'https://${args.includes("push") ? "alice:t1" : "bob:t2"}@example.invalid/r.git/': denied for console` }), null, { record: () => {} });
+  const hiddenWrite = await sameHidden(repo, ["push"]), hiddenRead = await sameHidden.read(repo, ["ls-remote"]);
+  assert.equal(hideCredentials(hiddenWrite.err), hideCredentials(hiddenRead.err));
+  assert.deepEqual([inConsole(hiddenWrite.err), inConsole(hiddenRead.err)], [true, false]);
+  vouchInConsole(hideCredentials(hiddenWrite.err));
+  assert.equal(inConsole(hideCredentials(hiddenRead.err)), true, "told of by the write's answer");
+  vouchInConsole(hideCredentials(hiddenRead.err), false);
+  assert.equal(inConsole(hideCredentials(hiddenRead.err)), false, "the read's answer said otherwise");
+
+  // A long text (a panel's own strip after a hook printed much) is looked at in its first and
+  // last 4,000 characters: a kept line there is found, one deep in the middle isn't, which
+  // leaves the strip without its link, never with a wrong one.
+  await makeGit(() => Promise.resolve({ code: 1, stdout: "", stderr: "fatal: a long strip's failure for console" }), null, { record: () => {} })(repo, ["push"]);
+  const padding = "hook output for console\n".repeat(1000);
+  assert.equal(inConsole(`fatal: a long strip's failure for console\n${padding}`), true, "at the start");
+  assert.equal(inConsole(`${padding}fatal: a long strip's failure for console`), true, "at the end");
+  assert.equal(inConsole(`${padding}fatal: a long strip's failure for console\n${padding}`), false, "deep in the middle");
+  assert.equal(inConsole(`${"x".repeat(4000)}fatal: a long strip's failure for console${"y".repeat(3900)}`), true, "a text up to 8,000 is looked at whole");
 
   // Exec's own failure (the program couldn't start) counts: it is recorded with code -1.
   const down = makeGit(() => Promise.reject(new Error("cannot run env for console")), null, { record: () => {} });

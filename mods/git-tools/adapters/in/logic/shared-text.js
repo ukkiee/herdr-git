@@ -24,6 +24,28 @@ export const shareText = (text, mark, max = SHARED_CHARS) => cutMiddle(hideCrede
 // hidden words again changes nothing: a shared value's text shows as it came.
 export const shownText = (text) => hideCredentials(text);
 
+// shownMemo({ keep?, from?, hide? }) → shown(text): shownText for a screen's render, which
+// runs again on every notify and Herdr data change while a strip is open. A text of `from`
+// UTF-16 units or more is hidden once, and its hidden form given back while it is one of the
+// last `keep` such texts: a panel's own strip keeps git's whole output, megabytes when a
+// hook printed much. A shorter text is hidden each time, cheap at its size, so a dialog's
+// strip drawn between two renders of a long one doesn't push it out. keep 2: two panels'
+// own long strips on screen at once. A text kept stays in memory until two other long
+// texts have come. hide: shownText (a test counts its calls).
+export function shownMemo({ keep = 2, from = SHARED_CHARS, hide = shownText } = {}) {
+  const kept = [];
+  return (text) => {
+    const s = String(text ?? "");
+    if (s.length < from) return hide(s);
+    const found = kept.find((e) => e.text.length === s.length && e.text === s);
+    if (found) return found.shown;
+    const entry = { text: s, shown: hide(s) };
+    kept.unshift(entry);
+    if (kept.length > keep) kept.pop();
+    return entry.shown;
+  };
+}
+
 // shownNote(n) → Herdr notification `n` with its title and body as shownText shows them
 // (ui.js notify).
 export const shownNote = (n) => ({

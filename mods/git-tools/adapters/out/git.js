@@ -54,20 +54,34 @@ function keepFailure(call) {
   keep(failures, lines, (kept) => kept.join("\n") === key);
 }
 
-// vouchInConsole(text): `text`, exactly as a strip shows it, is a failure the console has:
-// the shared value it came in said so (ui.js askOwner for a dialog's answer, view-commit.js
-// for a failed push's text).
-export function vouchInConsole(text) {
+// vouchInConsole(text, has?): what the shared value `text` came in said of it, `text`
+// exactly as a strip shows it (ui.js askOwner for a dialog's answer, view-commit.js for a
+// failed push's text): the console has that failure (has, the default), or it hasn't. Two
+// failures can read the same once hidden (URLs that differ only in their credentials), so
+// the last word on a text counts: a text said not to be in the console is no longer
+// vouched for.
+export function vouchInConsole(text, has = true) {
   const s = String(text ?? "");
-  if (s !== "") keep(vouched, s, (kept) => kept === s);
+  if (s === "") return;
+  if (has) keep(vouched, s, (kept) => kept === s);
+  else if (vouched.includes(s)) vouched.splice(vouched.indexOf(s), 1);
 }
 
 // inConsole(text) → whether `text` holds a line kept for a failed command a recorder took,
 // or is a text vouched for: an error strip showing it has a record in the Git console to
-// point at.
+// point at. A strip asks on every render, and a panel's own strip holds git's whole output,
+// megabytes when a hook printed much, where looking for up to 2 × KEPT_FAILURES lines takes
+// far longer than a render may (about 150 ms a megabyte in the app's engine). So a text
+// over 2 × AROUND units is looked at only in its first and last AROUND: the runner's err
+// starts with the first line kept, and a line deeper in leaves the strip without its link,
+// never with a wrong one.
+const AROUND = 4000;
 export function inConsole(text) {
   const s = String(text ?? "");
-  return s !== "" && (vouched.includes(s) || failures.some((lines) => lines.some((line) => s.includes(line))));
+  if (s === "") return false;
+  if (vouched.includes(s)) return true;
+  const parts = s.length > 2 * AROUND ? [s.slice(0, AROUND), s.slice(-AROUND)] : [s];
+  return failures.some((lines) => lines.some((line) => parts.some((part) => part.includes(line))));
 }
 
 // A command that only looks starts with the READ flags (git.read): the console leaves it out.

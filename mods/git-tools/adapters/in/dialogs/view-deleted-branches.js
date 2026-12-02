@@ -25,7 +25,7 @@ import { makeGit } from "../../out/git.js";
 import { readDeletedBranches, restoreBranches } from "../../../core/app/git-branch.js";
 import { formatTime } from "../../../core/i18n/i18n.js";
 import { checkState } from "../../../core/domain/tree.js";
-import { tip, openDialog, dialogFrame, button, checkbox, row, notice, skeleton, skeletonSize, errorStrip,scrollText, uiGlyph, darkLook, close, scriptedRepo, sentence, WindowedList, askOwner, serveRequest, writeBlock } from "../shared/ui.js";
+import { tip, openDialog, dialogFrame, button, checkbox, row, notice, skeleton, skeletonSize, errorStrip,scrollText, shownText, uiGlyph, darkLook, close, scriptedRepo, sentence, WindowedList, askOwner, serveRequest, writeBlock } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 const SHORT = 7; // a hash as the Branch tree's HEAD row shows it
@@ -212,7 +212,7 @@ export default class DeletedBranchesView {
 
   body(t) {
     if (!this.root) return notice(this.t("ui.noRepository"), t);
-    if (this.listError && !this.branches) return div().id("deleted-branches-list-error").p(12).text_color(t.ansi1).child(this.listError);
+    if (this.listError && !this.branches) return div().id("deleted-branches-list-error").p(12).text_color(t.ansi1).child(shownText(this.listError));
     // The check-all line stands while the branches are read; only the list waits.
     const reading = !this.branches, all = this.open().map(key), checked = this.chosen().length;
     const listed = reading || this.branches.length

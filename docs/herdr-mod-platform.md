@@ -116,6 +116,7 @@
 - `render`는 `cx.notify()`와 Herdr 라이브 데이터 변화마다 다시 돌고, 다시 그리기는 창 전체다. 파싱·정렬·그래프 계산은 캐시한다. [문서]
 - **`render` 한 번은 50 ms 남짓에서 끊긴다.** 시간만 보내는 `render`를 `herdr-app check`로 돌리면 45 ms는 통과하고 55 ms는 `interrupted`로 실패했다. 창에서는 끊긴 사본이 마지막으로 그린 화면 위에 "This view could not be re-rendered; showing the last version that worked / interrupted" 띠가 뜬다(Herdr 기본 `tabs` mod도 탭 81개에서 같은 띠를 냈다). `init`은 500 ms를 통과하고 2,000 ms에서 끊겼다. [실험: herdr-app 0.1.15, macOS]
 - **mod는 QuickJS로 돈다(JIT 없음).** 같은 컴퓨터에서 단순 반복 200만 번이 111 ms, 작은 객체 3만 개(템플릿 문자열 포함) 만들기가 89 ms였다. node보다 수십 배 느리므로 node로 잰 시간으로 한도를 가늠하지 않는다. [실험]
+- **네이티브 문자열 찾기도 빠르지 않다.** 1 MB 글에서 없는 50자 줄을 `includes`로 40번 찾는 데 140–149 ms, 5 MB에서 784–816 ms였다(1 MB에 한 번 약 3.6 ms). `indexOf`로 `://`나 `@`를 찾는 것은 5 MB에 몇 ms다. 정규식을 긴 글 전체에 돌리면 자리마다 시도해 1 MB에 수십~100 ms가 든다. [실험: herdr-app 0.1.16, `herdr-app check`의 init]
 - `herdr-app check`는 `init` 뒤 첫 `render` 전에 비동기 이어짐(`await` 뒤, `cx.timer.after(0)`)을 돌리지 않는다. 그래서 task와 timer 한 번의 한도는 재지 못했다. 다만 태그 3만 개를 객체로 나누는 일(QuickJS 105–144 ms)이 `await` 뒤에서 끝까지 돈 것으로 보아 `render`보다 넉넉하다. [실험/짐작]
 - `herdr-app check`는 실행 중인 앱에 검사를 맡기는 것으로 보인다(무거운 mod를 검사해도 CLI 자신의 CPU 시간은 0.02초였다). 그래서 잰 시간에는 그때 앱이 얼마나 바쁜지가 섞인다. [관측]
 - import는 `gpui-kit`, `gpui-base`, `herdr`, 같은 폴더의 `./x.js`뿐이다. 폴더 밖 import는 심볼릭 링크 포함 거부된다. [문서/코드]

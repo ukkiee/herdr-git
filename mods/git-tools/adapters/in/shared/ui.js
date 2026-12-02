@@ -19,7 +19,7 @@ import { anchorPane, popupOverlay } from "../logic/diff-popup.js";
 import { watchSettled as watchFolderSettled } from "../../out/folder-watch.js";
 import { spawnOrUndo } from "../logic/later.js";
 import { inConsole, vouchInConsole } from "../../out/git.js";
-import { shareText, shareAnswer, shownText, shownNote } from "../logic/shared-text.js";
+import { shareText, shareAnswer, shownText, shownNote, shownMemo } from "../logic/shared-text.js";
 import { en as consoleEn, ko as consoleKo } from "../../../core/i18n/messages-console.js";
 
 export const MOD = "git-tools";
@@ -374,8 +374,9 @@ export function askOwner(screen, action, args, who, cx, done) {
     const r = await reply;
     // The panel told by git's whole words whether the console has the failure; the words
     // come hidden and cut, so the dialog's strip is told too, for the text it shows of
-    // them: sentence(screen.t, r.msg, r.err), as every dialog words its answer.
-    if (r?.inConsole) vouchInConsole(sentence(tr, r.msg, r.err));
+    // them: sentence(screen.t, r.msg, r.err), as every dialog words its answer. A failure
+    // not in the console is told as well: another one may read the same once hidden.
+    if (r && r.ok === false) vouchInConsole(sentence(tr, r.msg, r.err), r.inConsole === true);
     if (r?.unknown) done({ ok: false, err: gone }, cx);
     else done(r ?? (gaveUp ? { ok: false, err: notTaken, unheard: true } : { ok: false, err: tr("ui.lostShownThere", { who: panel }) }), cx);
     cx.notify();
@@ -751,14 +752,19 @@ export function progressBar(id, t, { label, title, state }) {
         .loop("left", { from: 0, to: Math.max(0, width - piece), period: SLIDE })));
 }
 
-// Centered words for an empty, loading or not-a-repository state. t: the theme.
+// git's words as a screen draws them, a URL's credentials hidden (shared-text.js shownText),
+// a long text's hidden form kept across renders (shownMemo): scrollText and notice.
+const shownWords = shownMemo();
+
+// Centered words for an empty, loading or not-a-repository state, or a read's failure (git's
+// words, shown as scrollText shows them). t: the theme.
 // "Loading…" is the shared loading word: it comes out in the screen's language whichever
 // way the screen spells it (the English word or t("ui.loading")).
 export function notice(text, t, { busy = false } = {}) {
-  const shown = text === "Loading…" ? words()("ui.loading") : text;
+  const said = text === "Loading…" ? words()("ui.loading") : text;
   return h_flex().size_full().min_h(0).items_center().justify_center().gap(8).p(16).text_color(t.dim)
     .when(busy, (el) => el.child(svg(icon("spinner")).size(14).flex_none().spin(900)))
-    .child(div().min_w(0).child(shown));
+    .child(div().min_w(0).child(shownWords(said)));
 }
 
 // skeleton(t, specs, size) → faint rows in place of a list still being read: the screen's
@@ -807,13 +813,13 @@ function skeletonPiece(p, t) {
 export const notRepository = (folder, tr, { gone = false } = {}) => words(tr)(gone ? "ui.folderGone" : "ui.notRepository", { folder: folder || words(tr)("ui.thisFolder") });
 
 // Text that is as tall as it needs, up to maxHeight, and scrolls past that: git's words in
-// an error strip or a dialog, a URL's credentials shown hidden (shared-text.js shownText)
-// while the screen keeps them whole. The area that scrolls is a plain overflow_y_scroll()
+// an error strip or a dialog, a URL's credentials shown hidden while the screen keeps them
+// whole. The area that scrolls is a plain overflow_y_scroll()
 // with its bar laid over it: overflow_y_scrollbar() wraps its element, and the area inside
 // the wrapper, given only a maximum height, grows with its text and has nothing to scroll.
 export function scrollText(id, text, t, { maxHeight, color } = {}) {
   return div().relative().w_full().min_w(0)
-    .child(div().id(id).w_full().max_h(maxHeight).overflow_y_scroll().text_size(12).text_color(color ?? t.ansi1).child(shownText(text)))
+    .child(div().id(id).w_full().max_h(maxHeight).overflow_y_scroll().text_size(12).text_color(color ?? t.ansi1).child(shownWords(text)))
     .child(Scrollbar.vertical(id).absolute().inset_0());
 }
 

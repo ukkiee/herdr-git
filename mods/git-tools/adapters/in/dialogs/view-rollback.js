@@ -68,15 +68,12 @@ export function serveRollback(panel, e, cx) {
     const notice = rollbackNotice(list, r);
     if (notice) panel.rolledBack?.(repo, { ...notice, by: e.key });
     // The skipped reasons go into the msg worded in the panel's language: the dialog gets
-    // the msg, not the list. Cut, as the answer's err is, since it travels in shared state.
+    // the msg, not the list. serveRequest cuts the list with the answer's err for the shared
+    // value (shared-text.js shareAnswer): its start and its end, the paths between counted.
     const msg = wordRollback(panel.t, r);
-    if (typeof msg?.args?.list === "string" && msg.args.list.length > CLIP) msg.args.list = `${msg.args.list.slice(0, CLIP)}…`;
     return { ...r, ...(msg ? { msg } : {}), changed: true };
   }, cx);
 }
-// How much of the skipped list goes with the answer, as much as ui.js clip leaves of the
-// err. The list keeps its start: a line per path, in order, none weighing more at the end.
-const CLIP = 4000;
 const KINDS = [["modified", "dialogs.rollback.countModified"], ["added", "dialogs.rollback.countAdded"], ["deleted", "dialogs.rollback.countDeleted"], ["conflict", "dialogs.rollback.countConflict"]];
 const stop = (_e, cx) => cx.stop_propagation();
 

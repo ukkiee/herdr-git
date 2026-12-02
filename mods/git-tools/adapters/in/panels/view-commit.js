@@ -677,7 +677,7 @@ export default class CommitView {
     // A push another copy ran for a Push dialog failed (view-push.js): its words go here too,
     // with the link to the console when that copy said the console has it.
     if (e.type === "push-failed" && e.from !== this.bus.id && sameRepo({ root: e.root, on: e.on ?? null }, this.repo)) {
-      if (e.inConsole) vouchInConsole(e.text);
+      vouchInConsole(e.text, e.inConsole === true);
       this.writeFailed(e.text, cx);
     }
     // Fixup… or Squash Into… picked in the Log panel on this repository (view-extract.js).

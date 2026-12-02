@@ -4,7 +4,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
-import { consoleEntry, readEntries, appendEntries, consoleRows, updateText, keepEnds, cutMiddle, OUTPUT_CHARS, LOG_BYTES } from "./git-console.js";
+import { consoleEntry, readEntries, appendEntries, consoleRows, updateText, keepEnds, cutMiddle, hideCredentials, OUTPUT_CHARS, LOG_BYTES } from "./git-console.js";
 import { makeGit, inConsole } from "./git.js";
 import { push } from "../../core/app/git-push.js";
 import { remoteFailure } from "../../core/app/git-remote.js";
@@ -77,6 +77,19 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
   assert.ok(cut.omitted, "cut");
   const long = cut.output;
   assert.ok(long.endsWith("\npushing to https://***@example.invalid/repo\nerror: failed") && !long.includes("ample@"), long.slice(-80));
+  // A color code right before the URL (a hook that colors its output) doesn't hide where
+  // the scheme starts: the URL is hidden and the code kept, ssh's user too.
+  const colored = consoleEntry(call({ stderr: `${hook}\n\x1b[31mhttps://ci:tokANSI@example.invalid/r\x1b[0m\nerror: failed` }));
+  assert.ok(colored.output.endsWith("\n\x1b[31mhttps://***@example.invalid/r\x1b[0m\nerror: failed"), JSON.stringify(colored.output.slice(-80)));
+  assert.equal(said("\x1b[1;32mssh://git:pw@example.com/r\x1b[m and \x1b[2Kgit+https://tok@example.com/r"), "\x1b[1;32mssh://git:***@example.com/r\x1b[m and \x1b[2Kgit+https://***@example.com/r");
+  // A text with nothing to hide comes back as it is; so does one whose @ comes before its
+  // "://" or on another line. Past 64 lines with an @ after a "://", the rest is hidden in
+  // one pass: every line still is.
+  for (const plain of ["no URL", "mail a@b.example, see https://example.com/r", "https://example.com/r\nby a@b.example"]) assert.equal(said(plain), plain);
+  const many = Array.from({ length: 200 }, (_, n) => `remote: ${n} https://bot:tok${n}@example.com/r and a@b`).join("\n");
+  const allHidden = hideCredentials(many);
+  assert.equal(allHidden, many.replace(/bot:tok\d+@/g, "***@"));
+  assert.equal(hideCredentials(`https://a:b@x.example\n${many}`).startsWith("https://***@x.example\nremote: 0 https://***@"), true);
 }
 
 // A command line of many paths is cut at 4,000 characters, its start kept: the command
@@ -150,6 +163,12 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
   const emoji = keepEnds("😀".repeat(3000), 4000);
   assert.ok(emoji.head.length + 1 + emoji.tail.length <= 4000);
   assert.deepEqual([[...emoji.head].length, [...emoji.tail].length, emoji.omitted], [999, 999, 1002]);
+  // A gap longer than a counting slice, emoji across the slices' ends and mixed with text:
+  // counted as a person would, as [...text] counts.
+  for (const gap of ["😀".repeat(70000), `x${"😀".repeat(70000)}`, "a😀".repeat(50000)]) {
+    const k = keepEnds(gap, 4000);
+    assert.equal([...k.head].length + [...k.tail].length + k.omitted, [...gap].length);
+  }
   const huge = consoleEntry(call({ stdout: "가".repeat(1000000) }));
   assert.ok(bytes(`${JSON.stringify(huge)}\n`) < OUTPUT_CHARS * 3 + 300, "no bigger than a cut record was");
 }

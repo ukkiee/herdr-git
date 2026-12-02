@@ -27,7 +27,7 @@ import { makeGit } from "../../out/git.js";
 import { listSnapshots, restore, wordRestore } from "../../../core/app/git-snapshot.js";
 import { formatTime } from "../../../core/i18n/i18n.js";
 import { buildRows, checkState, toggleIncluded } from "../../../core/domain/tree.js";
-import { openDialog, dialogFrame, button, checkbox, row, notice, skeleton, skeletonSize, errorStrip, scrollText, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, scriptedRepo, sentence, WindowedList, askOwner, serveRequest, writeBlock } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, checkbox, row, notice, skeleton, skeletonSize, errorStrip, scrollText, shownText, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, scriptedRepo, sentence, WindowedList, askOwner, serveRequest, writeBlock } from "../shared/ui.js";
 import { openDiff } from "../tabs/view-diff.js";
 import { spawnOrUndo } from "../logic/later.js";
 
@@ -299,7 +299,7 @@ export default class RestoreView {
     const snapshots = this.snapshots, all = this.allPaths();
     const left = v_flex().w(250).flex_none().min_h(0)
       .child(div().flex_1().min_h(0).child(
-        this.listError && !snapshots ? div().id("restore-list-error").p(12).text_color(t.ansi1).child(this.listError)
+        this.listError && !snapshots ? div().id("restore-list-error").p(12).text_color(t.ansi1).child(shownText(this.listError))
           : !snapshots ? skeleton(t, SKELETON_SNAPSHOTS, this.waits.snapshots)
           : !snapshots.length ? notice(this.t("restore.none"), t)
           : this.snapList.render(snapshots.length, (i) => this.snapshotRow(i, t), t)));

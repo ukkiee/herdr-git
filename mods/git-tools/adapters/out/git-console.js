@@ -18,12 +18,24 @@ const firstHalf = (code) => code >= 0xd800 && code <= 0xdbff;
 const secondHalf = (code) => code >= 0xdc00 && code <= 0xdfff;
 
 // The characters (code points) of s from `from` to `to`: a pair of UTF-16 halves is one.
-// Native search and match, not a loop over each unit: the app's engine has no JIT, and the
+// Native search and replace, not a loop over each unit: the app's engine has no JIT, and the
 // gap of a long output can be megabytes (a JS loop over 5 MB runs past a view's init limit).
-const PAIRS = /[\ud800-\udbff][\udc00-\udfff]/g;
+// Counted SLICE units at a time, a slice never ending between two halves: what one count
+// holds at once stays that small, as every mod shares one heap. A run of pairs goes as one
+// match, so a gap of emoji makes few.
+const SLICE = 1 << 16;
+const FIRST_HALF = /[\ud800-\udbff]/;
+const PAIR_RUNS = /(?:[\ud800-\udbff][\udc00-\udfff])+/g;
 function charsBetween(s, from, to) {
-  const part = s.slice(from, to);
-  return part.search(/[\ud800-\udbff]/) < 0 ? part.length : part.length - (part.match(PAIRS)?.length ?? 0);
+  let halves = 0;
+  for (let at = from; at < to;) {
+    let end = Math.min(to, at + SLICE);
+    if (end < to && firstHalf(s.charCodeAt(end - 1))) end++;
+    const part = s.slice(at, end);
+    if (part.search(FIRST_HALF) >= 0) halves += part.length - part.replace(PAIR_RUNS, "").length;
+    at = end;
+  }
+  return to - from - halves / 2;
 }
 
 // keepEnds(text, max) → { head, tail, omitted }: a text over `max` UTF-16 units (String
@@ -77,25 +89,59 @@ const quote = (arg) => (SAFE.test(arg) ? arg : `'${arg.replace(/'/g, "'\\''")}'`
 // keeps it); over any other scheme the whole user part, as a token often stands as the user
 // (https://tok@…, git+https://tok@…). The user part runs to the last @ before a space, a
 // slash or a double quote: a password may hold a ' or an @ (a hook prints what it was
-// given), and hiding a little more is safer than leaving the rest. Before any cut: a URL
-// cut in two is no longer seen as one.
+// given), and hiding a little more is safer than leaving the rest. A terminal color code
+// may come right before the scheme (a hook that colors its output): it ends in a letter,
+// which would hide where the scheme starts, so it is taken with the URL and kept. Before
+// any cut: a URL cut in two is no longer seen as one.
 const CREDENTIALS = /\b([A-Za-z][A-Za-z0-9+.-]*):\/\/([^\s/"]+)@/g;
+// The same, where a color code may come right before the scheme: a text holding none goes
+// through the one above, as a regex tried at every place of a long text costs more for each
+// thing it may start with.
+// oxlint-disable-next-line no-control-regex -- a color code starts with ESC
+const COLORED = /(?:(\x1b\[[0-?]*[ -/]*[@-~])|\b)([A-Za-z][A-Za-z0-9+.-]*):\/\/([^\s/"]+)@/g;
 const SSH = /(^|\+)ssh(\+|$)/i;
 function hideOne(all, scheme, user) {
-  if (!SSH.test(scheme)) return `${scheme}://***@`;
+  // https first, without a regex: a call per URL, and a hook may print thousands.
+  if (scheme === "https" || !SSH.test(scheme)) return `${scheme}://***@`;
   const at = user.indexOf(":");
   return at < 0 ? all : `${scheme}://${user.slice(0, at)}:***@`;
 }
+function hideColored(all, color, scheme, user) {
+  const before = color ?? "";
+  return before + hideOne(all.slice(before.length), scheme, user);
+}
+const hideIn = (text) => (text.indexOf("\x1b") < 0 ? text.replace(CREDENTIALS, hideOne) : text.replace(COLORED, hideColored));
+
+// Lines put through the regex one at a time cost more than one pass over the text when they
+// come close together (a hook that prints a URL with an @ on each line): past LINE_PASSES
+// of them, come every DENSE UTF-16 units or closer, the text from there to the last @'s
+// line goes in one pass.
+const LINE_PASSES = 64;
+const DENSE = 128;
 export function hideCredentials(text) {
   const s = String(text ?? "");
-  // A URL never spans lines, so only the lines holding "://" go through the regex: found
-  // natively, they spare a long output (a first commit's "create mode" lines) a regex
-  // pass over megabytes in an engine without a JIT.
-  let out = "", from = 0, at = s.indexOf("://");
+  // A URL never spans lines, and one with credentials has an @ after its "://" on its line:
+  // only such lines go through the regex. Found natively, they spare a long output (a first
+  // commit's "create mode" lines, a hook's warnings full of links) a regex pass in an engine
+  // without a JIT. A text with nothing to hide comes back as it is.
+  let out = "", from = 0, at = s.indexOf("://"), passes = 0;
   while (at >= 0) {
-    const start = s.lastIndexOf("\n", at) + 1, end = s.indexOf("\n", at) < 0 ? s.length : s.indexOf("\n", at);
-    out += s.slice(from, start) + s.slice(start, end).replace(CREDENTIALS, hideOne);
-    from = end;
+    const sign = s.indexOf("@", at + 3);
+    if (sign < 0) break;
+    const start = s.lastIndexOf("\n", sign) + 1;
+    // The next @ is on a later line: no line before that one has an @ after its "://".
+    if (start > at) { at = s.indexOf("://", start); continue; }
+    if (++passes > LINE_PASSES && start < passes * DENSE) {
+      let stop = s.indexOf("\n", s.lastIndexOf("@"));
+      if (stop < 0) stop = s.length;
+      const part = s.slice(start, stop), hidden = hideIn(part);
+      if (hidden === part) return from === 0 ? s : out + s.slice(from);
+      return out + s.slice(from, start) + hidden + s.slice(stop);
+    }
+    let end = s.indexOf("\n", sign);
+    if (end < 0) end = s.length;
+    const line = s.slice(start, end), hidden = hideIn(line);
+    if (hidden !== line) { out += s.slice(from, start) + hidden; from = end; }
     at = s.indexOf("://", end);
   }
   return from === 0 ? s : out + s.slice(from);

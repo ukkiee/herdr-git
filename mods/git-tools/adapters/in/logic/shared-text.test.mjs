@@ -2,7 +2,7 @@
 // answer, a failed push's text for other Commit panels): URL credentials hidden before any
 // cut, and all of it within SHARED_CHARS, a msg's words included.
 import assert from "node:assert/strict";
-import { shareText, shareAnswer, shownText, shownNote, SHARED_CHARS } from "./shared-text.js";
+import { shareText, shareAnswer, shownText, shownNote, shownMemo, SHARED_CHARS } from "./shared-text.js";
 import { sentence, translator } from "../../../core/i18n/i18n.js";
 
 const en = translator("en"), ko = translator("ko");
@@ -119,6 +119,49 @@ const size = (r) => r.err.length + words(r.msg).reduce((n, s) => n + s.length, 0
   assert.equal(shown, "pre-push: checking https://***@example.invalid/r.git\nmirror git+https://***@example.invalid/r\nerror: failed to push");
   for (const hidden of [shown, "ssh://git:***@example.com/r.git", "ssh://git@example.com/r.git", "fatal: no URL here", ""]) assert.equal(shownText(hidden), hidden);
   assert.equal(shownText(undefined), "");
+}
+
+// A color code right before a URL (a hook that colors its output) doesn't keep it from
+// being hidden on its way into a shared value, nor on screen.
+{
+  const colored = `${hook}\n\x1b[31mhttps://ci:SECRET@example.invalid/r\x1b[0m\nerror: failed`;
+  const s = shareText(colored, mark(en));
+  assert.ok(s.endsWith("\n\x1b[31mhttps://***@example.invalid/r\x1b[0m\nerror: failed") && !leaks(s), JSON.stringify(s.slice(-80)));
+  assert.equal(leaks(shownText(colored)), false);
+}
+
+// A Rollback's skipped list goes into the answer whole and is cut once there: its start and
+// its end stay, and the gap's line counts what went.
+{
+  const paths = Array.from({ length: 180 }, (_, i) => `src/some/deeper/folder/file-${i + 1}.js: local changes would be overwritten`);
+  const list = paths.join("\n");
+  const r = shareAnswer(en("ui.gitFailed"), { key: "ui.gitFailed", args: { list } }, en, mark(en));
+  const kept = r.msg.args.list.split("\n");
+  assert.ok(size(r) <= SHARED_CHARS);
+  assert.equal(kept[0], paths[0]);
+  assert.equal(kept.at(-1), paths.at(-1));
+  const gap = kept.find((line) => !line.startsWith("src/"));
+  assert.ok(gap && /\d/.test(gap), String(gap));
+}
+
+// shownMemo: a long text is hidden once while it stays among the last two long ones; a
+// short one each time, so it pushes no long one out.
+{
+  let calls = 0;
+  const shown = shownMemo({ hide: (s) => { calls++; return shownText(s); } });
+  const long = `${"x".repeat(SHARED_CHARS)}\nhttps://bot:tok@example.invalid/r`;
+  const other = `${"y".repeat(SHARED_CHARS)}\nhttps://ci:tok@example.invalid/r`;
+  for (let i = 0; i < 3; i++) {
+    assert.equal(shown(long), shownText(long));
+    assert.equal(shown("short https://a:b@example.invalid"), "short https://***@example.invalid");
+    assert.equal(shown(other), shownText(other));
+  }
+  assert.equal(calls, 2 + 3, "each long text once, the short one each time");
+  shown(`${"z".repeat(SHARED_CHARS)}`);
+  calls = 0;
+  shown(long);
+  assert.equal(calls, 1, "a third long text pushed the oldest out");
+  assert.equal(shown(undefined), "");
 }
 
 // shownNote: a notification's title and body hidden, the rest as given, the given one

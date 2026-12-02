@@ -40,6 +40,13 @@ import { openDeletedBranches } from "../dialogs/view-deleted-branches.js";
 import { tip, uiGlyph, darkLook, ICON, row, iconButton, notice, skeleton, skeletonSize, faded, heldText, broadcast, openMenu, sentence, WindowedList } from "../shared/ui.js";
 
 const GROUPS = [["local", "log.local"], ["remote", "log.remote"]];
+// `folded` with every branch folder of the branches read (`d`) added: "local:feature/".
+function withFolders(folded, d) {
+  for (const [scope] of GROUPS) {
+    for (const key of folderKeys((d?.[scope] ?? []).map((b) => ({ path: b.name })))) folded.add(`${scope}:${key}`);
+  }
+  return folded;
+}
 // One level is the fold arrow's place and the gap after it, so a child's arrow sits under
 // its parent's icon and its icon under the parent's name. Every row keeps the arrow's
 // place (branches and tags leave it empty), so siblings' icons line up.
@@ -88,6 +95,7 @@ export default class LogBranches {
     this.read = false; // false until the first read of this repository ends
     this.turn = 0;
     this.collapsed = new Set(); // "local", "remote", "local:feature/", "remote:origin/x/"
+    this.foldFolders = false; // Collapse All before the first read: its folders fold when it lands
     this.cursor = null; // key of the row the keyboard is on
     this.picked = null; // key of the row whose click set host.branch
     this.rows = treeRows(null);
@@ -128,11 +136,14 @@ export default class LogBranches {
   // The panel calls this from host.reload: read the branches again. What is shown stays
   // until the new ones are there.
   reload(cx) {
-    const { host } = this, repo = host.repo, turn = ++this.turn;
+    const { host } = this, repo = host.repo;
+    // The folder is checked: the tree stays, and the answer reads it (view-log.js tookRoot).
+    if (!repo && host.aside) return;
+    const turn = ++this.turn;
     if (!repo) {
       // Folds go with the folder: a reload while the same one is still looked for (a
       // settings change) keeps what was folded meanwhile.
-      if (this.place !== host.context) { this.place = host.context; this.collapsed = new Set(); }
+      if (this.place !== host.context) { this.place = host.context; this.collapsed = new Set(); this.foldFolders = false; }
       this.data = null; this.read = false; this.key = null; this.picked = null; this.cursor = null; this.stale = true;
       return;
     }
@@ -140,7 +151,7 @@ export default class LogBranches {
     // The first repository after none keeps what was folded while it was looked for
     // (Expand All and Collapse All work then): another one starts unfolded.
     if (key !== this.key) {
-      if (this.key != null) this.collapsed = new Set();
+      if (this.key != null) { this.collapsed = new Set(); this.foldFolders = false; }
       this.key = key; this.data = null; this.read = false; this.picked = null; this.cursor = null; this.list.top = 0; this.stale = true;
     }
     const { tags, mine } = this.settings;
@@ -167,12 +178,19 @@ export default class LogBranches {
       if (this.failed && host.error === this.failed) host.fail(null, cx);
       this.failed = null;
       const before = this.picked ? this.refOf(this.picked) : null;
-      this.data = r;
+      this.took(r);
       this.build();
       // Following a moved limit reads the list again: a refusal there still draws the tree.
       each(() => this.follow(before, cx));
       host.redraw(cx);
     });
+  }
+
+  // The branches read, as the tree's data now. A Collapse All pressed before the first read
+  // folds their folders too (collapseAll).
+  took(r) {
+    this.data = r;
+    if (this.foldFolders) { this.foldFolders = false; this.collapsed = withFolders(this.collapsed, r); }
   }
 
   // What the panel keeps of the tree when it leaves the folder (view-log.js remember): what
@@ -347,16 +365,15 @@ export default class LogBranches {
     if (parent >= 0) { this.cursor = rows.row(parent).key; this.list.reveal(parent, rows.length); cx.notify(); }
   }
 
-  expandAll(cx) { this.collapsed = new Set(); this.build(); cx.notify(); }
+  expandAll(cx) { this.collapsed = new Set(); this.foldFolders = false; this.build(); cx.notify(); }
 
+  // Every group folded, and every branch folder in them. Before the first read names none,
+  // the folders fold when it lands (reload), with whatever was unfolded meanwhile kept.
   collapseAll(cx) {
-    const next = new Set(), d = this.data;
-    for (const [scope] of GROUPS) {
-      next.add(scope);
-      for (const key of folderKeys((d?.[scope] ?? []).map((b) => ({ path: b.name })))) next.add(`${scope}:${key}`);
-    }
-    next.add("tags");
-    this.collapsed = next;
+    const next = new Set(["tags"]);
+    for (const [scope] of GROUPS) next.add(scope);
+    this.collapsed = this.data ? withFolders(next, this.data) : next;
+    this.foldFolders = !this.data;
     this.build();
     this.list.top = 0;
     cx.notify();

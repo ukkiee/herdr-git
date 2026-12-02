@@ -12,6 +12,8 @@
 //                                 yet because Herdr is still reading the layout it would come from
 //   bus, lang, t, locks           as main.js sets them on a screen
 //   setBusy(work, cx, repo)       the write lock (ui.js takeWrite), as the panels have it
+//   shows(repo)?                  false when a pick may not act on `repo`: the Log panel's
+//                                 widget acts on the panel's repository only (view-log.js)
 //   noteDeleted(repo, deleted)?   a branch deleted from the popup (the Log panel's Restore notice)
 //   popupRight(origin)?           the rightmost window px the popup may reach (origin: the
 //                                 widget's top left), or undefined
@@ -342,12 +344,16 @@ export class VcsWidget {
       const kept = this.heads?.ok && this.heads.local ? { heads: this.heads, prefs: this.prefs } : null;
       try { pick = await openVcsPopup(host.bus, { root: repo.root, on: repo.on, lang: host.lang, at, side: host.popupSide?.(), op: this.op, kept }); }
       finally { this.presses.closed(shown); }
-      if (!pick) return;
+      if (!pick || !this.acts()) return;
       // A branch menu's item comes with its branch; the popup's own actions with the pick.
       if (popupHandles(pick.id)) POPUP_ACTIONS[pick.id](this, pick.target ?? pick, cx);
       cx.notify();
     });
   }
+
+  // Whether a pick may act now, once the popup or menu answers: the folder may have moved
+  // meanwhile, and the host may have no repository to act on (host.shows).
+  acts() { return this.host.shows?.(this.repo) !== false; }
 
   // A branch's menu, as the Branch tree has it for that kind of branch (log-menus.js),
   // with the items the popup does, at the pointer (view-vcs-popup.js says why).
@@ -358,7 +364,7 @@ export class VcsWidget {
     if (!rows.length) return;
     cx.spawn(async (cx) => {
       const pick = await openMenu(host.bus, rows, { width: 300, lang: host.lang });
-      if (pick && popupHandles(pick)) POPUP_ACTIONS[pick](this, b, cx);
+      if (pick && popupHandles(pick) && this.acts()) POPUP_ACTIONS[pick](this, b, cx);
       cx.notify();
     });
   }

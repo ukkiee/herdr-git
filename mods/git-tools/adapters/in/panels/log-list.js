@@ -6,8 +6,13 @@
 // A part of the Log panel, like log-branches.js, log-filters.js and log-details.js.
 // The panel (view-log.js) makes one of each, calls init once and render on every render.
 // `host` is the panel:
-//   host.repo                  { git, root, on, folder }, or null outside a repository and
-//                              while the panel still looks for it
+//   host.repo                  { git, root, on, folder }, or null outside a repository,
+//                              while the panel still looks for it, and while it checks
+//                              the folder after a cd (host.aside)
+//   host.aside                 while the panel checks the folder after a cd inside the
+//                              repository drawn: that repository, else null. What is drawn
+//                              stays; a read asked for then (a filter, a branch limit, a
+//                              pick) waits for the check's answer, which reads again
 //   host.frame                 what the panel draws for that search (log-frame.js logFrame):
 //                              { columns, waiting, empty, moved }. While waiting (a move's
 //                              first frame included) a part draws and takes nothing of a
@@ -366,6 +371,8 @@ export default class LogList {
   // What is shown stays until the new commits are there.
   reload(cx) {
     const { host } = this, repo = host.repo;
+    // The folder is checked: the rows stay, and the answer reads them (view-log.js tookRoot).
+    if (!repo && host.aside) return;
     if (!repo) { this.turn++; this.forget(); this.carry = null; this.more = false; this.stalled = null; this.loading = false; this.read = false; this.previewed = false; this.awaited = null; this.key = null; return; }
     // Another sort or graph option is another view: read from the top, at the top.
     const key = JSON.stringify([repo.root, repo.on]), view = JSON.stringify([host.branch, host.filterArgs, readArgs(host.options)]);

@@ -1,6 +1,6 @@
 // bun log-frame.test.mjs: what the Log panel draws while it looks for the repository.
 import assert from "node:assert/strict";
-import { logFrame, inRepo } from "./log-frame.js";
+import { logFrame, inRepo, sameRoot } from "./log-frame.js";
 
 const repo = { root: "/r", on: null };
 
@@ -56,5 +56,16 @@ assert.equal(inRepo({ folder: "C:\\work\\repo2", on: null }, win), false);
 assert.equal(inRepo({ folder: "\\\\server\\share\\repo\\src", on: null }, { root: "//server/share/repo", on: null }), true);
 assert.equal(inRepo({ folder: "C:\\", on: null }, { root: "C:/", on: null }), true);
 assert.equal(inRepo({ folder: "/R/src", on: null }, repo), false);
+assert.equal(inRepo({ folder: "//Server/Share/repo/src", on: null }, { root: "//server/share/repo", on: null }), true);
+
+// sameRoot: git's answer for a folder against the repository drawn, by inRepo's rule: one
+// in another case or with / for \ on Windows (a share written // on both sides too) is the
+// same repository; elsewhere a case apart is another, as is another machine.
+assert.equal(sameRoot({ root: "C:/Work/Repo", on: null }, { root: "c:/work/repo", on: null }), true);
+assert.equal(sameRoot({ root: "//Server/Share/repo", on: null }, { root: "//server/share/repo", on: null }), true);
+assert.equal(sameRoot({ root: "/r/", on: null }, { root: "/r", on: undefined }), true);
+assert.equal(sameRoot({ root: "/r", on: null }, { root: "/R", on: null }), false);
+assert.equal(sameRoot({ root: "/r", on: "box" }, { root: "/r", on: null }), false);
+assert.equal(sameRoot(null, { root: "/r", on: null }), false);
 
 console.log("log-frame: ok");

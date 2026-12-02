@@ -18,7 +18,7 @@ import { makeGit } from "../../out/git.js";
 import { repoRoot } from "../../../core/app/git-root.js";
 import { readTurns, STUCK } from "../logic/read-turns.js";
 import { oneTimer, dwell, each, spawnOrUndo } from "../logic/later.js";
-import { moveRecent } from "../logic/recent.js";
+import { moveRecent, keepRecent } from "../logic/recent.js";
 import { readRefsState, readGitDir, refsChanged, resolveCommit } from "../../../core/app/git-log.js";
 import { factsCache } from "../logic/facts-cache.js";
 import { fetchAll, restoreBranch, trackedBranch } from "../../../core/app/git-branch.js";
@@ -36,7 +36,7 @@ import LogFilters from "./log-filters.js";
 import LogList from "./log-list.js";
 import LogDetails, { copyRevision, checkoutCommit, newBranchAt, DETAILS_EVENT } from "./log-details.js";
 import { menuItems } from "../logic/log-menus.js";
-import { logFrame, inRepo } from "../logic/log-frame.js";
+import { logFrame, inRepo, sameRoot } from "../logic/log-frame.js";
 import { NONE, pickCommit, pickForMenu, keepPicked, pickedInOrder } from "../logic/log-select.js";
 import { commitWithLocal, commitVersions, fileWithLocal, beforeWithLocal, editSource, repositoryVersion, getFromCommit, changesToParents } from "../tabs/view-compare-files.js";
 import { compareWithCurrent, diffWithWorkingTree } from "../tabs/view-compare-branches.js";
@@ -218,7 +218,13 @@ export default class LogView {
   init(p, cx) {
     this.fixed = p.folder ? { folder: p.folder, on: p.on ?? null } : null;
     // The panel's state. Parts read these and change them through the methods below.
-    this.repo = null; // { git, root, on, folder }
+    // { git, root, on, folder }: the repository the panel reads and writes. null while it
+    // waits, and while it checks the folder after a cd (aside).
+    this.repo = null;
+    // While the panel checks the folder after a cd inside the repository drawn: that
+    // repository, whose rows stay drawn while nothing reads or writes it (log-frame.js
+    // checking). null otherwise.
+    this.aside = null;
     this.branch = null; // the ref the list is limited to
     this.filterArgs = []; // extra `git log` arguments from the filter row
     this.selected = null; // the commit last clicked among those picked (picks.lead)
@@ -253,9 +259,14 @@ export default class LogView {
     this.me = null; // the email of the user git is configured with in this.repo
     // context key → what the panel showed there when it left (see remember), newest last.
     this.seen = new Map();
-    // The context key this.repo was found (or recalled) for: what remember keeps it under,
-    // and while the folder shown is another, nothing writes (checking).
+    // The context key the repository drawn was found (or recalled) for: what remember keeps
+    // it under. While the folder shown is another, the panel checks it (checking).
     this.confirmed = null;
+    // What refresh took out of `seen` for the folder a cd inside the repository went to,
+    // { context, was }: recalled when the search finds the repository it was kept for there
+    // (a submodule seen before), dropped when it finds the one drawn (what is drawn is
+    // newer), put back when the panel moves on first.
+    this.ahead = null;
     this.branches = new LogBranches();
     this.filters = new LogFilters();
     this.list = new LogList();
@@ -308,17 +319,32 @@ export default class LogView {
   }
 
   where() { return this.fixed ?? this.here ?? location(); }
+  // One look at where the panel is for a whole synchronous pass (a frame, a command, an
+  // item): location() reads every space, tab and pane, a pass asks many times, and Herdr
+  // cuts a render off at about 50 ms. Anything later (a task, a timer) looks again.
+  at(fn) {
+    if (this.here || this.fixed) return fn();
+    this.here = location();
+    try { return fn(); } finally { this.here = null; }
+  }
   contextKey() { const { folder, on } = this.where(); return JSON.stringify([folder, on]); }
-  // Another folder than the one taken up, and not one inside the repository shown
+  // The repository whose rows are drawn: the one the panel reads and writes, or the one set
+  // aside while the folder is checked.
+  drawnRepo() { return this.repo ?? this.aside; }
+  // Another folder than the one taken up, and not one inside the repository drawn
   // (log-frame.js inRepo): what the panel holds is not that folder's.
-  movedAway() { return this.contextKey() !== this.context && !inRepo(this.where(), this.repo); }
-  // The repository shown is not yet known to hold the folder shown (log-frame.js checking):
-  // a cd inside it the search hasn't looked up, or a move not taken up yet.
-  get checking() { return Boolean(this.repo) && this.confirmed !== this.contextKey(); }
+  movedAway() { return this.contextKey() !== this.context && !inRepo(this.where(), this.drawnRepo()); }
+  // The repository drawn is not yet known to hold the folder shown (log-frame.js checking):
+  // set aside, or a cd refresh hasn't taken up yet (drawn so from its first frame on).
+  get checking() { return Boolean(this.aside) || (Boolean(this.repo) && this.confirmed !== this.contextKey()); }
+  // A folder moved to that no timer has taken up yet is taken up now (refresh), before a
+  // command or an item acts on what the panel holds: after a cd inside the repository the
+  // panel checks the folder, so a write finds no repository; after a move elsewhere it waits.
+  followNow(cx) { if (!this.fixed && this.contextKey() !== this.context) this.refresh(cx); }
   shown() { return this.fixed ? true : logPanelShown() !== false; }
   // What the panel draws for its search for the folder's repository (log-frame.js): the
   // parts read it too. `moved` is set by render, before anything is drawn.
-  get frame() { return logFrame(this); }
+  get frame() { return logFrame({ repo: this.drawnRepo(), notRepo: this.notRepo, read: this.read, moved: this.moved, checking: this.checking }); }
 
   // ---- what the parts call (host)
 
@@ -452,8 +478,12 @@ export default class LogView {
   // items(menu, ctx) → what that menu or toolbar shows now: the model's items this panel does.
   items(menu, ctx) { return menuItems(menu, handled, { fixed: Boolean(this.fixed), ...ctx }); }
 
-  // Runs the item `id` on `target`.
-  run(id, target, cx) { if (handled(id)) ACTIONS[id](this, target, cx); }
+  // Runs the item `id` on `target`, on what the panel holds for the folder shown now
+  // (followNow): a menu may have been open across a cd.
+  run(id, target, cx) {
+    if (!handled(id)) return;
+    this.at(() => { this.followNow(cx); ACTIONS[id](this, target, cx); });
+  }
 
   // An item's tooltip: its reason when it is off, else its name.
   itemTitle(it) {
@@ -470,7 +500,8 @@ export default class LogView {
   // true: selected; false: no such commit in the list; null: dropped for something newer.
   async goTo(text, cx, turn = this.beginJump()) {
     const repo = this.repo;
-    if (!repo) return false;
+    // While the folder is checked there is none to look in: the jump is dropped, not missed.
+    if (!repo) return this.aside ? null : false;
     const live = () => turn === this.jumpTurn && repo === this.repo;
     const r = await resolveCommit(repo.git, repo.root, String(text).trim());
     if (!live()) return null;
@@ -489,15 +520,17 @@ export default class LogView {
   // main.js: the copy's language changed. What a part keeps already worded is made again.
   spoke() { this.details.spoke(); }
 
-  // setBusy(work, cx, repo) takes the repository's write lock for work ({ key, args? },
-  // ui.js takeWrite; `repo` defaults to the panel's) and returns false, changing nothing,
-  // when this panel already writes or any copy holds that repository. setBusy(null, cx)
-  // releases it.
-  // A write aimed at the repository shown (the object itself, as the parts pass it) is
-  // refused while that repository isn't known to hold the folder shown (checking); one a
-  // dialog's request names writes where it says.
-  setBusy(work, cx, repo = this.repo) {
-    if (work && repo === this.repo && this.checking) return false;
+  // setBusy(work, cx, repo, { asked }) takes the repository's write lock for work ({ key,
+  // args? }, ui.js takeWrite; `repo` defaults to the panel's) and returns false, changing
+  // nothing, when this panel already writes or any copy holds that repository.
+  // setBusy(null, cx) releases it.
+  // A write the panel starts itself (a button, a menu item, a key, a script, the VCS
+  // widget) runs on this.repo and nowhere else: none while the folder is checked (this.repo
+  // is null then), none on a record kept from before (a confirmation or a menu open across
+  // a cd). A dialog's request names its repository, confirmed in the dialog (ui.js
+  // serveRequest): `asked`.
+  setBusy(work, cx, repo = this.repo, { asked = false } = {}) {
+    if (work && !asked && !sameRoot(repo, this.repo)) return false;
     let ok = true;
     if (work) ok = takeWrite(this, repo, work);
     else releaseWrite(this);
@@ -508,13 +541,13 @@ export default class LogView {
   // Why no write may start now: this panel's own label, its write on another repository
   // ("Another git operation is running in another repository: …"), another copy's
   // ("Another git operation is running: Committing…"), or null. While the folder shown is
-  // checked (log-frame.js checking) no write starts either, and this says so. The progress
-  // strip reads the lock alone (render).
+  // checked (log-frame.js checking) no write finds a repository either, and this says so,
+  // so the menus' write items show off. The progress strip reads the lock alone (render).
   writeBlock() { return this.checking ? this.t("log.checkingFolder") : writeBlock(this, this.repo); }
 
   // This panel's own write while it runs on the shown repository (its work, whose key says
   // which button spins), else null. The panel follows the focused pane while it writes.
-  writingHere() { return writingOn(this, this.repo) ? this.busy : null; }
+  writingHere() { return writingOn(this, this.drawnRepo()) ? this.busy : null; }
 
   // Reads wait while anyone (this panel included) writes to the shown repository; they
   // run on the "changed" that follows, or the next poll.
@@ -633,13 +666,17 @@ export default class LogView {
       // What is shown is kept under the folder it was found for (confirmed), which after a
       // cd not yet looked up is a folder before it, not the last one shown.
       const left = this.context, kept = this.remember(), from = this.confirmed;
-      if (inRepo({ folder, on }, this.repo)) {
-        // A cd inside the repository shown: its rows, picks, branch limit, filters, strips
-        // and watch (on its git folder) stay, but nothing writes (checking) until the search
-        // below, once the folder has stayed, says which repository holds it: one nested
-        // there (a submodule) takes over. The folder before keeps what it showed too, so
-        // coming back to it shows it at once.
-        moveRecent(this.seen, from, kept, context, SEEN);
+      if (this.ahead) { keepRecent(this.seen, this.ahead.context, this.ahead.was, SEEN); this.ahead = null; }
+      if (inRepo({ folder, on }, this.drawnRepo())) {
+        // A cd inside the repository drawn: its rows, picks, branch limit, filters, strips
+        // and watch (on its git folder) stay, but the panel sets the repository aside, so
+        // nothing reads or writes it (checking), until the search below, once the folder
+        // has stayed, says which repository holds it: one nested there (a submodule) takes
+        // over. The folder before keeps what it showed too, so coming back to it shows it
+        // at once; what this folder showed waits for the search's answer (ahead).
+        const was = moveRecent(this.seen, from, kept, context, SEEN);
+        this.ahead = was ? { context, was } : null;
+        if (this.repo) { this.aside = this.repo; this.repo = null; }
         this.context = context; this.moved = false;
         this.finding.drop();
       } else {
@@ -686,15 +723,23 @@ export default class LogView {
     if (this.lost && this.lostMark != null && this.errorMark === this.lostMark) this.error = null;
     this.lost = false; this.lostMark = null;
     this.notRepo = !top.ok; this.missing = Boolean(top.gone);
+    const ahead = this.ahead?.context === context ? this.ahead.was : null;
+    this.ahead = null;
     if (!top.ok) { this.setRepo(null, cx); this.error = null; this.deleted = null; return; }
-    if (top.root !== this.repo?.root || on !== this.repo?.on) {
-      // Another repository than the one shown (one nested in it, after a cd there): the
-      // strip's words were that one's. The same repository found again keeps them.
-      if (this.repo) { this.error = null; this.writeError = null; }
-      this.setRepo({ git, root: top.root, on, folder }, cx);
+    const drawn = this.drawnRepo(), here = { root: top.root, on };
+    if (!sameRoot(here, drawn)) {
+      // Another repository than the one drawn (one nested in it, after a cd there): the
+      // strip's words were that one's. The same repository found again keeps them. What
+      // the folder showed when last left comes back, if it was this repository's.
+      if (drawn) { this.error = null; this.writeError = null; }
+      if (ahead && sameRoot(ahead.repo, here)) { this.setRepo(null, cx); this.recall(ahead); this.folder = folder; this.watch(this.repo, cx); }
+      else this.setRepo({ git, root: top.root, on, folder }, cx);
+    } else {
+      // The same repository (recalled, found again, or set aside for the check): it reads
+      // and writes again, and its watch goes on, if none goes yet.
+      if (this.aside) { this.repo = this.aside; this.aside = null; }
+      this.watch(this.repo, cx);
     }
-    // The same repository (recalled, or found again): its watch, if none goes yet.
-    else this.watch(this.repo, cx);
     this.confirmed = context;
     this.reload(cx);
     this.note(cx);
@@ -707,10 +752,11 @@ export default class LogView {
   // after taking out the folder come back to, recent.js moveRecent), or null.
   // Kept under the folder the repository was found for (confirmed, refresh).
   remember() {
-    if (!this.confirmed || !this.repo || !this.read || this.notRepo) return null;
+    const repo = this.drawnRepo();
+    if (!this.confirmed || !repo || !this.read || this.notRepo) return null;
     const list = this.list.keep(), branches = this.branches.keep();
     if (!list && !branches) return null;
-    return { repo: this.repo, folder: this.folder, me: this.me, list, branches };
+    return { repo, folder: this.folder, me: this.me, list, branches };
   }
 
   // Back on a folder seen before: its Branch tree and Commit list as they were left, rows
@@ -732,7 +778,7 @@ export default class LogView {
   // Another repository (or none): the branch limit and the selection belonged to the old one.
   setRepo(repo, cx) {
     this.unwatch();
-    this.repo = repo;
+    this.repo = repo; this.aside = null;
     // Kept while no repository is known yet (a move to another folder passes null first);
     // it shows only on its own repository.
     if (repo && this.deleted && !sameRepo(this.deleted.repo, repo)) this.deleted = null;
@@ -749,7 +795,7 @@ export default class LogView {
     // for this repository, and costs nothing of the reads refresh makes right after.
     each(() => cx.spawn(async (cx) => {
       const r = await readMe(repo.git, repo.root);
-      if (repo !== this.repo) return;
+      if (repo !== this.drawnRepo()) return;
       this.me = r.ok && r.email ? r.email : null;
       cx.notify();
     }));
@@ -761,7 +807,9 @@ export default class LogView {
     if (repo.on || this.watching === repo) return;
     this.unwatch();
     this.watching = repo;
-    const live = () => this.watching === repo && this.repo === repo;
+    // Set aside while the folder is checked, the repository is still watched: the poll it
+    // wakes reads nothing then, and the check's answer reads it again.
+    const live = () => this.watching === repo && this.drawnRepo() === repo;
     // A task the host refuses costs the watch only, not the reads refresh makes right after:
     // the poll reads meanwhile, and the next refresh tries the watch again.
     try {
@@ -845,23 +893,33 @@ export default class LogView {
   // `git-tools.<name>`: refresh, log-fetch, log-restore-branch (the Restore notice's
   // button), focus (Herdr sends it when a popup over the panel closes), and the parts'
   // branches-*, details-*, log-* names (see each part).
+  // On what the panel holds for the folder shown now (followNow), with one look at where
+  // that is for the whole command (at).
   command(name, cx) {
-    if (!this.takes(name)) return;
-    if (WRITES.has(name)) this.whenScripted(cx, (cx) => this.route(name, cx));
-    else this.route(name, cx);
+    this.at(() => {
+      this.followNow(cx);
+      if (!this.takes(name)) return;
+      if (WRITES.has(name)) this.whenScripted(cx, (cx) => this.route(name, cx));
+      else this.route(name, cx);
+    });
   }
 
-  // Whether command `name` runs now. main.js asks before it hands one over, so a refused
-  // one opens no VCS Operations popup and reads no script opt-in; route asks again once
-  // that read is back. While the panel waits nothing drawn is this folder's (log-frame.js):
-  // only what acts on no row, pick or repository runs (WAITING_COMMANDS), and the Branch
-  // tree's filter text, which no repository owns. While it checks the folder after a cd,
-  // all but what writes. A refused command is dropped, not kept for later.
+  // Whether command `name` runs now; command asks before a script's write reads its
+  // opt-in, route again once that read is back, and main.js before it opens the VCS
+  // Operations popup. While the panel looks for the folder's repository nothing drawn is
+  // this folder's (log-frame.js waiting): only what acts on no row, pick or repository runs
+  // (WAITING_COMMANDS), and the Branch tree's filter text, which no repository owns. Once
+  // the search has ended without one (not a repository, git not reached) every command
+  // runs, and what needs a repository finds none. While the panel checks the folder after a
+  // cd, all but the VCS Operations popup, whose items would act on none; a write finds no
+  // repository then (aside) and does nothing. A refused command is dropped, not kept.
   takes(name) {
-    const frame = logFrame({ repo: this.repo, notRepo: this.notRepo, read: this.read, moved: this.movedAway(), checking: this.checking });
-    if (frame.waiting) return WAITING_COMMANDS.has(name) || name.startsWith(FILTER_COMMAND);
-    if (frame.checking) return !WRITES.has(name) && name !== "vcs-ops";
-    return true;
+    return this.at(() => {
+      const frame = logFrame({ repo: this.drawnRepo(), notRepo: this.notRepo, read: this.read, moved: this.movedAway(), checking: this.checking });
+      if (frame.waiting && !frame.empty) return WAITING_COMMANDS.has(name) || name.startsWith(FILTER_COMMAND);
+      if (frame.checking) return name !== "vcs-ops";
+      return true;
+    });
   }
 
   route(name, cx) {
@@ -990,7 +1048,10 @@ export default class LogView {
   // widget is only told to follow, as its render does (a timer takes the move up).
   vcsWidget(cx, frame, t, widest) {
     const w = this.widget, here = !frame.waiting && !frame.checking && w.context === this.context;
-    if (here && w.face()) {
+    // The face only on the panel's own repository: a folder the widget last saw in another
+    // (one that has become a submodule since) waits for the widget's own read.
+    const face = here && w.face();
+    if (face && sameRoot(w.repo, this.repo)) {
       return div().id("log-vcs-widget-face").min_w(0)
         // Window px: kept in the px the bar is given, whatever the zoom.
         .on_size_change((size) => { this.widgetWidth = size.width / (settings()?.zoom || 1); })
@@ -999,7 +1060,7 @@ export default class LogView {
     w.catchUp(cx);
     // The widget answered here with nothing to show (no repository, or a read that failed):
     // no place, as the widget itself draws none, rather than a bar that never ends.
-    if (here && w.read) return div().id("log-vcs-widget-none");
+    if (here && w.read && !face) return div().id("log-vcs-widget-none");
     return div().id("log-vcs-widget-wait").flex().w(Math.min(this.widgetWidth ?? WIDGET_WAIT, widest)).h(26).child(waitingBar(t));
   }
 
@@ -1025,13 +1086,9 @@ export default class LogView {
     });
   }
 
-  // One look at where the panel is for the whole frame: location() reads every space, tab
-  // and pane, the frame asks through `frame` and the parts many times, and Herdr cuts a
-  // render off at about 50 ms. Kept only while render runs; anything later asks again.
-  render(cx) {
-    this.here = this.fixed ? null : location();
-    try { return this.draw(cx); } finally { this.here = null; }
-  }
+  // One look at where the panel is for the whole frame (at): the frame asks through
+  // `frame` and the parts many times.
+  render(cx) { return this.at(() => this.draw(cx)); }
 
   draw(cx) {
     this.catchUp(cx);
@@ -1055,20 +1112,22 @@ export default class LogView {
           .when(!this.fixed, (el) => el.child(iconButton("log-hide", "x", t, { title: this.t("log.hide"), onClick: () => toggleLogPanel() }))))
         .child(div().flex_1().min_h(0).child(notice(notRepository(this.folder, this.t, { gone: this.missing }), t)));
     // The strips below are the folder left's until the move is taken up.
-    const gone = !frame.moved && this.deleted && sameRepo(this.deleted.repo, this.repo) ? this.deleted : null;
+    const drawn = this.drawnRepo();
+    const gone = !frame.moved && this.deleted && sameRepo(this.deleted.repo, drawn) ? this.deleted : null;
     // Any write on this repository (or this panel's elsewhere): its name over a moving bar.
-    const writing = this.repo && !frame.moved ? writeBlock(this, this.repo) : null;
+    const writing = drawn && !frame.moved ? writeBlock(this, drawn) : null;
     // The layout pads this block left and right only; the gap above is work-body's own
     // padding, the gap to the status bar is this one. A Log tab is padded by its pane.
     return div().id("log-root").size_full().min_h(0).when(!this.fixed, (el) => el.pb(8))
       .on_size_change((size, cx) => {
-        // The card's border takes 2px of the width.
-        const width = size.width - 2;
+        // Window px, as the size comes, made layout px, as the columns and the toolbar are
+        // worked out in. The card's border takes 2px of the width.
+        const width = size.width / (settings()?.zoom || 1) - 2;
         if (width === this.width) return;
         this.width = width;
         cx.notify();
       })
-      .child(filled.when(Boolean(writing), (el) => el.child(progressBar("log-progress", t, { label: writeName(this, this.repo), title: writing, state: this.progress })))
+      .child(filled.when(Boolean(writing), (el) => el.child(progressBar("log-progress", t, { label: writeName(this, drawn), title: writing, state: this.progress })))
         .when(Boolean(gone), (el) => el.child(this.deletedNote(gone, t))).when(Boolean(this.error) && !frame.moved, (el) => el.child(errorStrip("log-error", this.error ?? "", t, (_e, cx) => { this.error = null; cx.notify(); }))));
   }
 }

@@ -78,7 +78,9 @@ export default class FilesView {
     // first draw, has been seen to get no answer at all in a copy started by switching back
     // to the layout (docs/herdr-mod-platform.md), and this panel's reads have no clock.
     this.enter(cx);
-    cx.timer.after(0, (cx) => this.refresh(cx));
+    // A focus moved before the first draw may be taken up here before render's timer rings,
+    // and that one then finds nothing to do: so this one redraws when refresh moved or read.
+    cx.timer.after(0, (cx) => { if (this.refresh(cx)) cx.notify(); });
     // The watch misses things (a remote space has none at all), so the timer stays on.
     cx.timer.every(POLL, (cx) => this.refresh(cx));
   }

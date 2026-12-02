@@ -110,6 +110,7 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
   const failed = consoleEntry(call({ on: "vps", args: ["pull"], code: 1, stderr: "fatal: no\n" }));
   const quiet = consoleEntry(call({ args: ["branch", "x"] }));
   assert.deepEqual(consoleRows([ok, failed, quiet]), [
+    { kind: "day", at: ok.at },
     { kind: "command", id: ok.id, at: ok.at, root: "/work/app", on: null, text: "git push", failed: false },
     { kind: "output", text: "To origin" },
     { kind: "output", text: "   a..b  main -> main" },
@@ -119,6 +120,23 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
     { kind: "command", id: quiet.id, at: quiet.at, root: "/work/app", on: null, text: "git branch x", failed: false },
   ]);
   assert.deepEqual(consoleRows([]), []);
+}
+
+// A day row goes before the first record and wherever the local day changes, also when a
+// record that started earlier was written after a later one (a long push): the times
+// alone (13:27:35) read as today's.
+{
+  const on = (...parts) => consoleEntry(call({ at: new Date(...parts).getTime(), args: ["branch", String(parts.slice(2).join("-"))] }));
+  const a = on(2026, 10, 13, 13, 27, 35), b = on(2026, 10, 13, 23, 59, 59), c = on(2026, 10, 14, 0, 0, 0);
+  const d = on(2026, 10, 26, 18, 27, 3), e = on(2026, 10, 25, 23, 0, 0);
+  assert.deepEqual(consoleRows([a, b, c, d, e]).map((r) => (r.kind === "day" ? `day ${new Date(r.at).getDate()}` : r.text)), [
+    "day 13", "git branch 13-13-27-35", "git branch 13-23-59-59",
+    "day 14", "git branch 14-0-0-0",
+    "day 26", "git branch 26-18-27-3",
+    "day 25", "git branch 25-23-0-0",
+  ]);
+  const [day] = consoleRows([a]);
+  assert.deepEqual(day, { kind: "day", at: a.at }, "the day row holds the time; the screen words it");
 }
 
 // Writing through a file whose write takes the text it expects to replace (Herdr's

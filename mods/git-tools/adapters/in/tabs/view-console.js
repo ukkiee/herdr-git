@@ -1,7 +1,9 @@
 // Git console tab: every git command git-tools ran that may write (git.js records them,
 // app-files.js keeps them), oldest first: the time, repository, machine and command
-// line, then what git printed, then the exit code when it failed. A space tab, one per
-// space (openConsole):
+// line, then what git printed, then the exit code when it failed. A row with the day
+// (Today, Yesterday or the date) goes before each day's first command: the time alone
+// reads as today's. It is one row as high as the others, so the list's fixed row height
+// and the way to the end stay as they are. A space tab, one per space (openConsole):
 //   herdr-app do tab.new '{"name":"Console","mod":"git-tools","props":{"view":"console"}}'
 // The log is read again when a copy says it grew (the bus's "console" event), or when
 // this copy missed events.
@@ -12,6 +14,7 @@ import { panelFrame, toolbar, spacer, button, notice, skeleton, skeletonSize, Wi
 import { readConsole, CONSOLE_EVENT } from "../../out/app-files.js";
 import { consoleRows } from "../../out/git-console.js";
 import { en, ko } from "../../../core/i18n/messages-console.js";
+import { formatDay } from "../../../core/i18n/i18n.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 const VIEW = "console";
@@ -75,8 +78,14 @@ export default class Console {
     cx.notify();
   }
 
-  drawRow(r, i, t) {
+  // now: the time render started, the "today" of the day rows.
+  drawRow(r, i, t, now) {
     const line = div().id(`console-row-${i}`).h(ROW_H).w_full().min_w(0).flex_none().px(10).flex().items_center().whitespace_nowrap().overflow_hidden();
+    if (r.kind === "day") {
+      return line.gap(8).text_color(t.dim)
+        .child(div().flex_none().font_semibold().child(formatDay(r.at / 1000, this.lang, now)))
+        .child(div().flex_1().min_w(0).h(1).bg(t.border));
+    }
     if (r.kind === "command") {
       const where = `[${repoName(r.root)}${r.on ? ` (${r.on})` : ""}]`;
       return line.gap(6)
@@ -89,12 +98,12 @@ export default class Console {
   }
 
   render() {
-    const t = theme();
+    const t = theme(), now = new Date();
     const body = !this.loaded ? skeleton(t, undefined, this.listSize ??= skeletonSize("console-wait"))
       : this.error ? notice(this.t("console.readFailed", { err: this.error }), t)
       : !this.rows.length ? notice(this.t("console.empty"), t)
       : div().flex_1().min_h(0).w_full().font_family(settings().font_family ?? "JetBrains Mono").text_size(12)
-        .child(this.list.render(this.rows.length, (i) => this.drawRow(this.rows[i], i, t), t));
+        .child(this.list.render(this.rows.length, (i) => this.drawRow(this.rows[i], i, t, now), t));
     const bar = toolbar(t).child(div().pl(4).text_color(t.dim).child(this.t("console.title"))).child(spacer())
       .child(button("console-end", this.t("console.toEnd"), t, { disabled: !this.rows.length || this.atEnd(), onClick: (_e, cx) => this.toEnd(cx) }));
     return panelFrame("console", t).child(bar).child(body);

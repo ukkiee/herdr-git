@@ -131,8 +131,8 @@ mods/git-tools/
 | `core/ports` | `git-port.js` | git 실행기의 꼴: `READ`, `ASK_IN_C`, `outsideRepo`, `missingFolder`, `chunks`, 결과 `{ ok, code, out, err }` |
 | `core/app` | `git-root.js`, `git-status.js`, `git-commit.js`, `git-rollback.js`, `git-snapshot.js`, `git-diff.js`, `git-push.js`, `git-log.js`, `git-log-filter.js`, `git-branch.js`, `git-show.js`(`readLastCommit` 포함) | git 명령을 부르고 결과를 해석한다: 저장소 찾기, 상태, 커밋, Rollback과 그 기록, diff, push, log와 필터, 브랜치, 커밋 보기 |
 | `core/app` | `git-operation.js`, `git-conflict.js`, `git-blocked.js`, `git-smart-stash.js`, `git-smart.js`, `git-stash.js`, `git-reset.js`, `git-rewrite.js`, `git-changes.js`, `git-remote.js`, `git-refs.js`, `git-compare.js`, `git-revision.js`, `git-worktree.js`, `git-heads.js`, `git-patch.js` | Operation in progress 읽기와 merge·rebase·cherry-pick·revert의 실행·판정, 충돌 파일 쓰기, Smart operation(길을 막는 파일과 막힘을 알리는 checkout, 변경을 넣어 두는 stash와 멈춘 요청의 표식, 강제 checkout과 종류별 요청), stash, reset과 하드 전 기록, 히스토리 다시 쓰기, 파일 단위 되돌리기·체리픽, pull·업데이트, 태그·이름 변경·원격, 비교·패치·가져오기, 리비전의 파일과 하위 커밋, 새 워크트리, VCS widget이 보일 브랜치, 로컬 변경의 패치와 패치 적용 |
-| `core/i18n` | `i18n.js`, `messages-*.js` | 언어 판정과 문장(`translator`, `sentence`, `formatTime`), 영역마다 하나인 문구 표 |
-| `adapters/out` | `git.js`, `git-console.js`, `clock.js`, `folder-watch.js`, `app-files.js`, `bus.js`, `lock.js`, `files-data.js` | git 실행기(`makeGit`, `PARALLEL`, `recordWith`), 콘솔 기록의 꼴과 자격 증명 가림, 사본의 git 시계, 폴더 감시와 그 취소, 앱 홈 `git-tools` 폴더의 기록·설정 파일, 버스와 잠금 값, Files panel의 폴더 읽기(`sh`, Windows는 PowerShell)와 git 표시 |
+| `core/i18n` | `i18n.js`, `messages-*.js` | 언어 판정과 문장(`translator`, `sentence`, `formatTime`, `formatDay`), 영역마다 하나인 문구 표 |
+| `adapters/out` | `git.js`, `git-console.js`, `clock.js`, `folder-watch.js`, `app-files.js`, `bus.js`, `lock.js`, `files-data.js` | git 실행기(`makeGit`, `PARALLEL`, `recordWith`, `inConsole`), 콘솔 기록의 꼴과 자격 증명 가림, 사본의 git 시계, 폴더 감시와 그 취소, 앱 홈 `git-tools` 폴더의 기록·설정 파일, 버스와 잠금 값, Files panel의 폴더 읽기(`sh`, Windows는 PowerShell)와 git 표시 |
 | `adapters/in/panels` | `view-commit.js`, `commit-form.js`, `commit-stash-tab.js`, `view-log.js`, `log-branches.js`, `log-list.js`, `log-details.js`, `log-filters.js`, `log-pick.js`, `log-rewrite.js`, `view-files.js`, `view-vcs-widget.js`, `view-log-button.js` | 레이아웃 블록의 화면: Commit panel(양식, Stash 탭), Log panel(Branch tree, Commit list, Commit details, 필터, Cherry-Pick·Revert와 히스토리 편집 처리), Files panel, VCS widget, Git button |
 | `adapters/in/tabs` | `view-diff.js`, `view-console.js`, `view-compare-files.js`, `view-compare-branches.js`, `view-revision-tree.js`, `view-history-tab.js`, `view-update-info.js`, `view-icon-sheet.js` | 탭 화면: Diff tab, Git console, 비교 탭, 리비전의 저장소 보기, 기록, Update Info tab, Icon sheet |
 | `adapters/in/dialogs` | 나머지 `view-*.js`(34개) | 대화상자와 팝업. 팝업은 `view-menu.js`, `view-vcs-popup.js`, `view-vcs-ops.js`, `view-go-to-hash.js`, `view-checkout-ref.js` |
@@ -258,6 +258,14 @@ mods/git-tools/
   - `git-tools.tabs`: git-tools가 연 탭과 옆에 둔 Diff의 창과 그 저장소, `{<pane>: {root, on, claim}}`. 그 창에
     포커스가 있으면 Log panel, Commit panel, VCS widget이 그 저장소를 따른다(아래 "패널이 따르는 저장소").
     닫힌 창의 항목은 다음 기록 때 빠진다.
+- **모듈 변수(예외)**: `git.js`의 `failures`는 위 규칙을 벗어난다. 기록기가 받은 최근 실패 20개마다
+  stderr와 stdout의 첫 줄을 두고, 오류 띠가 "콘솔에서 보기"를 달지 정할 때 읽는다(`inConsole`, 4절
+  "Git console"). 실패를 기억하는 사본과 그 띠를 보이는 사본이 다를 수 있어 인스턴스에 둘 수 없다:
+  대화상자(Push, Rollback, Restore 등)의 쓰기는 패널 사본이 실행하고(`ui.js` `serveRequest`) 띠는
+  대화상자에 뜨며, 실패한 push는 다른 Commit panel의 띠에도 뜬다. 모듈 변수로 두는 것은 잃을 수 있는 것이
+  링크 하나뿐이어서다. 모듈 코드를 사본들이 함께 쓰지 않는 빌드에서는 사본마다 제가 실행한 실패만 보므로,
+  대화상자와 다른 사본이 받은 띠에서 링크가 빠질 뿐 틀린 링크는 생기지 않는다. 그 링크를 위해 공유 값(저장된
+  상태에 남고, 쓸 때마다 창 전체를 다시 그린다)이나 버스 사건을 늘리지 않는다.
 - **패널이 따르는 저장소**: 패널은 포커스된 창의 폴더를 따른다. 포커스가 git-tools가 연 탭(Diff tab,
   비교 탭, 기록, 저장소 보기, Update Info tab, `props.folder`로 연 Commit panel·Log 탭)이나 Diff popup이
   옆에 둔 Diff 창에 있으면 그 저장소를 따르고, 터미널로
@@ -1015,7 +1023,21 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
 - 기록이 늘면 버스로 `console`만 알린다. 기록 자체는 공유 값에 넣지 않는다.
 - URL의 자격 증명은 명령과 출력 모두 `***`로 가린다(`git-console.js`). http(s)는 사용자 부분 전체(토큰을
   사용자 자리에 두는 일이 많다), 다른 프로토콜은 비밀번호만 가린다(`ssh://git@…`의 사용자는 남는다).
-- 모든 실패 띠에 "콘솔에서 보기"가 있어 콘솔 탭을 고르거나 연다.
+- 시각 칸은 시:분:초만이고, 날이 바뀌는 자리(첫 기록 앞 포함)에 날짜 줄 하나를 둔다: 오늘, 어제, 그 밖은
+  날짜. 날짜 줄은 다른 줄과 높이가 같은 한 줄이라 창 목록(WindowedList)의 고정 줄 높이와 끝으로 가기가
+  그대로다. 시각 앞에 날짜를 붙이면 시각 칸 너비가 줄마다 달라져 저장소·명령 칸이 어긋나고, 같은 날짜가
+  줄마다 되풀이된다. 행(`consoleRows`)은 날짜 줄의 시각만 갖고, "오늘"은 그릴 때의 로컬 날짜로 화면이
+  정한다(`formatDay`).
+- 실패 띠의 "콘솔에서 보기"는 콘솔에 그 실패가 있을 때만 있다: 띠의 글에, 기록기가 받은 최근 실패
+  20개 가운데 하나의 stderr 첫 줄이나 stdout 첫 줄이 들어 있을 때(`git.js` `inConsole`, 이 기억은 3절
+  "사본과 상태"의 예외다). 둘 다 보는 것은 띠가 하나만 담을 수 있어서다: 대화상자로 가는 글은 4,000자에서
+  잘려, 길게 출력한 pre-push 훅의 실패는 stdout 앞부분만 남는다. 10자보다 짧은 줄(`error`, `FAILED`)은
+  거의 모든 띠에 맞으므로 기억하지 않는다. 콘솔은 `READ` 읽기를 기록하지 않으므로 그런 읽기의
+  실패, git을 부르기 전 검사의 문장, Files panel의 자체 오류에는 링크가 없다. 링크가 있으면 콘솔이 다른
+  저장소의 지난 실패 같은 엉뚱한 끝을 보인다. 화면마다 띠의 출처를 표시하는 대신 글로 맞추는 이유는,
+  한 띠(Log panel의 띠 등)가 읽기·쓰기·검사 문장을 함께 받아 출처가 자리마다 갈리기 때문이다. `READ`
+  읽기의 실패를 기록하지 않는 이유는, 종료 코드가 답인 읽기(`rev-parse --verify`, `merge-base --is-ancestor`,
+  `config --get` 등)가 많고 주기 읽기가 같은 실패로 기록 파일을 거듭 다시 쓰기 때문이다.
 
 ### VCS widget과 VCS Operations popup
 
@@ -1686,6 +1708,11 @@ mods/git-tools`가 통과한다(그 명령이 없으면 skip으로 적는다). `
   알리지 않는다.
 - Git console은 쓰기 흐름 안에서 `READ` 없이 부르는 읽기도 기록한다. 쓰기 명령마다 기록 파일(최대
   512 KiB)을 다시 쓰고 창을 다시 그리므로, 명령이 많은 동작(Rollback 등)은 한 번에 십수 번 다시 그린다.
+- "콘솔에서 보기"는 글로 맞춘다. 띠가 git의 오류를 담지 않은 우리 문장만 보이면 콘솔에 기록이 있어도
+  링크가 없고, 읽기의 실패라도 최근 실패 20개에서 기억한 첫 줄을 담으면(같은 exec 실패, 같은 진행 문구 등)
+  링크가 있다. 모듈 코드를 사본들이 함께 쓰지 않는 Herdr 빌드에서는 대화상자와 다른 Commit panel이 받은
+  띠에서 링크가 빠진다(3절 "사본과 상태"). 콘솔은 그 기록이 아니라 끝을 보인다. 날짜 줄의 "오늘"은 다시 그릴 때 바뀌므로, 자정을 넘긴 뒤
+  아무것도 다시 그리지 않으면 잠시 어제 날짜를 "오늘"로 보인다.
 - 커밋 리베이스 창의 F2(수정)는 Herdr 전역 키가 먼저 가져갈 수 있다(확인하지 않았다). 셀 더블클릭으로도
   고친다.
 - 히스토리 편집의 Smart dialog는 리베이스의 이름("Git 리베이스 문제", "스마트 리베이스")을 쓴다.

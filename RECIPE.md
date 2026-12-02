@@ -787,7 +787,10 @@ dialog's own (`openDialog` in its file).
   <rev>` keeps the first tree it shows, so folders opened in it stay open. The
   `History up to <rev>` and `Update Info` tabs' `Show more` asked again while its read went
   unanswered adds that page once, whichever answer lands first, and the next page starts
-  after the last commit shown.
+  after the last commit shown. `Console` lists the commands oldest first, each with its
+  time of day (`13:27:35`); a row before each day's first command gives the day:
+  `Today`, `Yesterday` or the date (`11/9/26`, `26. 11. 9.`), by the local day when the
+  tab is drawn.
 
 ## How it behaves
 
@@ -1416,9 +1419,15 @@ The rules and their reasons are in `docs/design.md` (section 4); what a person s
 
 - git's words go in the error strip of the panel or dialog where it happened, and what
   was read before stays. A machine that can't be reached shows the same way; the next
-  poll tries again. Every error strip has `View in Console`, which opens or picks the Git
-  console tab; a console tab it picks reads the log again and shows its end, where the
-  failed command is, even if it was scrolled up (it posts `{ type: "console-end" }`).
+  poll tries again. An error strip has `View in Console` only when the console has the
+  failure: when the strip's text holds the first line of the stderr or of the stdout,
+  10 characters or more, of one of the last 20 failed commands the console recorded
+  (`git.js` `inConsole`). Both, as a dialog's text is cut at 4,000 characters and a
+  pre-push hook that printed at length leaves only its stdout there. The console records
+  no reads made with the `READ` flags, so such a read's failure, a check made before git
+  ran and the Files panel's own errors have none. It opens or picks the Git console tab; a console tab it
+  picks reads the log again and shows its end, where the failed command is, even if it
+  was scrolled up (it posts `{ type: "console-end" }`).
 - On every screen, and in the work the Commit panel runs for a dialog, a git command whose
   answer hasn't come 5 s past its timeout (35 s for a read) is given up on (the Files
   panel's reads aside), so the screen doesn't stay loading for
@@ -1930,7 +1939,7 @@ repositories):
 
 | file | exports |
 |---|---|
-| `git.js` | `makeGit(exec, on, { record, wait })` → `git(cwd, args, { timeout, env })` (`cwd` null: git starts where exec starts programs) → `{ ok, code, out, err }` and `git.read` (with the screen's clock `wait(ms, ring) → stop`, a command whose answer hasn't come 5 s past its timeout is given up on: a read is asked once more, then it is `git did not answer in N s.`; an answer takes its ring back), `PARALLEL` (4: the git commands one runner keeps going at once; the rest wait their turn, and one Herdr refuses for too many execs at once is tried again after one of the runner's own ends, five runs at most), `recordWith(fn)` (the recorder for runners made without one) |
+| `git.js` | `makeGit(exec, on, { record, wait })` → `git(cwd, args, { timeout, env })` (`cwd` null: git starts where exec starts programs) → `{ ok, code, out, err }` and `git.read` (with the screen's clock `wait(ms, ring) → stop`, a command whose answer hasn't come 5 s past its timeout is given up on: a read is asked once more, then it is `git did not answer in N s.`; an answer takes its ring back), `PARALLEL` (4: the git commands one runner keeps going at once; the rest wait their turn, and one Herdr refuses for too many execs at once is tried again after one of the runner's own ends, five runs at most), `recordWith(fn)` (the recorder for runners made without one), `inConsole(text)` (whether `text` holds the first line of the stderr or the stdout, 10 characters or more, of one of the last 20 failed commands a recorder took: an error strip's View in Console) |
 | `git-port.js` | `READ` (the flags of a command that only looks), `chunks(paths, cost?)` (a path list split to fit one command each), `ASK_IN_C` (the C locale for a read told by git's words), `outsideRepo(r)` (whether such a read failed for being outside a repository), `missingFolder(r)` (whether such a read, given the folder with `-C`, failed for the folder not being there) |
 | `git-root.js` | `repoRoot(git, folder)` → `{ ok: true, root }` or `{ ok: false, notRepo, gone, err }` (`gone`, one case of `notRepo`: the folder isn't there; git is given the folder with `-C`, never started in it) |
 | `read-turns.js` | `readTurns({ stuck, now, most })` → `{ start, ask, again, busy, stuck, use, end, drop }` (a screen's repeated read: going only for `stuck` ms after it starts, a newer one may always start, up to `most` going at once through `ask`, the asks past it kept as one that `again` starts once a read ends; an answer is dropped only when a newer one was used), `pageAt(list, skip, page)` (the list with a page read from `skip` after it, or null when the list no longer ends there: a next page answered twice is placed once), `STUCK` (80 s) |
@@ -1948,7 +1957,7 @@ repositories):
 | `git-log.js` | `readLog`, `readRefsState`, `readGitDir(git, root, { own })` (the common git folder, or with `own` the checkout's own), `refsChanged`, `stateChanged(dir, paths)` (a ref, HEAD, an operation's state files or the index moved), `resolveCommit`, `shortenMiddle`, `labelRefs`, `formatCommitTime`, `readNotPicked(git, root, branch)` → `{ ok, err, notPicked: [hash] }` (the branch's commits whose change HEAD has no copy of, `git cherry`'s "+") |
 | `git-branch.js` | `readBranches` (each local branch's `upstream` and `gone`), `trackedBranch(b)` (its upstream, null when gone), `readTags(git, root)` → `{ ok, code, out, err, tags: [name] }`, `readFavorites(git, root)`, `setFavorite(git, root, ref, on)` (the `gittools.favorite` and `gittools.unfavorite` marks), `readMyBranches(git, root)` → `{ ok, code, out, err, email, mine }` (`mine`: branches holding a commit by `user.email`), `checkout`, `checkoutRevision`, `checkBranchName`, `createBranch`, `fetchAll`, `deleteBranch` (refuses a branch checked out in another worktree before recording, `branches.checkedOutElsewhere`; records the branch first and deletes nothing when that fails; a branch it removed comes back as `deleted: { name, hash, upstream }`, `upstream` `{ remote, merge }` or null, read before `branch -D`), `restoreBranch(git, root, { name, hash, upstream })`, `readDeletedBranches(git, root)` → `{ ok, err, branches: [{ name, hash, subject, time, upstream, restorable, reason, msg? }] }` (newest first, at most 50), `restoreBranches(git, root, branches)` → `{ ok, code, out, err, msg?, restored: [{ name, hash }], skipped: [{ name, hash, reason, msg? }], untracked: [{ name, hash, err }] }` (`untracked`: restored branches whose upstream config failed, with git's words) |
 | `git-log-filter.js` | `DATE_PRESETS` (`{ label, key, since }`: `label` is the saved English name, `key` the words), `datePreset(label)`, `dateText(t, { dateLabel, since, until })`, `isDate`, `filterArgs` (`users: [{ name } \| { text }]` besides `user`), `isHash`, `readMe`, `userOf`, `readAuthors(git, root)` → `{ ok, err, authors: [{ name, emails }] }`, `matchAuthors(authors, query)`, `readBranchNames` |
-| `i18n.js` | `LANGS` (`["en", "ko"]`), `pickLang(tags)`, `readAppleLanguages(stdout)`, `readLocaleEnv(stdout)`, `systemLang(platform, read)` (→ `"ko" \| "en"`, or null when it isn't known; `platform` `"macos"`, `"linux"` or `"windows"`, where an empty answer is not known), `TABLES`, `translator(lang, tables?)` → `t(key, args)` (`t.lang`), `sentence(t, msg, text)`, `formatTime(seconds, lang, now?)`, `formatDateTime(seconds, lang)` |
+| `i18n.js` | `LANGS` (`["en", "ko"]`), `pickLang(tags)`, `readAppleLanguages(stdout)`, `readLocaleEnv(stdout)`, `systemLang(platform, read)` (→ `"ko" \| "en"`, or null when it isn't known; `platform` `"macos"`, `"linux"` or `"windows"`, where an empty answer is not known), `TABLES`, `translator(lang, tables?)` → `t(key, args)` (`t.lang`), `sentence(t, msg, text)`, `formatTime(seconds, lang, now?)`, `formatDateTime(seconds, lang)`, `formatDay(seconds, lang, now?)` (`Today`, `Yesterday` or the date) |
 | `messages-<area>.js` | `en` and `ko` (one file per area, see "Words") |
 | `files-data.js` | `PER_FOLDER` (500), `TOTAL` (5000), `SEARCH_LIMIT` (20000), `readFolder(exec, folder, { on, platform, limit, room })` → `{ ok, entries: [{ name, dir }], limited, gone, denied, err }` (`denied`: there but without permission to list or enter it; `sh` only), `readMarks(exec, folder, { on })` → `{ ok, repo: { root, prefix } \| null, marks: { [path]: mark }, err }` (key `""`: the folder itself is inside an untracked or ignored folder), `readSearchList(exec, folder, { on, platform, limit })` → `{ ok, repo, files: [path], limited, err }` (at most `limit` files, inside a repository or not; no submodules), `roomFor(loaded, path, total?)` (a folder's share of `TOTAL`) |
 | `files-tree.js` | `markLookup(marks)` → `{ mark(path), dot(folder) }`, `SEARCH_SHOWN` (200), `rankSearch(files, query, { limit })` → `{ items: [{ path, name, dir }], limited }`, `visibleRows(entries, open, failed?)` → `[{ path, name, folder, depth, open, loading? }]` (a `loading` row under an open folder neither read nor in `failed`), `keepPressed(read, now, open)` → Map (a refresh's folder reads with the unfolded folders read meanwhile; none below a folder that failed), `pressLands(folders, open, path)` → boolean (an unfolded folder's read goes in only while it is open and every folder above it read fine), `failureKey({ folder, error })` → string, `stripFailure(failures, closed)` → `{ show, closed }` (the first folder read failure not closed by hand), `pressFailure(failure, closed)` → `{ show, closed }` (an unfolded folder's failure shows and leaves the closed ones), `moveKey(rows, current, key)` → `{ current, expand, collapse, preview }` (skips `loading` rows) |
@@ -3337,8 +3346,8 @@ in English.
   and encoding are (`ko-KR` and a line break is assumed), whether PowerShell answers
   within the 5 s timeout (a later ask tries again), and whether the display language,
   not the region format, is the one a person expects.
-- No `Intl` in the app's runtime and `toLocale*` ignore the language: `formatTime` and
-  `formatDateTime` write both forms by hand.
+- No `Intl` in the app's runtime and `toLocale*` ignore the language: `formatTime`,
+  `formatDateTime` and `formatDay` write both forms by hand.
 
 **Files panel**
 
@@ -4207,10 +4216,14 @@ commit `main` lacks)
      Files panel showing, nothing opens.
 235. Pick Git Console: a `Console` tab lists the git commands git-tools ran with time,
      repository, command and output, a failure with `Exit code N`; a new commit's commands
-     follow at once.
-236. Make any git-tools action fail: its error strip has View in Console, which opens or
-     picks the Console tab, scrolled to its end: the failed command and its exit code show
-     even if the tab had been scrolled up.
+     follow at once. A `Today` row stands over today's commands, and records from earlier
+     days sit under a row with their date (`Yesterday` for the day before).
+236. Make a git-tools write fail (a commit whose pre-commit hook prints a line and exits
+     1, or a push from the Push dialog whose pre-push hook prints 80 lines and exits 1):
+     its error strip has View in Console, which opens or picks
+     the Console tab, scrolled to its end: the failed command and its exit code show even
+     if the tab had been scrolled up. A read's failure (Refresh a `Compare` tab after
+     deleting one of its branches) shows git's words without View in Console.
 
 **Button and menu icons**
 

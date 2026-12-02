@@ -354,6 +354,9 @@ the system language, restart Herdr. git's own messages are shown as git writes t
 - **A git-tools tab's repository** is followed by the panels only once that tab has
   recorded itself (when it opens, or when it gets the focus); until then they follow the
   space's folder.
+- **Herdr's status bar leaves out the branch** while a git-tools tab is shown or a Diff pane
+  kept beside has the focus: Herdr reads the branch from the focused pane's terminal, and
+  these panes have none. The VCS widget still shows the branch of the repository they show.
 - **Coming back from another layout**, the Log panel, the Commit panel and the VCS widget
   can stay empty for about 6 seconds.
 - **No menu bar menu**: the Git menu is the VCS Operations popup (`cmd-shift-v`), and it

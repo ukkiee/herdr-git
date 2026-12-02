@@ -23,9 +23,10 @@ export const SHOWN_CHARS = 100000;
 export function shareText(text, mark, max = SHARED_CHARS) {
   const s = String(text ?? "");
   if (s.length > max) return cutMiddle(s, max, mark, hideEnds);
-  // Hiding lengthens a user part shorter than ***: what goes over max is cut.
+  // Hiding lengthens a user part shorter than ***: a text it takes over max is cut as a
+  // longer one is, its gap counted in git's characters.
   const hidden = hideCredentials(s);
-  return hidden.length > max ? cutMiddle(hidden, max, mark) : hidden;
+  return hidden.length > max ? cutMiddle(s, max, mark, hideEnds, true) : hidden;
 }
 
 // shownText(text, mark) → git's words as a screen draws them: shareText within SHOWN_CHARS.

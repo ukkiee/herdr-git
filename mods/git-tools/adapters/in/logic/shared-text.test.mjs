@@ -5,6 +5,7 @@
 // included.
 import assert from "node:assert/strict";
 import { shareText, shareAnswer, shownText, shownNote, prepared, SHARED_CHARS, SHOWN_CHARS } from "./shared-text.js";
+import { hideCredentials } from "../../out/git-console.js";
 import { rollbackAnswer } from "../../../core/app/git-rollback.js";
 import { sentence, translator } from "../../../core/i18n/i18n.js";
 
@@ -15,6 +16,25 @@ const leaks = (value) => /SECRET|s3cret/.test(JSON.stringify(value));
 // Every string a msg carries, its cause's too.
 const words = (msg) => [...Object.values(msg?.args ?? {}), ...(msg?.cause ? words(msg.cause) : [])].filter((v) => typeof v === "string");
 const size = (r) => r.err.length + words(r.msg).reduce((n, s) => n + s.length, 0);
+
+// A text within max that hiding takes over it (a user part shorter than ***) is cut as a
+// longer one is: the gap counts git's characters, not what hiding added.
+{
+  const gap = (n) => `<${n}>`;
+  for (const [user, lines] of [["x", 200], ["x", 190], ["xy", 190], ["x", 195]]) {
+    const text = Array.from({ length: lines }, () => `https://${user}@host/repo`).join("\n");
+    assert.ok(text.length <= SHARED_CHARS && hideCredentials(text).length > SHARED_CHARS, JSON.stringify([user, lines]));
+    const s = shareText(text, gap);
+    assert.ok(s.length <= SHARED_CHARS, String(s.length));
+    const [head, omitted, tail] = s.split(/\n<(\d+)>\n/);
+    // Every kept line is whole, its user part hidden: *** stands for `user`.
+    const kept = head.length + tail.length - (head.split("***").length + tail.split("***").length - 2) * (3 - user.length);
+    assert.equal(Number(omitted), text.length - kept, JSON.stringify([user, lines]));
+  }
+  const text = Array.from({ length: 200 }, () => "https://x@host/repo").join("\n");
+  assert.equal(text.length, 3999);
+  assert.match(shareText(text, gap), /\n<401>\n/);
+}
 
 // shareText: a pre-push hook that prints the remote's URL (it gets it as $2) after a long
 // output. The cut keeps the end, so the URL would travel whole: it is hidden first, as the

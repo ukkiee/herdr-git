@@ -53,7 +53,8 @@ export default class StashTab {
   // ---- what the panel asks
 
   // The language changed (main.js): a failure the panel worded is worded again (ui.js reworded).
-  spoke() { for (const [hash, r] of this.files) if (!r.ok) this.files.set(hash, { ...r, err: reworded(r.err, this.host.t) }); }
+  // A stash being read for the first time is null.
+  spoke() { for (const [hash, r] of this.files) if (r && !r.ok) this.files.set(hash, { ...r, err: reworded(r.err, this.host.t) }); }
 
   // any(): the repository has a stash, so the head tabs show.
   any() { return this.stashes.length > 0 && sameRepo(this.repo, this.host.repo); }

@@ -305,28 +305,37 @@ assert.deepEqual(notifyWithoutT('  // notify({ title: "x" })\n  notify(noteText(
 
 // A tab or a panel turns to the system's language after it opens (main.js spoke): a field it
 // gives readFailure's words is given them again there (ui.js reworded), or they stay in the
-// language they came in. A class that extends another has its spoke. Dialogs keep the
-// language they open in.
+// language they came in. Words kept elsewhere (in a Map's entry) need a spoke that rewords
+// something. A class that extends another has its spoke. Dialogs keep the language they open
+// in.
 export function unreworded(text) {
   const found = [], heirs = new Set([...text.matchAll(/\bclass\s+(\w+)\s+extends\b/g)].map((m) => m[1]));
   for (const part of blocks(text).slice(1)) {
     if (heirs.has(part.name)) continue;
     const given = new Set(), again = new Set();
+    let elsewhere = false;
     for (const { line } of part.methods.flatMap((m) => m.lines)) {
       if (comment(line)) continue;
       for (const m of line.matchAll(/\bthis\.([\w$]+)\s*=(?![=>])([^;]*)/g)) {
         if (/\breadFailure\(/.test(m[2])) given.add(m[1]);
         if (/^\s*reworded\(this\.([\w$]+)\b/.exec(m[2])?.[1] === m[1]) again.add(m[1]);
       }
+      if (/\breadFailure\(/.test(line.replace(/\bthis\.[\w$]+\s*=(?![=>])[^;]*/g, ""))) elsewhere = true;
     }
     for (const name of given) if (!again.has(name)) found.push(`${part.name}: this.${name} is not reworded`);
+    const spoke = part.methods.find((m) => m.name === "spoke")?.lines.filter(({ line }) => !comment(line)) ?? [];
+    if (elsewhere && !spoke.some(({ line }) => /\breworded\(/.test(line))) found.push(`${part.name}: readFailure's words kept outside a field are not reworded`);
   }
   return found;
 }
 assert.deepEqual(unreworded("class A {\n  spoke() { this.error = reworded(this.error, this.t); }\n  read(r) { this.error = readFailure(this.t, r); this.info = readFailure(this.t, r); }\n}"), ["A: this.info is not reworded"]);
 assert.deepEqual(unreworded("class B extends A {\n  read(r) { this.error = readFailure(this.t, r); }\n}"), []);
+assert.deepEqual(unreworded("class C {\n  spoke() {}\n  read(h, r) { this.files.set(h, { ...r, err: readFailure(this.t, r) }); }\n}"), ["C: readFailure's words kept outside a field are not reworded"]);
+assert.deepEqual(unreworded("class C {\n  read(h, r) { this.files.set(h, { ...r, err: readFailure(this.t, r) }); }\n}"), ["C: readFailure's words kept outside a field are not reworded"]);
+assert.deepEqual(unreworded("class C {\n  spoke() { for (const [h, r] of this.files) if (r && !r.ok) this.files.set(h, { ...r, err: reworded(r.err, this.t) }); }\n  read(h, r) { this.files.set(h, { ...r, err: readFailure(this.t, r) }); }\n}"), []);
 
-const files = readdirSync(screens, { recursive: true }).filter((p) => p.endsWith(".js") && p !== join("shared", "ui.js"));
+// Paths with "/" on every system: the tabs/ and panels/ checks below read them.
+const files = readdirSync(screens, { recursive: true }).map((p) => p.replaceAll("\\", "/")).filter((p) => p.endsWith(".js") && p !== "shared/ui.js");
 const texts = new Map(files.map((p) => [p, readFileSync(join(screens, p), "utf8")]));
 const shared = preparedFields(texts.values());
 assert.ok(shared.has("error") && shared.has("writeError"), [...shared].join(", "));

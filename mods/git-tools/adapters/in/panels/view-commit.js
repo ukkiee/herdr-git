@@ -34,7 +34,7 @@ import { readGitDir, stateChanged } from "../../../core/app/git-log.js";
 import { readOperation } from "../../../core/app/git-operation.js";
 import { readLastCommit } from "../../../core/app/git-show.js";
 import { buildRows, checkState, toggleIncluded, keepIncluded, folderKeys, parentIndex } from "../../../core/domain/tree.js";
-import { tip, location, watchSettled, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, panelFrame, toolbar, spacer, iconButton, checkbox, row, notice, skeleton, skeletonSize, notRepository, errorStrip, noteBar, WindowedList, logPanelShown, toggleLogPanel, gitButtonPlaced, openMenu, openDialog, takeWrite, releaseWrite, writeBlock, writeName, readBlocked, copyId, progressBar, activeSpaceId, failure, failureOf } from "../shared/ui.js";
+import { tip, location, watchSettled, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, panelFrame, toolbar, spacer, iconButton, checkbox, row, notice, skeleton, skeletonSize, notRepository, errorStrip, noteBar, WindowedList, logPanelShown, toggleLogPanel, gitButtonPlaced, openMenu, openDialog, takeWrite, releaseWrite, writeBlock, writeName, readBlocked, copyId, progressBar, activeSpaceId, failure, readFailure, reworded } from "../shared/ui.js";
 import { sameRepo } from "../../out/lock.js";
 import CommitForm from "./commit-form.js";
 import { openRollback, serveRollback } from "../dialogs/view-rollback.js";
@@ -240,8 +240,9 @@ export default class CommitView {
   // would be gone at once.
   writeFailed(said, cx) { this.writeError = failure(said, this.t); cx.notify(); }
 
-  // The language changed (main.js): the Stash tab words its failures again.
-  spoke() { this.stashTab.spoke(); }
+  // The language changed (main.js): a read failure the panel worded is worded again (ui.js
+  // reworded), and the Stash tab words its own again.
+  spoke() { this.error = reworded(this.error, this.t); this.stashTab.spoke(); }
 
   // A dialog this panel opened asks it to run the write (ui.js serveRequest), so the
   // write and its result outlive the dialog.
@@ -320,7 +321,7 @@ export default class CommitView {
           if (!used) return;
           this.repo = null; this.unwatch();
           this.notRepo = top.notRepo; this.missing = Boolean(top.gone); this.folder = folder;
-          this.error = top.notRepo ? null : failureOf(this.t, top);
+          this.error = top.notRepo ? null : readFailure(this.t, top);
           if (top.notRepo) { this.op = null; this.apply({ hasHead: false, changes: [], unversioned: [] }); }
         };
         // The root is asked for once per folder, and again after a failed read (the
@@ -374,9 +375,9 @@ export default class CommitView {
           // the host refuses for it costs this read nothing: the next read tries again.
           each(() => settleSmartMark(this, repo, op, cx));
           this.apply(status);
-          this.error = last && !last.ok ? failureOf(this.t, last) : op && !op.ok ? failureOf(this.t, op) : null;
+          this.error = last && !last.ok ? readFailure(this.t, last) : op && !op.ok ? readFailure(this.t, op) : null;
         }
-        else this.error = failureOf(this.t, status);
+        else this.error = readFailure(this.t, status);
         this.watch(cx);
         this.stashTab.refresh(cx);
       } finally {

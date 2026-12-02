@@ -64,14 +64,14 @@ export function keepEnds(text, max) {
   return { head: s.slice(0, end), tail: s.slice(start), omitted: charsBetween(s, end, start) };
 }
 
-// cutMiddle(text, max, mark, ends?) → `text`, or when it is over `max` characters its
-// start and end (ends: keepEnds, or hideEnds to hide them too) with the line mark(omitted)
-// between them, all within `max`. mark words the gap in the caller's language; a longer
+// cutMiddle(text, max, mark, ends?, over?) → `text`, or when it is over `max` characters
+// (or `over`: hiding makes it longer than `max`) its start and end (ends: keepEnds, or
+// hideEnds to hide them too) with the line mark(omitted) between them, all within `max`. mark words the gap in the caller's language; a longer
 // count never makes it shorter. Where `max` has no room for that line and something on
 // each side of it, a "…" joins the start and the end instead.
-export function cutMiddle(text, max, mark, ends = keepEnds) {
+export function cutMiddle(text, max, mark, ends = keepEnds, over = false) {
   const s = String(text ?? "");
-  if (s.length <= max) return s;
+  if (s.length <= max && !over) return s;
   if (!(max > 0)) return "";
   const room = max - String(mark(s.length)).length - 1;
   if (room < 3) {

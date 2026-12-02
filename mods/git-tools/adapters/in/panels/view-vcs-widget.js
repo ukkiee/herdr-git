@@ -107,7 +107,9 @@ export class VcsWidget {
     // yet: the block keeps its waiting bar at the width it had instead of shrinking to
     // nothing until the folder comes (catchUp asks again once the reading is over).
     this.pending = !folder && Boolean(loading);
-    if (!folder) { if (!this.pending) this.read = true; return; }
+    // Once Herdr is done without a folder, that is the answer, drawn now: the folder never
+    // came, so the context is unchanged and nothing else redraws the waiting bar.
+    if (!folder) { if (!this.pending && !this.read) { this.read = true; cx.notify(); } return; }
     // A folder moved to is read once it has stayed DWELL ms: one passed through is never read.
     if (this.stay.hold(cx, (cx) => this.refresh(cx))) return;
     // A write running there would be seen half done: read once it ends (catchUp).

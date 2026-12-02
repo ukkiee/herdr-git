@@ -1,6 +1,7 @@
 // node focus-repo.test.mjs: which folder the Log and Commit panels follow, from Herdr's
 // live data (no app, no git).
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { whereFocused, layoutLoading, rememberTab, newPanes, noteOpened, registerTab, isTabScreen, paneRename, ownPaneRename } from "./focus-repo.js";
 
 const space = { id: "s1", active: true, folder: "/home/me/practice", machine: null };
@@ -56,6 +57,15 @@ const tab = (pane) => ({ pane, terminal: null, mod: "git-tools", tab: `tab-${pan
   assert.equal(layoutLoading({ space: { ...space, machine: "box" }, machines: [here("ready"), box("loading")] }), true);
   assert.equal(layoutLoading({ space: { ...space, machine: "box" }, machines: [here("loading"), box("ready")] }), false);
   assert.equal(layoutLoading({ space: { ...space, machine: "box" }, machines: [here("ready")] }), false);
+}
+
+// The VCS widget takes no folder as its answer only once Herdr is done loading, and draws it
+// then: the folder never came, so its context is unchanged and nothing else redraws the
+// waiting bar (render runs on cx.notify and live data, not on a field a timer set).
+{
+  const widget = readFileSync(new URL("../panels/view-vcs-widget.js", import.meta.url), "utf8");
+  assert.match(widget, /this\.pending = !folder && Boolean\(loading\);/);
+  assert.match(widget, /if \(!folder\) \{ if \(!this\.pending && !this\.read\) \{ this\.read = true; cx\.notify\(\); \} return; \}/);
 }
 
 // The record: the panes a tab.new added, and the map kept to the panes still there.

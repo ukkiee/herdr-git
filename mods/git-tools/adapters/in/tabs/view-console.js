@@ -9,27 +9,32 @@
 // Console tab, a layout block (layout.mjs, props.panel). In other layouts it is a space
 // tab, one per space:
 //   herdr-app do tab.new '{"name":"Console","mod":"git-tools","props":{"view":"console"}}'
-// A tool strip on its left: Scroll to End, and Clear All, which hides the lines on this
-// copy only (git-console.js afterClear): the log stays, since every console and View in
-// Console read it.
+// A tool strip on its left: Soft-Wrap, Scroll to End, and Clear All, which hides the lines
+// on this copy only (git-console.js afterClear): the log stays, since every console and
+// View in Console read it.
+// Soft-Wrap is app-wide (the app setting console.softWrap, the bus's "console-wrap" event
+// tells the other consoles). On, long lines are cut into rows that fit the list's width
+// (console-wrap.js), as the list draws every row at one height.
 // The log is read again when a copy says it grew (the bus's "console" event), or when
 // this copy missed events.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, settings } from "herdr";
-import { panelFrame, iconButton, notice, skeleton, skeletonSize, WindowedList, CONSOLE_END, omittedText, readFailure, reworded } from "../shared/ui.js";
-import { readConsole, CONSOLE_EVENT } from "../../out/app-files.js";
+import { panelFrame, iconButton, notice, notify, broadcast, skeleton, skeletonSize, WindowedList, CONSOLE_END, omittedText, readFailure, reworded } from "../shared/ui.js";
+import { readConsole, CONSOLE_EVENT, appSetting, saveAppSetting } from "../../out/app-files.js";
 import { consoleRows, afterClear } from "../../out/git-console.js";
 import { formatDay } from "../../../core/i18n/i18n.js";
 import { spawnOrUndo } from "../logic/later.js";
+import { wrapRows, firstOf, place, TEXT_SIZE, PAD, INDENT, GAP } from "../logic/console-wrap.js";
 import { TOOLS_WIDTH } from "../panels/log-branches.js";
 
 const ROW_H = 20;
+const WRAP_KEY = "console.softWrap";
+const WRAP_EVENT = "console-wrap";
 
 const pad2 = (n) => String(n).padStart(2, "0");
 const clock = (ms) => { const d = new Date(ms); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`; };
-const repoName = (root) => String(root ?? "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || String(root ?? "");
 // The newest record's time, or null: records from several copies may land out of order.
 const newestAt = (entries) => entries.reduce((m, e) => (Number.isFinite(e.at) && (m === null || e.at > m) ? e.at : m), null);
 
@@ -42,14 +47,59 @@ export default class Console {
     this.error = null;
     this.newest = null; // the newest record's time in the last read
     this.clearedAt = null; // Clear All: what newest was then; only later records show
+    this.wrap = false; // Soft-Wrap
+    this.width = 0; // the list's width in layout px, 0 until drawn
+    this.wrapped = null; // { rows, width, shown, from }: this.rows as cut for that width
     this.load(cx);
+    this.loadWrap(cx);
   }
 
   // The language changed (main.js): a failure the console worded is worded again (ui.js reworded).
   spoke() { this.error = reworded(this.error, this.t); }
 
+  // The rows the list draws: this.rows, or with Soft-Wrap on and the width known, its
+  // rows cut to fit (worked out again only when the rows or the width changed).
+  shown() {
+    if (!this.wrap || !this.width) return this.rows;
+    const w = this.wrapped;
+    if (w && w.rows === this.rows && w.width === this.width) return w.shown;
+    const cut = wrapRows(this.rows, this.width);
+    this.wrapped = { rows: this.rows, width: this.width, shown: cut.rows, from: cut.from };
+    return cut.rows;
+  }
+
   // The newest line is in view: new lines keep it so. Scrolled up, the view stays put.
-  atEnd() { return this.list.top >= this.list.limit(this.rows.length); }
+  atEnd() { return this.list.top >= this.list.limit(this.shown().length); }
+
+  // Soft-Wrap turned or the width changed (`change` does it): the row at the top stays at
+  // the top, or the end stays in view.
+  reflow(change, cx) {
+    const end = this.atEnd(), before = this.shown();
+    const top = before === this.rows ? this.list.top : this.wrapped.from[this.list.top] ?? this.rows.length;
+    change();
+    const after = this.shown();
+    this.list.scrollTo(end ? after.length : after === this.rows ? top : firstOf(this.wrapped.from, top), after.length);
+    cx.notify();
+  }
+
+  // Soft-Wrap as saved (at start, and when another console turned it).
+  loadWrap(cx) {
+    cx.spawn(async (cx) => {
+      const on = (await appSetting(WRAP_KEY, false)) === true;
+      if (on !== this.wrap) this.reflow(() => { this.wrap = on; }, cx);
+    });
+  }
+
+  // The Soft-Wrap button: turned here at once, then saved, then the other consoles told.
+  turnWrap(cx) {
+    const on = !this.wrap;
+    this.reflow(() => { this.wrap = on; }, cx);
+    cx.spawn(async () => {
+      const r = await saveAppSetting(WRAP_KEY, on);
+      if (r.ok) broadcast({ type: WRAP_EVENT });
+      else notify({ title: this.t("console.wrapNotSaved"), body: r.err ?? "", level: "error" }, this.t);
+    });
+  }
 
   load(cx) {
     if (this.loading) { this.again = true; return; }
@@ -65,7 +115,7 @@ export default class Console {
         this.error = null;
       } else this.error = readFailure(this.t, { msg: { key: "console.readFailed", args: { err: r.err } } });
       this.loaded = true;
-      if (follow) this.list.scrollTo(this.rows.length, this.rows.length);
+      if (follow) { const n = this.shown().length; this.list.scrollTo(n, n); }
       if (this.again) { this.again = false; this.load(cx); }
       cx.notify();
     });
@@ -74,13 +124,15 @@ export default class Console {
   event(e, cx) {
     // A "changed" without a root stands for events that went unseen: one may be ours.
     if (e.type === CONSOLE_EVENT || (e.type === "changed" && !e.root)) this.load(cx);
+    if (e.type === WRAP_EVENT || (e.type === "changed" && !e.root)) this.loadWrap(cx);
     // Git Console or View in Console (ui.js showConsole) brought this console forward: the
     // end, freshly read.
     if (e.type === CONSOLE_END) { this.toEndNext = true; this.load(cx); }
   }
 
   toEnd(cx) {
-    this.list.scrollTo(this.rows.length, this.rows.length);
+    const n = this.shown().length;
+    this.list.scrollTo(n, n);
     cx.notify();
   }
 
@@ -93,44 +145,54 @@ export default class Console {
     cx.notify();
   }
 
-  // now: the time render started, the "today" of the day rows.
+  // now: the time render started, the "today" of the day rows. The paddings and gaps are
+  // console-wrap.js's, which cuts rows to fit them.
   drawRow(r, i, t, now) {
-    const line = div().id(`console-row-${i}`).h(ROW_H).w_full().min_w(0).flex_none().px(10).flex().items_center().whitespace_nowrap().overflow_hidden();
+    const line = div().id(`console-row-${i}`).h(ROW_H).w_full().min_w(0).flex_none().px(PAD).flex().items_center().whitespace_nowrap().overflow_hidden();
     if (r.kind === "day") {
       return line.gap(8).text_color(t.dim)
         .child(div().flex_none().font_semibold().child(formatDay(r.at / 1000, this.lang, now)))
         .child(div().flex_1().min_w(0).h(1).bg(t.border));
     }
     if (r.kind === "command") {
-      const where = `[${repoName(r.root)}${r.on ? ` (${r.on})` : ""}]`;
-      return line.gap(6)
-        .child(div().flex_none().text_color(t.dim).child(clock(r.at)))
-        .child(div().flex_none().text_color(t.dim).child(where))
+      // A command's later pieces under Soft-Wrap keep its time and place unseen, so their
+      // text starts under its text whatever the font draws them as.
+      const more = r.more === true;
+      return line.gap(GAP)
+        .child(div().flex_none().text_color(t.dim).when(more, (el) => el.opacity(0)).child(clock(r.at)))
+        .child(div().flex_none().text_color(t.dim).when(more, (el) => el.opacity(0)).child(place(r)))
         .child(div().flex_1().min_w(0).truncate().text_color(r.failed ? t.ansi1 : t.foreground).child(r.text));
     }
-    if (r.kind === "exit") return line.pl(26).text_color(t.ansi1).child(this.t("console.exit", { code: r.code }));
-    if (r.kind === "omitted") return line.pl(26).text_color(t.muted).child(omittedText(r.chars, this.t));
-    return line.pl(26).text_color(t.dim).child(div().min_w(0).truncate().child(r.text || " "));
+    if (r.kind === "exit") return line.pl(INDENT).text_color(t.ansi1).child(this.t("console.exit", { code: r.code }));
+    if (r.kind === "omitted") return line.pl(INDENT).text_color(t.muted).child(omittedText(r.chars, this.t));
+    return line.pl(INDENT).text_color(t.dim).child(div().min_w(0).truncate().child(r.text || " "));
   }
 
   // The vertical strip, as the Log panel's Branch tree has (log-branches.js tools).
   tools(t) {
     return v_flex().id("console-tools").flex_none().w(TOOLS_WIDTH).h_full().py(5).gap(2).items_center().border_r(1).border_color(t.border)
+      .child(iconButton("console-wrap", "soft-wrap", t, { title: this.t("console.softWrap"), active: this.wrap, onClick: (_e, cx) => this.turnWrap(cx) }))
       .child(iconButton("console-end", "scroll-end", t, { title: this.t("console.toEnd"), disabled: !this.rows.length || this.atEnd(), onClick: (_e, cx) => this.toEnd(cx) }))
       .child(iconButton("console-clear", "clear", t, { title: this.t("console.clear"), disabled: !this.rows.length, onClick: (_e, cx) => this.clear(cx) }));
   }
 
   render() {
-    const t = theme(), now = new Date();
+    const t = theme(), now = new Date(), rows = this.shown();
     const body = !this.loaded ? skeleton(t, undefined, this.listSize ??= skeletonSize("console-wait"))
       : this.error ? notice(this.error, t)
       : !this.rows.length ? notice(this.t(this.clearedAt === null ? "console.empty" : "console.cleared"), t)
-      : div().flex_1().min_h(0).w_full().font_family(settings().font_family ?? "JetBrains Mono").text_size(12)
-        .child(this.list.render(this.rows.length, (i) => this.drawRow(this.rows[i], i, t, now), t));
+      : div().flex_1().min_h(0).w_full().font_family(settings().font_family ?? "JetBrains Mono").text_size(TEXT_SIZE)
+        .child(this.list.render(rows.length, (i) => this.drawRow(rows[i], i, t, now), t));
     const card = panelFrame("console", t)
       .child(h_flex().id("console-body").flex_1().min_h(0).w_full().items_start()
         .child(this.tools(t))
-        .child(v_flex().flex_1().min_w(0).h_full().min_h(0).child(body)));
+        .child(v_flex().id("console-lines").flex_1().min_w(0).h_full().min_h(0)
+          .on_size_change((size, cx) => {
+            // Window px, as the size comes, made layout px, as console-wrap.js counts in.
+            const width = size.width / (settings()?.zoom || 1);
+            if (width !== this.width) this.reflow(() => { this.width = width; }, cx);
+          })
+          .child(body)));
     // In the Git panel the layout pads the block left and right only: the gap to the status
     // bar is this one, as under the Log panel (view-log.js render). A tab is padded by its pane.
     return this.inPanel ? div().id("console-root").size_full().min_h(0).pb(8).child(card) : card;

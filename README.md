@@ -237,7 +237,7 @@ the system language, restart Herdr. git's own messages are shown as git writes t
   the end of a long one), under a row for each day, with passwords and tokens in URLs
   shown as `***`. An error strip has View in Console when the console has that failure.
   Clear All empties that console only: the log stays for the others and for View in
-  Console.
+  Console. Soft-Wrap cuts long lines to the width, in every console at once.
 
 ### Undo a rollback or a branch delete
 
@@ -409,6 +409,9 @@ the system language, restart Herdr. git's own messages are shown as git writes t
   10 s while you search, so a file made meanwhile shows within about 20 s. Inside or
   outside a repository it searches the first 20,000 files, and submodules aren't in the
   results. The tree shows at most 500 entries per folder and 5,000 in all.
+- **The console's Soft-Wrap counts columns, it doesn't measure**: a monospace font's 0.6
+  em each, a CJK character or emoji two. With a wider terminal font the end of a cut row
+  can be hidden.
 
 ### Git operations
 

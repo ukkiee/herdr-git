@@ -182,6 +182,149 @@ const snapshot = (dir) => Object.fromEntries(names(dir).map((n) => [n, fs.readFi
   assert.deepEqual(snapshot(paths.home), before);
 }
 
+// ---- where the mod goes: a link, or the repository's own mod
+
+// The copy deletes the modules the mod folder has and the repository's mod doesn't, tests
+// among them, so it never lands on the repository's mod.
+
+{
+  // A mod folder that links to the repository's mod.
+  const paths = setup();
+  fs.mkdirSync(`${paths.home}/mods`, { recursive: true });
+  fs.symlinkSync(`${paths.here}/mods/git-tools`, paths.mod);
+  const { herdr, calls } = fakeHerdr(paths.home);
+  const before = snapshot(paths.here);
+  const r = run(paths, herdr);
+  assert.equal(r.code, 1);
+  assert.deepEqual(calls, ["status [quiet]"]);
+  assert.match(r.err.join("\n"), /is a link to this repository's mod/);
+  assert.deepEqual(r.out, ["Nothing was changed."]);
+  assert.deepEqual(snapshot(paths.here), before, "the repository's tests stay");
+}
+
+{
+  // A mod folder that links elsewhere is not written through.
+  const paths = setup();
+  const other = `${paths.home}-other`;
+  put(`${other}/old.js`, "export const old = 1;\n");
+  fs.mkdirSync(`${paths.home}/mods`, { recursive: true });
+  fs.symlinkSync(other, paths.mod);
+  const r = run(paths, fakeHerdr(paths.home).herdr);
+  assert.equal(r.code, 1);
+  assert.match(r.err.join("\n"), /is a link to .*-other/);
+  assert.deepEqual(names(other), ["old.js"]);
+}
+
+{
+  // The repository as the app home: its mods/git-tools is the repository's mod.
+  const paths = setup();
+  put(`${paths.here}/layouts/main.json`, JSON.stringify(main(), null, 2) + "\n");
+  const before = snapshot(paths.here);
+  const r = run({ ...paths, home: paths.here }, fakeHerdr(paths.here).herdr);
+  assert.equal(r.code, 1);
+  assert.match(r.err.join("\n"), /are the same folder or one holds the other/);
+  assert.deepEqual(snapshot(paths.here), before);
+}
+
+{
+  // An app home inside the repository's mod: the mod folder would sit inside the source.
+  const paths = setup();
+  const home = `${paths.here}/mods/git-tools/home`;
+  put(`${home}/layouts/main.json`, JSON.stringify(main(), null, 2) + "\n");
+  const before = snapshot(paths.here);
+  const r = run({ ...paths, home }, fakeHerdr(home).herdr);
+  assert.equal(r.code, 1);
+  assert.match(r.err.join("\n"), /are the same folder or one holds the other/);
+  assert.deepEqual(snapshot(paths.here), before);
+}
+
+{
+  // A repository inside the installed mod: the source would sit inside the mod folder.
+  const paths = setup();
+  const here = `${paths.mod}/repo`;
+  fs.cpSync(paths.here, here, { recursive: true });
+  const before = snapshot(paths.mod);
+  const r = run({ ...paths, here }, fakeHerdr(paths.home).herdr);
+  assert.equal(r.code, 1);
+  assert.match(r.err.join("\n"), /are the same folder or one holds the other/);
+  assert.deepEqual(snapshot(paths.mod), before);
+}
+
+{
+  // A check that can't look (a disk error) stops: it doesn't read as "no folder there".
+  const paths = setup();
+  const failing = { ...fs, statSync: (p, ...rest) => {
+    if (String(p).startsWith(paths.mod)) throw Object.assign(new Error("i/o error"), { code: "EIO" });
+    return fs.statSync(p, ...rest);
+  } };
+  const r = run(paths, fakeHerdr(paths.home).herdr, { useFs: failing });
+  assert.equal(r.code, 1);
+  assert.match(r.err.join("\n"), /^Cannot check .*i\/o error/);
+  assert.deepEqual(r.out, ["Nothing was changed."]);
+  assert.equal(fs.existsSync(paths.mod), false);
+}
+
+{
+  // An app home whose mods is a file: the copy can't make the folder, and says so.
+  const paths = setup();
+  put(`${paths.home}/mods`, "not a folder\n");
+  const r = run(paths, fakeHerdr(paths.home).herdr);
+  assert.equal(r.code, 1);
+  assert.match(r.err.join("\n"), /^Cannot copy to /);
+}
+
+{
+  // A mod folder that links to nothing names what it links to.
+  const paths = setup();
+  fs.mkdirSync(`${paths.home}/mods`, { recursive: true });
+  fs.symlinkSync(`${paths.home}/nowhere`, paths.mod);
+  const r = run(paths, fakeHerdr(paths.home).herdr);
+  assert.equal(r.code, 1);
+  assert.ok(r.err.join("\n").includes(`is a link to ${fs.readlinkSync(paths.mod)}:`), r.err.join("\n"));
+  assert.deepEqual(r.out, ["Nothing was changed."]);
+}
+
+{
+  // An app home whose mods is a link to itself: the check fails, and says so.
+  const paths = setup();
+  fs.symlinkSync(`${paths.home}/mods`, `${paths.home}/mods`);
+  const r = run(paths, fakeHerdr(paths.home).herdr);
+  assert.equal(r.code, 1);
+  assert.match(r.err.join("\n"), /^Cannot check /);
+  assert.deepEqual(r.out, ["Nothing was changed."]);
+}
+
+// The data volume's second name for the same folders, on macOS.
+const dataName = `/System/Volumes/Data${tmp}`;
+if (fs.existsSync(dataName) && fs.statSync(dataName).ino === fs.statSync(tmp).ino) {
+  // The repository as the app home under that other name.
+  const paths = setup();
+  put(`${paths.here}/layouts/main.json`, JSON.stringify(main(), null, 2) + "\n");
+  const before = snapshot(paths.here);
+  const r = run({ ...paths, home: `/System/Volumes/Data${paths.here}` }, fakeHerdr(paths.here).herdr);
+  assert.equal(r.code, 1);
+  assert.match(r.err.join("\n"), /are the same folder or one holds the other/);
+  assert.deepEqual(snapshot(paths.here), before);
+}
+
+// macOS volumes ignore case unless formatted otherwise; the next case needs one that does.
+const caseInsensitive = (() => {
+  const dir = mkdtempSync(`${tmp}/case-probe-`);
+  fs.writeFileSync(`${dir}/a`, "");
+  return fs.existsSync(`${dir}/A`);
+})();
+if (caseInsensitive) {
+  // A repository at <home>/mods/Git-Tools is the mod folder itself on such a volume.
+  const paths = setup();
+  const here = `${paths.home}/mods/Git-Tools`;
+  fs.cpSync(paths.here, here, { recursive: true });
+  const before = snapshot(here);
+  const r = run({ ...paths, here }, fakeHerdr(paths.home).herdr);
+  assert.equal(r.code, 1);
+  assert.match(r.err.join("\n"), /are the same folder or one holds the other/);
+  assert.deepEqual(snapshot(here), before);
+}
+
 // ---- stopping later
 
 // herdr-app check fails: its exit code is the install's, and no layout is written.

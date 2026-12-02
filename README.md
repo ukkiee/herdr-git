@@ -32,7 +32,9 @@ cd herdr-git && node install.mjs
 - on macOS, also puts a Git button and the VCS widget beside the tab bar.
 
 If your `main` layout isn't shaped the way it expects, it says which part is missing and
-changes nothing.
+changes nothing. It also stops, changing nothing, when the app home's `mods/git-tools` is a
+link or this clone's own mod folder (with `HERDR_APP_HOME` set to the clone, say): a copy
+there would delete the clone's tests.
 
 Everything lives in that `git-tools` layout, a copy of Herdr's `main`. Herdr's own layout
 and its Changes and Files panels are left as they are. What the mod runs and writes is

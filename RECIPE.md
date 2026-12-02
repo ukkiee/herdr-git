@@ -1514,14 +1514,20 @@ nothing over. `layout.test.mjs` checks that file's shape, and where the app home
 
 ### Install: `install.mjs`
 
-`node install.mjs`, in order, stopping with `Nothing was changed.` at any of the first three:
+`node install.mjs`, in order, stopping with `Nothing was changed.` at any of the first four:
 
 1. `layouts/main.json` exists in the app home (`$HERDR_APP_HOME`, else
    `~/.config/herdr-app`).
 2. `readMain(fs, from)` (`layout.mjs`) reads it and `toMainGit` accepts it; what is wrong
    goes to stderr.
 3. `herdr-app status` answers (Herdr is running).
-4. Copies `mods/git-tools/` into the app home with `copyChanged(fs, from, to)`
+4. The app home's `mods/git-tools` is not a link, and the folder it is (links above it
+   resolved) is not the repository's `mods/git-tools`, doesn't hold it and doesn't sit
+   inside it, compared as folders (device and inode), so no other path to the same place
+   hides it, a case-only difference included: the copy deletes the modules the
+   repository's mod doesn't have, tests among them. What is wrong, or a check that fails
+   (`Cannot check …`), goes to stderr.
+5. Copies `mods/git-tools/` into the app home with `copyChanged(fs, from, to)`
    (`layout.mjs`) → `{ written, same, removed }`. Tests (`*.test.mjs`) are not copied.
    It writes only the files the app home lacks or holds with other bytes: Herdr reloads
    every copy of the mod each time a file in its folder is saved. Each file to write first
@@ -1533,12 +1539,12 @@ nothing over. `layout.test.mjs` checks that file's shape, and where the app home
    files and anything in a hidden folder. It prints `N files updated, M already the same.`
    (`N files updated, M already the same, K removed.` when it deleted any). Then runs
    `herdr-app check` on the folder and stops with its exit code if it fails.
-5. The first time only: `herdr-app do layout.clone '{"name":"main","as":"git-tools"}'`
+6. The first time only: `herdr-app do layout.clone '{"name":"main","as":"git-tools"}'`
    (so the person's clicks and theme pick come along).
-6. Writes `layouts/git-tools.json` (`writeLayout` in `layout.mjs`), runs
+7. Writes `layouts/git-tools.json` (`writeLayout` in `layout.mjs`), runs
    `herdr-app do layout.switch '{"name":"git-tools"}'`, and stops if Herdr wrote
    `layouts/git-tools.error`, printing it.
-7. Adds the keys of `keys.json` to the app home's `keys.json` (`addKeys`, which merges
+8. Adds the keys of `keys.json` to the app home's `keys.json` (`addKeys`, which merges
    with the pure `mergeKeys`): a key already bound in the same section, `global` or
    `terminal` is left alone and reported. When it adds any, it writes
    `keys.json.<pid>.tmp` next to it and renames that over `keys.json`. Without an

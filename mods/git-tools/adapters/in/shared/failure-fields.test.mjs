@@ -10,9 +10,11 @@
 // of those calls (or another holder), the same field of a host or screen
 // (this.host.writeError), a local given a holder (said = this.error ?? writing), and the
 // parameter of the file's own method a holder is passed to. Each place a holder is read must
-// be one of: an argument of errorStrip, scrollText, notice, failure, failureOf, shownOnce,
-// writeFailed, fail, Boolean or the file's own method; a test (if, !, ?, &&, ||, ===, !==);
-// their shown or inConsole (a getter may give their text); or what another holder is given.
+// be one of: a test (if, !, a ?: condition, the left of &&, ===, !==); their shown or
+// inConsole (a getter may give their text); or a value (as it is, or given on by ||, ??, &&
+// or ?:) that is an argument of errorStrip, scrollText, notice, failure, failureOf,
+// shownOnce, reworded, writeFailed, fail, Boolean or the file's own method, or what another
+// holder is given. Never in a string: a template's ${…} or beside a +.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -21,8 +23,8 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const screens = join(here, "..");
 
-const DRAWS = new Set(["errorStrip", "scrollText", "notice", "failure", "failureOf", "shownOnce", "writeFailed", "fail", "Boolean", "if", "while"]);
-const PREPARE = /\b(failure|failureOf|shownOnce|readFailure)\(/;
+const DRAWS = new Set(["errorStrip", "scrollText", "notice", "failure", "failureOf", "shownOnce", "reworded", "writeFailed", "fail", "Boolean", "if", "while"]);
+const PREPARE = /\b(failure|failureOf|shownOnce|readFailure|reworded)\(/;
 const comment = (line) => /^\s*\/\//.test(line);
 
 // The line with what its strings say blanked out, so a word inside one ("branch-new-reason")
@@ -62,15 +64,27 @@ function callAround(line, at) {
   return null;
 }
 
+// Whether the end of `before` (a line, its strings blanked) is inside a template's ${…}.
+function inTemplate(before) {
+  for (let i = before.length - 1, depth = 0; i >= 0; i--) {
+    if (before[i] === "}") depth++;
+    else if (before[i] === "{") { if (depth === 0) return before[i - 1] === "$"; depth--; }
+  }
+  return false;
+}
+
 // What a place that reads a holder does with it: "ok", or why not. methods: the file's own
 // methods, whose parameters are checked as holders where a holder is passed.
 export function readKind(line, at, length, methods = new Map()) {
   const before = line.slice(0, at), after = line.slice(at + length);
+  if (inTemplate(before) || /^\s*\+(?!\+)/.test(after) || /(?<!\+)\+=?\s*$/.test(before)) return "used in a string";
   if (/^\s*(=(?![=>])|\?\?=)/.test(after)) return "ok";
   if (/^\??\.(shown|inConsole)\b/.test(after)) return "ok";
   // A getter may give the words as they came, for a comparison (view-log.js error).
   if (/^\??\.text\b/.test(after) && /^\s*get\s+[\w$]+\(\)/.test(line)) return "ok";
-  if (/^\s*(&&|\|\||===|!==|\?(?![?.]))/.test(after) || /(!|&&|\|\||===|!==)\s*$/.test(before)) return "ok";
+  // A test reads only whether it holds words. || and ?? give it on when it does, as does &&
+  // after something else: the call around them takes it.
+  if (/^\s*(&&|===|!==|\?(?![?.]))/.test(after) || /(!|===|!==)\s*$/.test(before)) return "ok";
   if (/^\s*\?\?/.test(after) && /\b(?:const|let)\s+[^=]*=\s*$/.test(before.replace(/,\s*[\w$]+\s*=\s*[^,]*$/, (m) => m))) return "ok";
   if (/(?:^|[\s,(])[\w$]+\s*=\s*$/.test(before) || /\bthis\.[\w$]+\s*=\s*$/.test(before)) return "ok";
   const decl = line.match(/^\s{2}(?:async\s+)?[\w$]+\(([^)]*)\)\s*\{/);
@@ -122,7 +136,7 @@ function givesHolder(value, holder) {
   if (!holder) return false;
   for (const m of value.matchAll(holder)) {
     const at = m.index + m[0].length - m[1].length, after = value.slice(at + m[1].length);
-    if (!callAround(value, at) && !/^\s*(\?(?![?.])|&&|\|\||===|!==)/.test(after) && !/(!|===|!==)\s*$/.test(value.slice(0, at)) && !/^\??\./.test(after)) return true;
+    if (!callAround(value, at) && !/^\s*(\?(?![?.])|&&|===|!==)/.test(after) && !/(!|===|!==)\s*$/.test(value.slice(0, at)) && !/^\??\./.test(after)) return true;
   }
   return false;
 }
@@ -216,6 +230,15 @@ export function misuses(text, shared = new Set()) {
   assert.deepEqual(misuses(host, new Set(["writeError"])), ["Part 2: this.host.writeError passed to child()"]);
   const notify = "class A {\n  read(r) { this.error = failureOf(this.t, r); notify({ title: \"x\", body: this.error }); }\n}";
   assert.equal(misuses(notify).length, 1, String(misuses(notify)));
+  // || gives the words on, ?: too: only a call that draws them may take what comes out.
+  const either = (code) => misuses(`class A {\n  read(r) { this.error = failureOf(this.t, r); }\n  render(t) { ${code} }\n}`);
+  assert.deepEqual(either('return div().child(this.error || "");'), ["A 3: this.error passed to child()"]);
+  assert.deepEqual(either('return div().child(this.busy ? "" : this.error);'), ["A 3: this.error passed to child()"]);
+  assert.deepEqual(either('const said = this.error || this.note; return div().child(said);'), ["A 3: said passed to child()"]);
+  assert.deepEqual(either('return notice(`${this.error}`, t);'), ["A 3: this.error used in a string"]);
+  assert.deepEqual(either('return notice("x" + this.error, t);'), ["A 3: this.error used in a string"]);
+  assert.deepEqual(either('return notice(this.error + "x", t);'), ["A 3: this.error used in a string"]);
+  assert.deepEqual(either('if (this.error || this.busy) return notice(this.error || "", t); return this.error && !this.busy ? errorStrip("e", this.error, t) : null;'), []);
 }
 
 // A field that holds prepared words is given them prepared, never git's words as a string: a
@@ -247,27 +270,61 @@ assert.deepEqual(rawFailures("class A {\n  a(r) { this.error = failureOf(this.t,
 assert.deepEqual(rawFailures("class A {\n  set error(v) { this.strip = failure(v, this.t); }\n  b(r) { this.strip = null; this.error = r.err; }\n}"), []);
 
 // A notification is made in the screen's language, its gap's line too: every call of ui.js
-// notify passes the t its words were made in. After an await the screen's speakAs is over,
-// and words() would give that line in English.
+// notify passes, as its second argument, the t its words were made in (t, tr, this.t,
+// host.t). After an await the screen's speakAs is over, and words() would give that line in
+// English. A call may run over lines and end in a comma.
+const T_ARG = /^(?:[\w$]+\.)*(?:t|tr)$/;
 export function notifyWithoutT(text) {
   const found = [];
-  text.split("\n").map(blankStrings).forEach((line, i) => {
-    if (comment(line)) return;
-    for (const m of line.matchAll(/(?<![.\w$])notify\(/g)) {
-      let depth = 0, top = 0, end = -1;
-      for (let j = m.index + 6; j < line.length && end < 0; j++) {
-        const c = line[j];
-        if (c === "(" || c === "{" || c === "[") depth++;
-        else if (c === ")" || c === "}" || c === "]") { depth--; if (depth === 0) end = j; }
-        else if (c === "," && depth === 1) top++;
-      }
-      if (end < 0 || top === 0) found.push(`${i + 1}: ${line.trim().slice(0, 80)}`);
+  const code = text.split("\n").map((line) => (comment(line) ? "" : blankStrings(line).replace(/\/\/.*$/, ""))).join("\n");
+  for (const m of code.matchAll(/(?<![.\w$])notify\(/g)) {
+    const args = [""];
+    let depth = 0, closed = false;
+    for (let j = m.index + 6; j < code.length && !closed; j++) {
+      const c = code[j];
+      if (c === "(" || c === "{" || c === "[") { if (depth++ === 0) continue; }
+      else if (c === ")" || c === "}" || c === "]") { if (--depth === 0) { closed = true; continue; } }
+      else if (c === "," && depth === 1) { args.push(""); continue; }
+      args[args.length - 1] += c;
     }
-  });
+    const given = args.map((a) => a.trim());
+    if (given.at(-1) === "") given.pop();
+    if (!closed || given.length < 2 || !T_ARG.test(given[1])) {
+      const n = code.slice(0, m.index).split("\n").length;
+      found.push(`${n}: ${text.split("\n")[n - 1].trim().slice(0, 80)}`);
+    }
+  }
   return found;
 }
 assert.deepEqual(notifyWithoutT('  if (r) notify({ title: t("a", { n }), body: "x, y" }, t);'), []);
 assert.equal(notifyWithoutT('  if (r) notify({ title: t("a", { n }), body: "x, y" });').length, 1);
+assert.deepEqual(notifyWithoutT('  notify(\n    { title: t("a"), level: "info" },\n    this.host.t,\n  );'), []);
+assert.deepEqual(notifyWithoutT('  notify({ title: t("x") },);'), ['1: notify({ title: t("x") },);']);
+assert.equal(notifyWithoutT('  notify(n, level);').length, 1);
+assert.deepEqual(notifyWithoutT('  // notify({ title: "x" })\n  notify(noteText(host.t, n), host.t);'), []);
+
+// A tab or a panel turns to the system's language after it opens (main.js spoke): a field it
+// gives readFailure's words is given them again there (ui.js reworded), or they stay in the
+// language they came in. A class that extends another has its spoke. Dialogs keep the
+// language they open in.
+export function unreworded(text) {
+  const found = [], heirs = new Set([...text.matchAll(/\bclass\s+(\w+)\s+extends\b/g)].map((m) => m[1]));
+  for (const part of blocks(text).slice(1)) {
+    if (heirs.has(part.name)) continue;
+    const given = new Set(), again = new Set();
+    for (const { line } of part.methods.flatMap((m) => m.lines)) {
+      if (comment(line)) continue;
+      for (const m of line.matchAll(/\bthis\.([\w$]+)\s*=(?![=>])([^;]*)/g)) {
+        if (/\breadFailure\(/.test(m[2])) given.add(m[1]);
+        if (/^\s*reworded\(this\.([\w$]+)\b/.exec(m[2])?.[1] === m[1]) again.add(m[1]);
+      }
+    }
+    for (const name of given) if (!again.has(name)) found.push(`${part.name}: this.${name} is not reworded`);
+  }
+  return found;
+}
+assert.deepEqual(unreworded("class A {\n  spoke() { this.error = reworded(this.error, this.t); }\n  read(r) { this.error = readFailure(this.t, r); this.info = readFailure(this.t, r); }\n}"), ["A: this.info is not reworded"]);
+assert.deepEqual(unreworded("class B extends A {\n  read(r) { this.error = readFailure(this.t, r); }\n}"), []);
 
 const files = readdirSync(screens, { recursive: true }).filter((p) => p.endsWith(".js") && p !== join("shared", "ui.js"));
 const texts = new Map(files.map((p) => [p, readFileSync(join(screens, p), "utf8")]));
@@ -282,6 +339,12 @@ assert.ok(makers >= 20, String(makers));
 }
 
 assert.deepEqual([...texts].flatMap(([p, text]) => rawFailures(text).map((m) => `${p} ${m}`)), []);
+
+{
+  const turning = [...texts].filter(([p]) => /^(tabs|panels)\//.test(p));
+  assert.ok(turning.filter(([, text]) => /\breadFailure\(/.test(text)).length >= 8);
+  assert.deepEqual(turning.flatMap(([p, text]) => unreworded(text).map((m) => `${p} ${m}`)), []);
+}
 
 {
   const users = [...texts].filter(([, text]) => /import \{[^}]*\bnotify\b[^}]*\} from "[./]*shared\/ui\.js"/.test(text));

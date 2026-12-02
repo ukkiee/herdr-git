@@ -370,8 +370,19 @@ export const failureOf = (tr, r, key) => failure(sentence(tr, r?.msg, r?.err) ||
 export const shownOnce = (text, tr) => failure(text, tr, false);
 
 // readFailure(tr, r, key?) → shownOnce for a read's result r: sentence(tr, r.msg, r.err), or
-// tr(key) when that has no words.
-export const readFailure = (tr, r, key) => shownOnce(sentence(tr, r?.msg, r?.err) || (key ? words(tr)(key) : ""), tr);
+// tr(key) when that has no words. Words the screen made (r.msg, key) can be made again in
+// another language (reworded); git's words alone stay as they were prepared.
+export function readFailure(tr, r, key) {
+  const said = shownOnce(sentence(tr, r?.msg, r?.err) || (key ? words(tr)(key) : ""), tr);
+  const ours = typeof r?.msg?.key === "string" ? { msg: r.msg } : !r?.err && key ? {} : null;
+  return said && ours ? { ...said, reword: (tr) => readFailure(tr, ours, key) } : said;
+}
+
+// reworded(said, tr) → readFailure's `said` made again in tr's language when the screen made
+// its words, else `said` as it is. For a tab's or a panel's spoke (main.js): one opens in the
+// language last remembered and turns to the system's once it is read, maybe after a read
+// failed.
+export const reworded = (said, tr) => (typeof said?.reword === "function" ? said.reword(tr) : said);
 
 // askOwner(screen, action, args, who, cx, done)
 //   From a dialog (screen.owner, screen.bus). done(r, cx) gets the panel's answer
@@ -450,9 +461,11 @@ export function serveRequest(screen, e, label, work, cx) {
     // here leaves it alone and a failure comes with this repository's folder name.
     const err = r.ok ? null : sentence(tr, r.msg, r.err) || tr("ui.gitFailed");
     const has = !r.ok && inConsole(err);
+    // The dialog's answer first: it waits for it, and if preparing the strip ran past the
+    // step's time, the dialog still has its answer.
+    answer({ ok: r.ok, moved: r.moved, err: r.ok ? "" : err, msg: r.ok ? undefined : r.msg, inConsole: has });
     if (sameRepo(repo, screen.repo)) screen.writeFailed(failure(err, tr, has), cx);
     else if (err) screen.writeFailed(failure(fromRepo(screen, repo, err), tr, has), cx);
-    answer({ ok: r.ok, moved: r.moved, err: r.ok ? "" : err, msg: r.ok ? undefined : r.msg, inConsole: has });
     cx.notify();
   });
 }

@@ -11,7 +11,7 @@
 
 import { div } from "gpui-kit";
 import { theme, settings, spaces, panes, run } from "herdr";
-import { panelFrame, toolbar, spacer, button, notice, skeleton, skeletonSize, WindowedList, MOD, CONSOLE_END, omittedText, shownOnce } from "../shared/ui.js";
+import { panelFrame, toolbar, spacer, button, notice, skeleton, skeletonSize, WindowedList, MOD, CONSOLE_END, omittedText, readFailure, reworded } from "../shared/ui.js";
 import { readConsole, CONSOLE_EVENT } from "../../out/app-files.js";
 import { consoleRows } from "../../out/git-console.js";
 import { en, ko } from "../../../core/i18n/messages-console.js";
@@ -47,6 +47,9 @@ export default class Console {
     this.load(cx);
   }
 
+  // The language changed (main.js): a failure the tab worded is worded again (ui.js reworded).
+  spoke() { this.error = reworded(this.error, this.t); }
+
   // The newest line is in view: new lines keep it so. Scrolled up, the view stays put.
   atEnd() { return this.list.top >= this.list.limit(this.rows.length); }
 
@@ -59,7 +62,7 @@ export default class Console {
       const follow = this.atEnd() || this.toEndNext;
       this.toEndNext = false;
       if (r.ok) { this.rows = consoleRows(r.entries); this.error = null; }
-      else this.error = shownOnce(this.t("console.readFailed", { err: r.err }), this.t);
+      else this.error = readFailure(this.t, { msg: { key: "console.readFailed", args: { err: r.err } } });
       this.loaded = true;
       if (follow) this.list.scrollTo(this.rows.length, this.rows.length);
       if (this.again) { this.again = false; this.load(cx); }

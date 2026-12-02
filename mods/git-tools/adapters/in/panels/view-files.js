@@ -28,7 +28,7 @@ import { h_flex, v_flex, Editor, EditorState, InputState, Input } from "gpui-bas
 import { exec, theme, settings, readTextFile, window as hostWindow } from "herdr";
 import { readFolder, readMarks, readSearchList, roomFor, PER_FOLDER, TOTAL, SEARCH_LIMIT } from "../../out/files-data.js";
 import { markLookup, visibleRows, keepPressed, pressLands, stripFailure, pressFailure, failureKey, rankSearch, moveKey, SEARCH_SHOWN } from "../logic/files-tree.js";
-import { tip, location, watchSettled, ICON, icon, uiGlyph, fileGlyph, folderGlyph, darkLook, panelFrame, toolbar, iconButton, row, notice, skeleton, skeletonSize, errorStrip, WindowedList, openMenu, readFailure } from "../shared/ui.js";
+import { tip, location, watchSettled, ICON, icon, uiGlyph, fileGlyph, folderGlyph, darkLook, panelFrame, toolbar, iconButton, row, notice, skeleton, skeletonSize, errorStrip, WindowedList, openMenu, readFailure, reworded } from "../shared/ui.js";
 import { oneTimer, dwell, each, spawnOrUndo } from "../logic/later.js";
 import { openDiff } from "../tabs/view-diff.js";
 import { moveRecent } from "../logic/recent.js";
@@ -87,6 +87,9 @@ export default class FilesView {
 
   where() { return location(); }
   contextKey() { const { folder, on, space } = this.where(); return JSON.stringify([folder, on, space]); }
+
+  // The language changed (main.js): a failure the panel worded is worded again (ui.js reworded).
+  spoke() { this.listedError = reworded(this.listedError, this.t); }
 
   // What the panel shows of one folder, emptied when it moves to another.
   reset() {

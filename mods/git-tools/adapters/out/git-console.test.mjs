@@ -163,6 +163,72 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
   assert.equal(hideCredentials(`key ${hex} https://bot:tok@example.com/r`), `key ${hex} https://***@example.com/r`);
 }
 
+// Each part of a text is read about once: native searches over it read a few times its
+// length, on a line of URLs with no credentials and an @ after them too (looked for back from
+// each URL, it was read again for each). The app's engine has no JIT, so what is read counts.
+{
+  const counted = (fn) => {
+    const { indexOf, lastIndexOf } = String.prototype;
+    let read = 0;
+    String.prototype.indexOf = function (s, from = 0) { const r = indexOf.call(this, s, from); read += (r < 0 ? this.length : r) - Math.max(0, from); return r; };
+    String.prototype.lastIndexOf = function (s, from = Infinity) { const r = lastIndexOf.call(this, s, from); read += Math.min(from, this.length - 1) - Math.max(r, 0); return r; };
+    try { fn(); } finally { String.prototype.indexOf = indexOf; String.prototype.lastIndexOf = lastIndexOf; }
+    return read;
+  };
+  const lines = {
+    plain: `${"a://b ".repeat(10000)}x@y`,
+    json: `${'"url":"https://api.example.com/r/1","html_url":"https://example.com/r/1",'.repeat(800)}"email":"a@b.c"`,
+    // npm's log: scoped packages (@babel/core) first, then thousands of plain ones.
+    npm: `${"GET 200 https://registry.npmjs.org/@babel%2fcore 12ms\n".repeat(70)}${"GET 200 https://registry.npmjs.org/lodash 3ms\n".repeat(1500)}GET 200 https://registry.npmjs.org/@types%2fnode\n`,
+  };
+  for (const [name, text] of Object.entries(lines)) {
+    let out;
+    const read = counted(() => { out = hideCredentials(text); });
+    assert.equal(out, text, name);
+    assert.ok(read < 4 * text.length, `${name}: ${read} read for ${text.length}`);
+  }
+  // A commit message's argument is hidden only where it shows, its first line's start.
+  const message = `see https://bot:tok@example.com/r ${"https://example.com/docs ".repeat(40000)}x@y`;
+  let command;
+  const read = counted(() => { command = consoleEntry(call({ args: ["commit", "-m", message] })).command; });
+  assert.equal(command, "git commit -m 'see https://***@example.com/r https://example.com/docs https…'");
+  assert.ok(read < 2 * message.length, String(read));
+}
+
+// Hiding lengthens a user part shorter than ***: a part that grows past its share gives up
+// a hidden user part whole, and the gap counts git's characters between where the two
+// parts end in git's text, not the ones hiding pushed out.
+{
+  const s = Array.from({ length: 1000 }, () => "https://x@h/y").join(" ");
+  const e = consoleEntry(call({ stdout: s }));
+  const [head, tail] = e.output.split("\n");
+  const back = (part) => part.replaceAll("***", "x");
+  assert.ok(s.startsWith(back(head)) && s.endsWith(back(tail)));
+  assert.equal(e.omitted.chars, s.length - back(head).length - back(tail).length);
+  assert.equal(e.omitted.chars, 10501);
+  // On random texts: where each part ends in the text is found by hiding each of its starts
+  // and ends (not for a part cut inside a user part, which no whole start or end hides to).
+  const pieces = ["https://x@h/y", "https://ab@h", "ssh://g:p@h", "a://b", "x@y", " ", "\n", "😀"];
+  let seed = 11, checked = 0;
+  const next = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+  for (let i = 0; i < 300; i++) {
+    let text = "";
+    for (let j = 5 + next(30); j > 0; j--) text += pieces[next(pieces.length)];
+    for (const max of [12, 25, 40, 70]) {
+      const cut = hideEnds(text, max);
+      assert.ok(cut.head.length + cut.tail.length <= max, JSON.stringify([text, max]));
+      if (!cut.omitted) continue;
+      let p = text.length, q = 0;
+      while (p >= 0 && hideCredentials(text.slice(0, p)) !== cut.head) p--;
+      while (q <= text.length && hideCredentials(text.slice(q)) !== cut.tail) q++;
+      if (p < 0 || q > text.length) continue;
+      assert.equal(cut.omitted, text.slice(p, q).replace(/[\ud800-\udbff][\udc00-\udfff]/g, "_").length, JSON.stringify([text, max]));
+      checked++;
+    }
+  }
+  assert.ok(checked > 300, String(checked));
+}
+
 // A command line of many paths is cut at 4,000 characters, its start kept: the command
 // and its first paths say what ran.
 {

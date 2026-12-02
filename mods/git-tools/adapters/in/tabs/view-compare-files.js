@@ -22,7 +22,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, Editor, EditorState } from "gpui-base";
 import { exec, theme, settings, readTextFile } from "herdr";
-import { tip, ROW, ICON, uiGlyph, fileGlyph, folderGlyph, darkLook, row, toolbar, spacer, iconButton, notice, skeleton, skeletonSize, errorStrip, openMenu, openTab, openDiffPopup, broadcast, takeWrite, releaseWrite, writeBlock, appCopyId, sentence, failureOf, WindowedList, panelFrame, readFailure, shownOnce } from "../shared/ui.js";
+import { tip, ROW, ICON, uiGlyph, fileGlyph, folderGlyph, darkLook, row, toolbar, spacer, iconButton, notice, skeleton, skeletonSize, errorStrip, openMenu, openTab, openDiffPopup, broadcast, takeWrite, releaseWrite, writeBlock, appCopyId, sentence, failureOf, WindowedList, panelFrame, readFailure, shownOnce, reworded } from "../shared/ui.js";
 import { makeGit } from "../../out/git.js";
 import { readTurns } from "../logic/read-turns.js";
 import { buildRows } from "../../../core/domain/tree.js";
@@ -187,6 +187,9 @@ function statusColor(status, t) {
 }
 
 export default class CompareFiles {
+  // The language changed (main.js): a failure the tab worded is worded again (ui.js reworded).
+  spoke() { this.error = reworded(this.error, this.t); }
+
   init(p, cx) {
     this.mode = ["working", "local", "versions"].includes(p.mode) ? p.mode : "local";
     this.repo = p.root ? { root: p.root, on: p.on ?? null } : null;
@@ -217,7 +220,7 @@ export default class CompareFiles {
   // tab on "Loading…" nor Refresh from reading (read-turns.js). An answer older than one
   // shown already is dropped.
   load(cx) {
-    if (!this.repo) { this.files = []; this.error = this.t("dialogs.diff.noFileTab"); return; }
+    if (!this.repo) { this.files = []; this.error = readFailure(this.t, { msg: { key: "dialogs.diff.noFileTab" } }); return; }
     const turn = this.reads.start();
     const { root } = this.repo;
     cx.spawn(async (cx) => {
@@ -397,7 +400,7 @@ export class FileDiff extends DiffView {
   load(cx) {
     if (this.closed) return;
     if (this.loading) { this.again = true; return; }
-    if (!this.root || !this.path || !this.from) { this.result = { ok: false }; this.error = this.t("dialogs.diff.noFileTab"); return; }
+    if (!this.root || !this.path || !this.from) { this.result = { ok: false }; this.error = readFailure(this.t, { msg: { key: "dialogs.diff.noFileTab" } }); return; }
     this.loading = true; this.again = false;
     spawnOrUndo(cx, () => { this.loading = false; }, async (cx) => {
       try {

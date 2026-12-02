@@ -25,7 +25,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { exec, theme, settings, panes } from "herdr";
-import { openTab, openDiffPopup, splitPane, close, watchSettled, notice, skeleton, skeletonSize, iconButton, errorStrip, spacer, fileGlyph, darkLook, WindowedList, notify, readFailure, shownOnce } from "../shared/ui.js";
+import { openTab, openDiffPopup, splitPane, close, watchSettled, notice, skeleton, skeletonSize, iconButton, errorStrip, spacer, fileGlyph, darkLook, WindowedList, notify, readFailure, shownOnce, reworded } from "../shared/ui.js";
 import { oneTimer, spawnOrUndo } from "../logic/later.js";
 import { popupExits } from "../logic/diff-popup.js";
 import { makeGit } from "../../out/git.js";
@@ -159,13 +159,15 @@ export default class DiffView {
 
   // ---- reading
 
+  // The language changed (main.js): a failure the tab worded is worded again (ui.js reworded).
+  spoke() { this.error = reworded(this.error, this.t); }
+
   // A closed copy neither reads nor keeps what lands after: letGo emptied it (main.js close).
   load(cx) {
     if (this.closed) return;
     if (this.loading) { this.again = true; return; }
-    // error: { err, msg } (msg when it is ours), worded as it is drawn: a tab's language
-    // can change after it opens.
-    if (!this.root || !this.path) { this.result = { ok: false }; this.error = this.t("dialogs.diff.noFileTab"); return; }
+    // error: prepared where it comes in (ui.js readFailure); spoke words ours again.
+    if (!this.root || !this.path) { this.result = { ok: false }; this.error = readFailure(this.t, { msg: { key: "dialogs.diff.noFileTab" } }); return; }
     this.loading = true; this.again = false;
     spawnOrUndo(cx, () => { this.loading = false; }, async (cx) => {
       try {

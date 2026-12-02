@@ -469,7 +469,7 @@ export default class LogView {
   }
 
   // main.js: the copy's language changed. What a part keeps already worded is made again.
-  spoke() { this.details.spoke(); }
+  spoke() { this.details.spoke(); this.filters.spoke(); }
 
   // setBusy(work, cx, repo) takes the repository's write lock for work ({ key, args? },
   // ui.js takeWrite; `repo` defaults to the panel's) and returns false, changing nothing,

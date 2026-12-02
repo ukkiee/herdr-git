@@ -26,7 +26,7 @@ import { h_flex, v_flex, InputState, Input, Popover } from "gpui-base";
 import { theme, props } from "herdr";
 import { resolveCommit } from "../../../core/app/git-log.js";
 import { filterArgs, isHash, isDate, readMe, userOf, readBranchNames, readAuthors, matchAuthors, DATE_PRESETS, datePreset, dateText } from "../../../core/app/git-log-filter.js";
-import { tip as tipOn, uiGlyph, darkLook, icon, iconButton, sentence, WindowedList, readFailure } from "../shared/ui.js";
+import { tip as tipOn, uiGlyph, darkLook, icon, iconButton, sentence, WindowedList, readFailure, reworded } from "../shared/ui.js";
 import { MENU_CHECK } from "../logic/ui-size.js";
 import { oneTimer } from "../logic/later.js";
 
@@ -81,6 +81,9 @@ export default class LogFilters {
     // Used once the repository is known: "me" and the branch limit belong to it.
     this.initial = p.filters || p.filterOpen ? { filters: p.filters ?? {}, open: p.filterOpen ?? null } : null;
   }
+
+  // The language changed (main.js): a failure the panel worded is worded again (ui.js reworded).
+  spoke() { this.namesError = reworded(this.namesError, this.host.t); this.authorsError = reworded(this.authorsError, this.host.t); }
 
   // The search box and the Branch, Date and Path inputs. Their placeholders are fixed when
   // they are made: a copy whose language changed since gets new ones holding what was

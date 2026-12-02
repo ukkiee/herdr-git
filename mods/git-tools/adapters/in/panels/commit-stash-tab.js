@@ -22,7 +22,7 @@ import { readTurns } from "../logic/read-turns.js";
 import { each, spawnOrUndo } from "../logic/later.js";
 import { buildRows, folderKeys } from "../../../core/domain/tree.js";
 import { formatDateTime } from "../../../core/i18n/i18n.js";
-import { tip, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, panelFrame, toolbar, spacer, iconButton, button, row, notice, skeleton, skeletonSize, errorStrip, WindowedList, openMenu, broadcast, sentence, progressBar, writeName, readFailure } from "../shared/ui.js";
+import { tip, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, panelFrame, toolbar, spacer, iconButton, button, row, notice, skeleton, skeletonSize, errorStrip, WindowedList, openMenu, broadcast, sentence, progressBar, writeName, readFailure, reworded } from "../shared/ui.js";
 import { sameRepo } from "../../out/lock.js";
 import { openDiff } from "../tabs/view-diff.js";
 import { openStash, openStashConfirm } from "../dialogs/view-stash.js";
@@ -51,6 +51,9 @@ export default class StashTab {
   }
 
   // ---- what the panel asks
+
+  // The language changed (main.js): a failure the panel worded is worded again (ui.js reworded).
+  spoke() { for (const [hash, r] of this.files) if (!r.ok) this.files.set(hash, { ...r, err: reworded(r.err, this.host.t) }); }
 
   // any(): the repository has a stash, so the head tabs show.
   any() { return this.stashes.length > 0 && sameRepo(this.repo, this.host.repo); }

@@ -240,6 +240,9 @@ export default class CommitView {
   // would be gone at once.
   writeFailed(said, cx) { this.writeError = failure(said, this.t); cx.notify(); }
 
+  // The language changed (main.js): the Stash tab words its failures again.
+  spoke() { this.stashTab.spoke(); }
+
   // A dialog this panel opened asks it to run the write (ui.js serveRequest), so the
   // write and its result outlive the dialog.
   serve(e, cx) {

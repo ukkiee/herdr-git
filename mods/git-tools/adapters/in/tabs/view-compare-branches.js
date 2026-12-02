@@ -9,7 +9,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
 import { exec, theme } from "herdr";
-import { tip, ICON, fileGlyph, folderGlyph, darkLook, row, toolbar, spacer, iconButton, notice, skeleton, skeletonSize, errorStrip, WindowedList, panelFrame, readFailure, shownOnce } from "../shared/ui.js";
+import { tip, ICON, fileGlyph, folderGlyph, darkLook, row, toolbar, spacer, iconButton, notice, skeleton, skeletonSize, errorStrip, WindowedList, panelFrame, readFailure, shownOnce, reworded } from "../shared/ui.js";
 import { makeGit } from "../../out/git.js";
 import { readTurns } from "../logic/read-turns.js";
 import { readCommit } from "../../../core/app/git-show.js";
@@ -110,6 +110,8 @@ export default class CompareBranches {
   // handler of them may still be on its way.
   spoke(cx) {
     this.inputs = { a: this.filterInputs("a", this.inputs.a), b: this.filterInputs("b", this.inputs.b) };
+    // A failure the tab worded is worded again (ui.js reworded).
+    this.error = reworded(this.error, this.t); this.infoError = reworded(this.infoError, this.t);
     cx.notify();
   }
 

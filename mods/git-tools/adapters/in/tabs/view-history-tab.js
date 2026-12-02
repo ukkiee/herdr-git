@@ -10,7 +10,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { exec, theme } from "herdr";
-import { tip, ICON, fileGlyph, folderGlyph, darkLook, row, toolbar, spacer, iconButton, notice, skeleton, skeletonSize, errorStrip, WindowedList, panelFrame, readFailure, shownOnce } from "../shared/ui.js";
+import { tip, ICON, fileGlyph, folderGlyph, darkLook, row, toolbar, spacer, iconButton, notice, skeleton, skeletonSize, errorStrip, WindowedList, panelFrame, readFailure, shownOnce, reworded } from "../shared/ui.js";
 import { makeGit } from "../../out/git.js";
 import { readTurns, pageAt } from "../logic/read-turns.js";
 import { readCommit } from "../../../core/app/git-show.js";
@@ -54,6 +54,9 @@ export function historyUpToHere(host, m) {
 }
 
 export default class HistoryTab {
+  // The language changed (main.js): a failure the tab worded is worded again (ui.js reworded).
+  spoke() { this.error = reworded(this.error, this.t); this.infoError = reworded(this.infoError, this.t); }
+
   init(p, cx) {
     this.repo = p.root ? { root: p.root, on: p.on ?? null } : null;
     this.rev = p.rev ?? null; this.path = p.path ?? null;

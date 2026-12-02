@@ -106,29 +106,36 @@ const isSchemeChar = (c) => isLetter(c) || (c >= 48 && c <= 57) || c === 43 || c
 // the run from "://" ends.
 const USER_RUN = /[^\s/"]*/y;
 
-// Each URL with credentials in text hidden. Found from its "://", not by a regex: one that
-// tries a scheme at every letter after a digit reads a long hexadecimal word (a hash, a key)
-// once for each of its letters, and the app's engine has no JIT. The scheme is read back from
-// the "://" once, over the scheme's characters before it: it starts at their first letter,
-// which has no letter before it (the run would go on), and a URL found before ends in its @.
-// https is told without a regex: a hook may print thousands of URLs.
-function hideIn(text) {
-  let out = "", from = 0, at = text.indexOf("://");
+// Each URL with credentials in text hidden, and each one hidden put in edits (hideCredentials).
+// Found from its "://", not by a regex: one that tries a scheme at every letter after a digit
+// reads a long hexadecimal word (a hash, a key) once for each of its letters, and the app's
+// engine has no JIT. Each part of the text is read about once: the user part from its "://"
+// to a space, a slash or a quote, and its @ looked for there only (the next @ is found once
+// and kept while the URLs before it go by; looked for back from each URL, a line of URLs
+// with no @ and one at its end was read again for each). The scheme is read back from the
+// "://" once, over the scheme's characters before it: it starts at their first letter, which
+// has no letter before it (the run would go on), and a URL found before ends in its @. https
+// is told without a regex: a hook may print thousands of URLs.
+function hideIn(text, edits, base) {
+  let out = "", from = 0, at = text.indexOf("://"), next = 0;
   while (at >= 0) {
+    if (next < at + 3) next = text.indexOf("@", at + 3);
+    // No @ is left: no URL after this one has credentials.
+    if (next < 0) break;
     USER_RUN.lastIndex = at + 3;
     USER_RUN.test(text);
-    const sign = text.lastIndexOf("@", USER_RUN.lastIndex - 1);
+    const sign = next < USER_RUN.lastIndex ? text.lastIndexOf("@", USER_RUN.lastIndex - 1) : -1;
     let start = -1;
     if (sign > at + 3) {
       for (let i = at - 1, c = text.charCodeAt(i); isSchemeChar(c); c = text.charCodeAt(--i)) if (isLetter(c)) start = i;
     }
     if (start < 0) { at = text.indexOf("://", at + 1); continue; }
     const scheme = text.slice(start, at);
-    if (scheme === "https" || !SSH.test(scheme)) { out += `${text.slice(from, at)}://***@`; from = sign + 1; }
+    if (scheme === "https" || !SSH.test(scheme)) { out += `${text.slice(from, at)}://***@`; from = sign + 1; edits?.push([base + at, base + from, 7]); }
     else {
       // Over ssh the user is a login name: only a password after it is hidden.
       const colon = text.indexOf(":", at + 3);
-      if (colon > 0 && colon < sign) { out += `${text.slice(from, colon)}:***@`; from = sign + 1; }
+      if (colon > 0 && colon < sign) { out += `${text.slice(from, colon)}:***@`; from = sign + 1; edits?.push([base + colon, base + from, 5]); }
     }
     at = text.indexOf("://", sign + 1);
   }
@@ -141,7 +148,10 @@ function hideIn(text) {
 // line goes in one pass.
 const LINE_PASSES = 64;
 const DENSE = 128;
-export function hideCredentials(text) {
+// edits, when given, gets [from, to, length] for each part of text that was hidden: text's
+// units from `from` to `to` came out as `length` units, in order, `base` added to each.
+// hideEnds maps a cut in the hidden text back to the text with them.
+export function hideCredentials(text, edits, base = 0) {
   const s = String(text ?? "");
   // A URL never spans lines, and one with credentials has an @ after its "://" on its line:
   // only such lines go through the regex. Found natively, they spare a long output (a first
@@ -157,13 +167,13 @@ export function hideCredentials(text) {
     if (++passes > LINE_PASSES && start < passes * DENSE) {
       let stop = s.indexOf("\n", s.lastIndexOf("@"));
       if (stop < 0) stop = s.length;
-      const part = s.slice(start, stop), hidden = hideIn(part);
+      const part = s.slice(start, stop), hidden = hideIn(part, edits, base + start);
       if (hidden === part) return from === 0 ? s : out + s.slice(from);
       return out + s.slice(from, start) + hidden + s.slice(stop);
     }
     let end = s.indexOf("\n", sign);
     if (end < 0) end = s.length;
-    const line = s.slice(start, end), hidden = hideIn(line);
+    const line = s.slice(start, end), hidden = hideIn(line, edits, base + start);
     if (hidden !== line) { out += s.slice(from, start) + hidden; from = end; }
     at = s.indexOf("://", end);
   }
@@ -180,51 +190,100 @@ export function hideCredentials(text) {
 const CUT_USER_END = /:\/\/[^\s/"]+$/;
 const CUT_USER_START = /^(:?\/{0,2})[^\s/"]+@/;
 const CUT_SCHEME = /^([A-Za-z0-9+.-]*:\/\/)[^\s/"]+@/;
-function cutTail(s, start, tail) {
-  if (s.charAt(start - 1) === "\n") return tail;
-  const hidden = tail.replace(CUT_USER_START, "$1***@");
-  return hidden === tail && isSchemeChar(s.charCodeAt(start - 1)) ? tail.replace(CUT_SCHEME, "$1***@") : hidden;
+
+// The start of s up to `end` hidden: { text, edits } (hideCredentials). A cut at `end` inside
+// a line hides what it left of a user part too.
+function hiddenHead(s, end) {
+  const edits = [];
+  let body = s.slice(0, end), cut = "";
+  if (end < s.length && s.charAt(end) !== "\n") {
+    const m = CUT_USER_END.exec(body);
+    if (m) { body = body.slice(0, m.index); cut = "://***"; }
+  }
+  const text = hideCredentials(body, edits) + cut;
+  if (cut) edits.push([body.length, end, cut.length]);
+  return { text, edits };
 }
 
-// s without its last n UTF-16 units (dropEnd) or its first n (dropStart), never half of a
-// pair, and the characters that went.
-function dropEnd(s, n) {
-  let end = s.length - n;
-  if (end > 0 && firstHalf(s.charCodeAt(end - 1))) end--;
-  return [s.slice(0, end), charsBetween(s, end, s.length)];
+// The end of s from `start` hidden: { text, edits }, from `start` on. A cut at `start` inside a
+// line hides what it left of a user part, and a cut inside a scheme the whole user part.
+function hiddenTail(s, start) {
+  const tail = s.slice(start), edits = [];
+  let m = null;
+  if (s.charAt(start - 1) !== "\n") {
+    m = CUT_USER_START.exec(tail);
+    if (!m && isSchemeChar(s.charCodeAt(start - 1))) m = CUT_SCHEME.exec(tail);
+  }
+  if (!m) return { text: hideCredentials(tail, edits), edits };
+  edits.push([m[1].length, m[0].length, 4]);
+  return { text: `${m[1]}***@${hideCredentials(tail.slice(m[0].length), edits, m[0].length)}`, edits };
 }
-function dropStart(s, n) {
-  let start = n;
-  if (start < s.length && secondHalf(s.charCodeAt(start))) start++;
-  return [s.slice(start), charsBetween(s, 0, start)];
+
+// Where the hidden start cut to `room` units ends, in it and in the text it came from:
+// [units, end]. A hidden part is kept whole or left out whole.
+function keptStart(edits, room) {
+  let h = 0, o = 0;
+  for (const [from, to, length] of edits) {
+    if (h + from - o >= room) break;
+    h += from - o; o = from;
+    if (h + length > room) return [h, o];
+    h += length; o = to;
+  }
+  return [room, o + room - h];
+}
+
+// Where the hidden end without at least its first `drop` units starts, in it and in the text
+// it came from: [units dropped, start].
+function keptEnd(edits, drop) {
+  let h = 0, o = 0;
+  for (const [from, to, length] of edits) {
+    if (h + from - o >= drop) break;
+    h += from - o; h += length; o = to;
+    if (h >= drop) return [h, o];
+  }
+  return [drop, o + drop - h];
 }
 
 // hideEnds(text, max) → keepEnds(text, max) with each part's credentials hidden. Cut first,
 // so hiding costs what is kept, not git's whole output: a hook that prints a token URL on
 // every line takes the app's engine about 350 ms a megabyte to hide, and one task step gets
 // about half a second. A part cut inside a line has what the cut left of a URL hidden too
-// (CUT_USER_END, CUT_USER_START). omitted counts git's characters in the gap, and the ones
-// hiding pushed out: a user part shorter than *** grows, and the parts stay within max.
+// (CUT_USER_END, CUT_USER_START, CUT_SCHEME). Hiding lengthens a user part shorter than
+// ***: a part that grew past its share gives up its end (the start) or its start (the end),
+// a hidden user part whole, and omitted counts git's characters between where the two parts
+// end in git's text.
 export function hideEnds(text, max) {
   const s = String(text ?? "");
-  const kept = keepEnds(s, max);
+  let kept = keepEnds(s, max);
   if (!kept.omitted) {
     const hidden = hideCredentials(s);
-    return hidden.length <= max ? { head: hidden, tail: "", omitted: 0 } : keepEnds(hidden, max);
+    if (hidden.length <= max) return { head: hidden, tail: "", omitted: 0 };
+    kept = keepEnds(s, max - (hidden.length - s.length));
   }
-  const start = s.length - kept.tail.length;
-  let head = hideCredentials(s.charAt(kept.head.length) === "\n" ? kept.head : kept.head.replace(CUT_USER_END, "://***"));
-  let tail = hideCredentials(cutTail(s, start, kept.tail));
-  let omitted = kept.omitted;
-  if (head.length > kept.head.length) { const [rest, n] = dropEnd(head, head.length - kept.head.length); head = rest; omitted += n; }
-  if (tail.length > kept.tail.length) { const [rest, n] = dropStart(tail, tail.length - kept.tail.length); tail = rest; omitted += n; }
+  let end = kept.head.length, start = s.length - kept.tail.length, omitted = kept.omitted;
+  let { text: head, edits } = hiddenHead(s, end);
+  if (head.length > kept.head.length) {
+    let [units, at] = keptStart(edits, kept.head.length);
+    if (at > 0 && firstHalf(s.charCodeAt(at - 1)) && secondHalf(s.charCodeAt(at))) { units--; at--; }
+    head = head.slice(0, units); omitted += charsBetween(s, at, end); end = at;
+  }
+  const hiddenEnd = hiddenTail(s, start);
+  let tail = hiddenEnd.text;
+  if (tail.length > kept.tail.length) {
+    let [units, at] = keptEnd(hiddenEnd.edits, tail.length - kept.tail.length);
+    if (secondHalf(s.charCodeAt(start + at)) && firstHalf(s.charCodeAt(start + at - 1))) { units++; at++; }
+    tail = tail.slice(units); omitted += charsBetween(s, start, start + at);
+  }
   return { head, tail, omitted };
 }
 
+// A longer argument (a commit message) shows as its first line cut to ARG_CHARS. Only the
+// start of that line, up to OUTPUT_CHARS, is hidden: an argument may be megabytes.
 function shortened(arg) {
-  const s = hideCredentials(arg), first = s.split("\n")[0];
+  const s = String(arg ?? ""), line = s.indexOf("\n");
+  const end = Math.min(line < 0 ? s.length : line, OUTPUT_CHARS), first = hiddenHead(s, end).text;
   if (first.length > ARG_CHARS) return `${first.slice(0, ARG_CHARS)}…`;
-  return first === s ? s : `${first}…`;
+  return end === s.length ? first : `${first}…`;
 }
 
 const newId = (at) => `${Number(at).toString(36)}-${Math.random().toString(36).slice(2, 10)}`;

@@ -608,9 +608,10 @@ export default class LogView {
   // Any move leaves the panel with no repository until the search below answers (or until
   // recall), so nothing writes to the one left. A folder in another repository, or in none,
   // shows at once: its remembered view, or the columns with their skeletons. A cd inside
-  // the repository shown (log-frame.js inRepo) is drawn only when it is remembered: the
-  // window keeps its last frame, that repository's, until the search answers, and any
-  // frame drawn before then has the columns' skeletons.
+  // the repository shown (log-frame.js inRepo) asks for a redraw only when it is
+  // remembered: with nothing picked the window keeps its last frame, that repository's,
+  // until the search answers, and any frame drawn before then has the columns' skeletons.
+  // A picked commit is let go of in setRepo, whose Commit details redraws at once.
   refresh(cx) {
     const { folder, on } = this.where(), context = this.contextKey();
     if (context !== this.context) {

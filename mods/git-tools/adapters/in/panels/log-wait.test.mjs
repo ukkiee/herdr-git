@@ -26,10 +26,12 @@ const ANY = new Proxy(function () {}, {
   construct: () => ANY,
 });
 
-// Since the last draw: the ids given to elements; the min_w, max_w and w given to an element
-// after its id, and its size handler; the ids of elements given a key handler or a click
-// handler; the texts drawn; the input states drawn as Inputs (the ones that take the keyboard).
-let ids = [], mins = new Map(), maxes = new Map(), widths = new Map(), sized = new Map(), keyed = new Set(), clicked = new Set(), texts = [], inputs = [];
+// Since the last draw: the ids given to elements; the min_w and max_w given to an element
+// after its id, and its size handler; the ids of elements given a click handler, and of those
+// given a left press handler (a cover stopping presses has one), each without the "~…" a
+// tooltip adds (ui.js tip); the texts drawn; the input states drawn as Inputs (the ones that
+// take the keyboard).
+let ids = [], mins = new Map(), maxes = new Map(), sized = new Map(), clicked = new Set(), pressed = new Set(), texts = [], inputs = [];
 function element() {
   let name = null;
   const self = new Proxy({}, {
@@ -39,10 +41,9 @@ function element() {
       if (k === "id") return (id) => { name = String(id); ids.push(name); return self; };
       if (k === "min_w") return (w) => { if (name) mins.set(name, w); return self; };
       if (k === "max_w") return (w) => { if (name) maxes.set(name, w); return self; };
-      if (k === "w") return (w) => { if (name) widths.set(name, w); return self; };
       if (k === "on_size_change") return (fn) => { if (name) sized.set(name, fn); return self; };
-      if (k === "on_key_down") return () => { if (name) keyed.add(name); return self; };
-      if (k === "on_click") return () => { if (name) clicked.add(name); return self; };
+      if (k === "on_click") return () => { if (name) clicked.add(name.split("~")[0]); return self; };
+      if (k === "on_mouse_down") return (button) => { if (name && button === "left") pressed.add(name.split("~")[0]); return self; };
       if (k === "child") return (c) => { if (typeof c === "string") texts.push(c); return self; };
       return () => self;
     },
@@ -103,7 +104,7 @@ function panel(props) {
   return log;
 }
 function draw(log) {
-  ids = []; mins = new Map(); maxes = new Map(); widths = new Map(); sized = new Map(); keyed = new Set(); clicked = new Set(); texts = []; inputs = [];
+  ids = []; mins = new Map(); maxes = new Map(); sized = new Map(); clicked = new Set(); pressed = new Set(); texts = []; inputs = [];
   log.render(cx);
   return new Set(ids);
 }
@@ -179,8 +180,8 @@ for (const props of [{ view: "log" }, { view: "log", folder: "/somewhere" }]) {
 // Every move leaves the panel with no repository until the search answers, so nothing
 // writes to the one left. A move to another repository, to none or to another machine is
 // drawn at once: the folder left's commits would stay up through the DWELL ms the move
-// waits, and the search after it. A cd inside the repository shown is drawn only when
-// remembered: until the search answers the window keeps that repository's
+// waits, and the search after it. A cd inside the repository shown with nothing picked is
+// drawn only when remembered: until the search answers the window keeps that repository's
 // last frame (C:\work\repo\src is inside C:/work/repo).
 for (const [from, to, on, drawn] of [
   ["/a", "/b", null, true], ["/a", "/ab", null, true], ["/a", "/a/src", "box", true],
@@ -195,6 +196,38 @@ for (const [from, to, on, drawn] of [
   log.refresh(cx);
   assert.equal(log.repo, null, `${from} → ${to}${on ? ` on ${on}` : ""}: no repository to write to until the search answers`);
   assert.equal(notified > 0, drawn, `${from} → ${to}${on ? ` on ${on}` : ""}: ${drawn ? "drawn at once" : "the last frame kept"}`);
+}
+
+// Any move lets go of the picked commit, and Commit details redraws as it does: a cd inside
+// the repository shown with a commit picked shows the columns' skeletons at once.
+{
+  const log = panel({ view: "log" });
+  log.fixed = { folder: "/a", on: null };
+  found(log, "/a");
+  log.selected = COMMIT.hash;
+  log.fixed = { folder: "/a/src", on: null };
+  notified = 0;
+  log.refresh(cx);
+  assert.equal(log.repo, null, "/a → /a/src, a commit picked: no repository to write to until the search answers");
+  assert.equal(log.selected, null, "/a → /a/src: the picked commit is let go of");
+  assert.ok(notified > 0, "/a → /a/src, a commit picked: drawn at once");
+  const seen = draw(log);
+  assert.deepEqual(has(seen, ["branch-tree-wait", "commit-list-wait", "log-details-notice"]), [], "/a → /a/src, a commit picked: the columns' skeletons");
+}
+
+// Waiting, what would act on a repository takes no click: Fetch in both toolbars and Go to
+// Hash are off, the search box's toggles inert. Both filter rows lie under a cover that
+// stops the left press. Once the repository is found the same buttons take clicks.
+{
+  const ACTING = ["log-fetch", "log-branch-fetch", "log-go-to-hash", "log-search-regex", "log-search-case"];
+  const log = panel({ view: "log", folder: "/a" });
+  const seen = draw(log);
+  assert.deepEqual(has(seen, ACTING), [], "waiting: the buttons are drawn");
+  assert.deepEqual(ACTING.filter((id) => clicked.has(id)), [], "waiting: none of them takes a click");
+  assert.deepEqual(["log-filters-wait", "log-branch-filter-wait"].filter((id) => !pressed.has(id)), [], "waiting: both filter rows are under a cover that stops the press");
+  found(log, "/a");
+  draw(log);
+  assert.deepEqual(ACTING.filter((id) => !clicked.has(id)), [], "found: they take clicks");
 }
 
 // A folder left keeps what it showed under its own key: a cd not answered yet keeps nothing

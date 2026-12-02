@@ -25,9 +25,9 @@ export function logFrame({ repo, notRepo, read }) {
 
 // inRepo({ folder, on }, repo) → whether the folder lies in the repository shown (`repo`:
 // { root, on }, or null): its root or a folder below it, on the same machine. A move there
-// is drawn as any cd (view-log.js refresh): the window keeps its last frame until the
-// search answers, which may find a repository nested there (a submodule). A move anywhere
-// else is drawn at once. Paths are compared as given, so one reached through a link (/tmp
+// isn't drawn on its own account (view-log.js refresh): with nothing picked the window
+// keeps its last frame until the search answers, which may find a repository nested there
+// (a submodule). A move anywhere else is drawn at once. Paths are compared as given, so one reached through a link (/tmp
 // for /private/tmp) is another folder. Windows paths are the exception: git writes
 // C:/work/repo where the terminal says C:\work\repo\src, so a pair where either starts with
 // a drive letter, \\ or // (a share) is compared with / for \ and in one case, as Windows

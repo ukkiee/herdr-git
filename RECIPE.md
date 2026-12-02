@@ -266,9 +266,10 @@ A move to a folder outside the repository shown, or on another machine, shows th
 once, with none of the folder left's commits. A `cd` inside the repository shown (its
 root or a folder below it) leaves the panel without a repository too, so nothing writes
 until the search answers, but unless the panel remembers that folder it isn't drawn at
-once: the window keeps its last frame, and a
-frame drawn before the answer has the columns' skeletons. Into a submodule's folder that
-last frame is the outer repository's, until the search finds the submodule. On Windows,
+once: the window keeps its last frame, and a frame drawn before the answer has the
+columns' skeletons. Into a submodule's folder that last frame is the outer repository's,
+until the search finds the submodule. With a commit picked the move lets go of it, and the
+columns' skeletons show at once. On Windows,
 `\` and `/` are the same there and case doesn't count.
 
 **Branch tree** (12.5px text):

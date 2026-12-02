@@ -4,7 +4,8 @@
 // place, elements that take any call and note the ids they are given, and the panel is
 // drawn as it is before its first search answers, after one that couldn't reach git, and
 // outside a repository; on the first frame after a move, with the folder left's picks,
-// branch limit, filter values and operation in progress still held; in a narrow column.
+// branch limit, filter values and operation in progress still held; after a cd inside the
+// repository shown; with the VCS widget's place waiting; in a narrow column.
 // Nothing is read: the timers and tasks it asks for never run.
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -26,10 +27,10 @@ const ANY = new Proxy(function () {}, {
   construct: () => ANY,
 });
 
-// Since the last draw: the ids given to elements; the min_w and max_w given to an element
-// after its id; the ids of elements given a key handler or a click handler; the texts
-// drawn; the input states drawn as Inputs (the ones that take the keyboard).
-let ids = [], mins = new Map(), maxes = new Map(), keyed = new Set(), clicked = new Set(), texts = [], inputs = [];
+// Since the last draw: the ids given to elements; the min_w, max_w and w given to an element
+// after its id, and its size handler; the ids of elements given a key handler or a click
+// handler; the texts drawn; the input states drawn as Inputs (the ones that take the keyboard).
+let ids = [], mins = new Map(), maxes = new Map(), widths = new Map(), sized = new Map(), keyed = new Set(), clicked = new Set(), texts = [], inputs = [];
 function element() {
   let name = null;
   const self = new Proxy({}, {
@@ -39,6 +40,8 @@ function element() {
       if (k === "id") return (id) => { name = String(id); ids.push(name); return self; };
       if (k === "min_w") return (w) => { if (name) mins.set(name, w); return self; };
       if (k === "max_w") return (w) => { if (name) maxes.set(name, w); return self; };
+      if (k === "w") return (w) => { if (name) widths.set(name, w); return self; };
+      if (k === "on_size_change") return (fn) => { if (name) sized.set(name, fn); return self; };
       if (k === "on_key_down") return () => { if (name) keyed.add(name); return self; };
       if (k === "on_click") return () => { if (name) clicked.add(name); return self; };
       if (k === "child") return (c) => { if (typeof c === "string") texts.push(c); return self; };
@@ -99,7 +102,7 @@ function panel(props) {
   return log;
 }
 function draw(log) {
-  ids = []; mins = new Map(); maxes = new Map(); keyed = new Set(); clicked = new Set(); texts = []; inputs = [];
+  ids = []; mins = new Map(); maxes = new Map(); widths = new Map(); sized = new Map(); keyed = new Set(); clicked = new Set(); texts = []; inputs = [];
   log.render(cx);
   return new Set(ids);
 }
@@ -214,6 +217,59 @@ for (const props of [{ view: "log" }, { view: "log", folder: "/somewhere" }]) {
   assert.deepEqual(has(seen, WIDGET), [], "on A: the widget's face with Continue and Abort");
   assert.ok(pressable("log-cherry-pick") && keyed.has("log-branch-list"), "on A: Cherry-Pick and the tree's keys");
   assert.ok(texts.includes("feature-a") && texts.includes("src"), "on A: the Branch and Path filters' values");
+}
+
+// A cd below the repository shown is no move: the panel follows the terminal's folder, and
+// what it shows is still that repository's. The first frame keeps the rows, the pick, the
+// branch limit and the filter values, and refresh keeps them while it asks again which
+// repository holds the folder (one nested inside takes over once found). A folder beside
+// the root, or the same path on another machine, is a move.
+{
+  const log = panel({ view: "log" });
+  log.fixed = { folder: "/a", on: null };
+  found(log, "/a");
+  log.list.read = true;
+  log.list.add({ commits: [COMMIT] }, true);
+  log.branches.read = true;
+  log.select(COMMIT.hash, cx);
+  log.branch = "feature-a";
+  log.filters.values.path = "src";
+  log.fixed = { folder: "/a/src", on: null };
+  let seen = draw(log);
+  assert.ok(seen.has("log-commit-0") && !seen.has("branch-tree-wait") && !seen.has("log-filters-wait"), "a cd below the root: the first frame keeps the rows, nothing waits");
+  assert.ok(pressable("log-cherry-pick") && texts.includes("feature-a") && texts.includes("src"), "a cd below the root: the pick, the branch limit and the filter values stay");
+  log.refresh(cx);
+  assert.equal(log.context, log.contextKey(), "refresh takes the folder up");
+  assert.deepEqual([log.repo?.root, log.picks.picked.size, log.branch], ["/a", 1, "feature-a"], "refresh keeps the repository, the pick and the branch limit");
+  seen = draw(log);
+  assert.ok(seen.has("log-commit-0") && !seen.has("branch-tree-wait"), "and the rows");
+  for (const where of [{ folder: "/ab", on: null }, { folder: "/a/src", on: "box" }]) {
+    log.fixed = where;
+    seen = draw(log);
+    assert.ok(!seen.has("log-commit-0") && seen.has("log-filters-wait"), `a move to ${where.folder} on ${where.on ?? "this computer"} waits`);
+  }
+}
+
+// The VCS widget's place keeps its width while the panel waits: the widget's waiting bar
+// is as wide as the widget last was here (100px before it ever was), so the filter row
+// doesn't move when the face comes, nor when it goes on a move.
+{
+  const log = panel({ view: "log" });
+  draw(log);
+  assert.equal(widths.get("log-vcs-widget-wait"), 100, "waiting, never drawn: the bar's own width");
+  found(log, "/a");
+  widgetOn(log, log.context, "main");
+  let seen = draw(log);
+  assert.ok(seen.has("vcs-widget") && sized.has("log-vcs-widget-face"), "found: the face, measured");
+  sized.get("log-vcs-widget-face")({ width: 143 }, cx);
+  log.context = JSON.stringify(["/a", null]);
+  seen = draw(log);
+  assert.ok(!seen.has("vcs-widget"), "the first frame after a move: no face");
+  assert.equal(widths.get("log-vcs-widget-wait"), 143, "the waiting bar is as wide as the face was");
+  // Found again before the widget has answered there: the bar still holds the place.
+  log.context = log.contextKey(); log.widget.heads = null;
+  draw(log);
+  assert.equal(widths.get("log-vcs-widget-wait"), 143, "the widget not answered yet: the same bar");
 }
 
 // While waiting, only the commands that act on no row, pick or repository run.

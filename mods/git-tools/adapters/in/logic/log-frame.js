@@ -33,3 +33,15 @@ export function logFrame({ repo, notRepo, read, moved = false }) {
   if (notRepo) return { columns: false, waiting: true, empty: true, moved: false };
   return { columns: true, waiting: true, empty: Boolean(read), moved: false };
 }
+
+// inRepo({ folder, on }, repo) → whether the folder lies in the repository shown (`repo`:
+// { root, on }, or null): its root or a folder below it, on the same machine. A cd there is
+// no move for the Log panel (view-log.js movedAway): its rows are still that repository's,
+// and the next search says whether a repository nested there holds the folder. Paths are
+// compared as given, so one reached through a link (/tmp for /private/tmp) is a move.
+export function inRepo({ folder, on } = {}, repo) {
+  if (!repo?.root || typeof folder !== "string" || !folder) return false;
+  if ((on ?? null) !== (repo.on ?? null)) return false;
+  const root = repo.root.endsWith("/") ? repo.root.slice(0, -1) : repo.root;
+  return folder === root || folder.startsWith(`${root}/`);
+}

@@ -1,6 +1,6 @@
 // bun log-frame.test.mjs: what the Log panel draws while it looks for the repository.
 import assert from "node:assert/strict";
-import { logFrame } from "./log-frame.js";
+import { logFrame, inRepo } from "./log-frame.js";
 
 const repo = { root: "/r", on: null };
 
@@ -26,5 +26,18 @@ assert.deepEqual(logFrame({ repo: null, notRepo: false, read: true }), { columns
 for (const state of [{ repo, notRepo: false, read: true }, { repo: null, notRepo: true, read: true }, { repo: null, notRepo: false, read: true }]) {
   assert.deepEqual(logFrame({ ...state, moved: true }), { columns: true, waiting: true, empty: false, moved: true });
 }
+
+// A cd inside the repository shown is no move; beside it, above it, on another machine or
+// with no repository shown it is.
+assert.equal(inRepo({ folder: "/r", on: null }, repo), true);
+assert.equal(inRepo({ folder: "/r/src/deep", on: null }, repo), true);
+assert.equal(inRepo({ folder: "/r/src", on: undefined }, repo), true);
+assert.equal(inRepo({ folder: "/r/src", on: null }, { root: "/r/", on: null }), true);
+assert.equal(inRepo({ folder: "/rr", on: null }, repo), false);
+assert.equal(inRepo({ folder: "/", on: null }, repo), false);
+assert.equal(inRepo({ folder: "/r/src", on: "box" }, repo), false);
+assert.equal(inRepo({ folder: "/r/src", on: "box" }, { root: "/r", on: "box" }), true);
+assert.equal(inRepo({ folder: "/r/src", on: null }, null), false);
+assert.equal(inRepo({ folder: null, on: null }, repo), false);
 
 console.log("log-frame: ok");

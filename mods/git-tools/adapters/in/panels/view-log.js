@@ -30,13 +30,13 @@ import { serveDeletedBranches } from "../dialogs/view-deleted-branches.js";
 import { serveAction } from "../shared/serve-actions.js";
 import { openReset } from "../dialogs/view-reset.js";
 import { servePush } from "../dialogs/view-push.js";
-import { VcsWidget } from "./view-vcs-widget.js";
+import { VcsWidget, waitingBar } from "./view-vcs-widget.js";
 import LogBranches, { TOOLS_WIDTH } from "./log-branches.js";
 import LogFilters from "./log-filters.js";
 import LogList from "./log-list.js";
 import LogDetails, { copyRevision, checkoutCommit, newBranchAt, DETAILS_EVENT } from "./log-details.js";
 import { menuItems } from "../logic/log-menus.js";
-import { logFrame } from "../logic/log-frame.js";
+import { logFrame, inRepo } from "../logic/log-frame.js";
 import { NONE, pickCommit, pickForMenu, keepPicked, pickedInOrder } from "../logic/log-select.js";
 import { commitWithLocal, commitVersions, fileWithLocal, beforeWithLocal, editSource, repositoryVersion, getFromCommit, changesToParents } from "../tabs/view-compare-files.js";
 import { compareWithCurrent, diffWithWorkingTree } from "../tabs/view-compare-branches.js";
@@ -68,6 +68,9 @@ const LIST_MIN = 360, SPLIT = 5;
 // The Commit list's toolbar: the filter row's width that keeps the search box readable
 // next to the four filter buttons, and the widest the VCS widget takes there.
 const FILTERS_MIN = 420, WIDGET_MAX = 260;
+// px: the VCS widget's place while it waits, before the widget has ever been drawn here
+// (about a short branch's face). After that it keeps the width the widget last had.
+const WIDGET_WAIT = 100;
 const SHORT = 7; // a hash as Commit details and the Branch tree's HEAD row show it
 const FIRST_LOOK = 6000; // ms after the panel starts: what is still unread then is read again once
 const FIRST_DRAW = 100; // ms between the looks of the panel's own timer at what landed (redraw)
@@ -303,6 +306,9 @@ export default class LogView {
 
   where() { return this.fixed ?? location(); }
   contextKey() { const { folder, on } = this.where(); return JSON.stringify([folder, on]); }
+  // Another folder than the one taken up, and not one inside the repository shown
+  // (log-frame.js inRepo): what the panel holds is not that folder's.
+  movedAway() { return this.contextKey() !== this.context && !inRepo(this.where(), this.repo); }
   shown() { return this.fixed ? true : logPanelShown() !== false; }
   // What the panel draws for its search for the folder's repository (log-frame.js): the
   // parts read it too. `moved` is set by render, before anything is drawn.
@@ -612,15 +618,25 @@ export default class LogView {
   refresh(cx) {
     const { folder, on } = this.where(), context = this.contextKey();
     if (context !== this.context) {
-      const left = this.context, kept = this.remember();
-      this.context = context; this.moved = false; this.error = null; this.writeError = null; this.notRepo = false; this.missing = false; this.read = false;
-      this.lost = false; this.lostMark = null; this.jumpTurn++;
-      this.finding.drop();
-      this.setRepo(null, cx);
-      this.recall(moveRecent(this.seen, left, kept, context, SEEN));
-      // Drawn now, remembered or not: else the window keeps the folder left's commits and
-      // branches up until the search below ends, DWELL ms and a git call later.
-      this.redraw(cx);
+      const left = this.context;
+      if (inRepo({ folder, on }, this.repo)) {
+        // A cd inside the repository shown: its rows, picks, branch limit, filters, strips
+        // and watch (on its git folder) stay, being still its own. The search below runs
+        // again once the folder has stayed: a repository nested there (a submodule) takes
+        // over when it is found.
+        this.context = context; this.moved = false;
+        this.finding.drop();
+      } else {
+        const kept = this.remember();
+        this.context = context; this.moved = false; this.error = null; this.writeError = null; this.notRepo = false; this.missing = false; this.read = false;
+        this.lost = false; this.lostMark = null; this.jumpTurn++;
+        this.finding.drop();
+        this.setRepo(null, cx);
+        this.recall(moveRecent(this.seen, left, kept, context, SEEN));
+        // Drawn now, remembered or not: else the window keeps the folder left's commits and
+        // branches up until the search below ends, DWELL ms and a git call later.
+        this.redraw(cx);
+      }
       if (left !== undefined) this.stay.moved();
     }
     if (!folder || this.stay.hold(cx, (cx) => this.refresh(cx))) return;
@@ -915,7 +931,7 @@ export default class LogView {
         .when(!c.hidden, (el) => el.child(this.split("log-split-branches", "branches", t))))
       .child(v_flex().id("log-center").flex_1().min_w(0).h_full().min_h(0)
         .child(toolbar(t)
-          .when(widget, (el) => el.child(div().id("log-vcs-widget").flex_none().max_w(widest).min_w(0).child(this.vcsWidget(cx, frame))))
+          .when(widget, (el) => el.child(div().id("log-vcs-widget").flex_none().max_w(widest).min_w(0).child(this.vcsWidget(cx, frame, t, widest))))
           // A running write is named by the progress strip under the panel.
           .child(div().id("log-filter-box").flex_1().min_w(Math.min(FILTERS_MIN, Math.max(0, room))).h_full().child(this.filters.render(cx)))
           .children(tools.map((it) => this.toolButton(it, t, it.id === "log.refresh" && loading))))
@@ -925,14 +941,21 @@ export default class LogView {
         .child(div().id("log-details").flex_none().w(c.details).h_full().min_h(0).overflow_hidden().child(this.details.render(cx))));
   }
 
-  // The VCS widget in the toolbar, once it has taken up the folder the panel shows. While
-  // the panel waits, or the widget hasn't followed it yet, the slot stays empty: the
-  // widget's face, its Continue and Abort included, would still be the folder left's. It
-  // is only told to follow, as its render does (a timer takes the move up).
-  vcsWidget(cx, frame) {
-    if (!frame.waiting && this.widget.context === this.context) return this.widget.render(cx);
-    this.widget.catchUp(cx);
-    return div().id("log-vcs-widget-wait");
+  // The VCS widget in the toolbar, once it shows the folder the panel shows. While the
+  // panel waits, or the widget hasn't followed it or answered there yet, its waiting bar
+  // (which reads nothing of the widget) holds the place at the width the widget last had
+  // here, at most `widest`: the face, its Continue and Abort included, would be the folder
+  // left's, and an empty place would move the filter row twice. The widget is only told to
+  // follow, as its render does (a timer takes the move up).
+  vcsWidget(cx, frame, t, widest) {
+    const w = this.widget;
+    if (!frame.waiting && w.context === this.context && w.face()) {
+      return div().id("log-vcs-widget-face").min_w(0)
+        .on_size_change((size) => { this.widgetWidth = size.width; })
+        .child(w.render(cx));
+    }
+    w.catchUp(cx);
+    return div().id("log-vcs-widget-wait").flex().w(Math.min(this.widgetWidth ?? WIDGET_WAIT, widest)).h(26).child(waitingBar(t));
   }
 
   // A Log toolbar item as a button (LOG_BUTTONS). No write of a repository spins while waiting.
@@ -960,10 +983,10 @@ export default class LogView {
   render(cx) {
     this.catchUp(cx);
     // A folder moved to that refresh hasn't taken up yet (catchUp's timer does): this frame
-    // shows it waiting already, with none of the folder left's rows (log-frame.js). Only
-    // the drawing: the move itself stops the folder left's watch and reads, which render
-    // may not, so it stays with refresh.
-    this.moved = this.contextKey() !== this.context;
+    // shows it waiting already, with none of the folder left's rows (log-frame.js). A cd
+    // inside the repository shown is no move (movedAway). Only the drawing: the move itself
+    // stops the folder left's watch and reads, which render may not, so it stays with refresh.
+    this.moved = this.movedAway();
     const t = theme(), frame = this.frame;
     const card = panelFrame("log-panel", t);
     // The columns from the first frame, each waiting on its own (log-frame.js). Only a

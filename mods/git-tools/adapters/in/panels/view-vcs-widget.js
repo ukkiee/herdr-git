@@ -57,6 +57,12 @@ const SEEN = 8; // how many folders besides the one shown the widget keeps the l
 const WAITING = { rows: 1, rowHeight: 26, indent: [8, 0], cols: [{ fill: true }] };
 const stop = (_e, cx) => cx.stop_propagation();
 
+// The widget before its first answer: one bar where its text goes, as wide as the place it
+// is given. It reads nothing of the widget, so it is right for any folder.
+export function waitingBar(t) {
+  return div().flex_1().min_w(0).h(26).child(skeleton(t, WAITING));
+}
+
 export class VcsWidget {
   // who: the host as the person knows it, a message key ("ui.logPanel"), for a dialog's
   // "didn't answer" sentences.
@@ -359,11 +365,14 @@ export class VcsWidget {
 
   // ---- drawing
 
+  // What render draws (git-heads.js widgetFace), or null before an answer: then it draws nothing.
+  face() { return widgetFace(this.heads, this.op); }
+
   // The widget itself: the button that opens the popup, and ≫ ■ while an operation is
   // in progress. `background`: what it sits on, for the icons' light or dark look.
   render(cx, { background } = {}) {
     this.catchUp(cx);
-    const t = theme(), tr = this.host.t, face = widgetFace(this.heads, this.op);
+    const t = theme(), tr = this.host.t, face = this.face();
     if (!face) return div().id("vcs-widget-none");
     const dark = darkLook(background ?? t.background);
     let main = h_flex().id("vcs-widget").h(26).px(8).gap(5).min_w(0).items_center().rounded(6).text_size(12).text_color(t.foreground)
@@ -449,7 +458,7 @@ export default class VcsWidgetBlock {
     // nothing and growing back. The bar takes no presses, so the window drag still works.
     if (!this.widget.read) {
       this.widget.catchUp(cx);
-      return strip.child(div().flex_1().min_w(0).h(26).child(skeleton(t, WAITING)));
+      return strip.child(waitingBar(t));
     }
     return strip
       .child(h_flex().id("vcs-widget-fit").flex_none().max_w(WIDGET_MAX).min_w(0).items_center()

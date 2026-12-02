@@ -29,7 +29,9 @@ cd herdr-git && node install.mjs
 - [키](#키)를 더합니다.
 - macOS에서는 탭 바 옆에 Git 버튼과 VCS widget도 둡니다.
 
-`main` 레이아웃의 구조가 예상과 다르면 어느 부분이 없는지 알리고 아무것도 바꾸지 않습니다.
+`main` 레이아웃의 구조가 예상과 다르면 어느 부분이 없는지 알리고 아무것도 바꾸지 않습니다. 앱 홈의
+`mods/git-tools`가 링크이거나 이 클론의 mod 폴더 자체일 때도(예: `HERDR_APP_HOME`을 클론으로 둔
+경우) 아무것도 바꾸지 않고 멈춥니다. 그곳에 복사하면 클론의 테스트가 지워지기 때문입니다.
 
 모두 Herdr의 `main`을 복사한 이 `git-tools` 레이아웃 안에 있습니다. Herdr의 원래 레이아웃과
 Changes·Files 패널은 그대로 둡니다. mod가 실행하고 쓰는 것은

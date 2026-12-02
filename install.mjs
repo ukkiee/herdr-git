@@ -6,6 +6,7 @@
 //
 //   node install.mjs    into $HERDR_APP_HOME, else ~/.config/herdr-app
 
+import { dirname } from "node:path";
 import { readMain, writeLayout, writeWhole, copyChanged, copyReport, MOD } from "./layout.mjs";
 
 const text = (action) => (typeof action === "string" ? action : JSON.stringify(action));
@@ -46,6 +47,75 @@ export function addKeys(fs, file, wantedFile, log) {
   if (r.changed) writeWhole(fs, file, JSON.stringify(r.keys, null, 2) + "\n");
 }
 
+// realPath(fs, p) → `p` with every link in it resolved, the parts not made yet (or under a file)
+//   kept as they are, so walking up from it passes the folders that really hold it.
+function realPath(fs, p) {
+  const real = fs.realpathSync.native ?? fs.realpathSync;
+  const rest = [];
+  for (let at = p; ; ) {
+    try {
+      return [real(at), ...rest].join("/");
+    } catch (error) {
+      const cut = at.lastIndexOf("/");
+      if ((error.code !== "ENOENT" && error.code !== "ENOTDIR") || cut <= 0) throw error;
+      rest.unshift(at.slice(cut + 1));
+      at = at.slice(0, cut);
+    }
+  }
+}
+
+// folderId(fs, p) → the device and inode of the folder at `p`, links followed, or null when
+//   there is none (nothing there, a file, or a path through a file). Other errors throw: a
+//   check that can't look must not read as "no folder". Paths name one folder exactly when their ids match, whatever their letters:
+//   a case-only difference, a link, or a second name the volume gives the same place
+//   (/System/Volumes/Data/… on macOS). bigint, as a Windows file id can pass 2^53.
+function folderId(fs, p) {
+  try {
+    const s = fs.statSync(p, { bigint: true });
+    return s.isDirectory() ? `${s.dev}:${s.ino}` : null;
+  } catch (error) {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return null;
+    throw error;
+  }
+}
+
+// isWithin(fs, a, b) → whether folder `a` is folder `b` or sits inside it: `a` or a folder
+//   above it, walked up as written, has b's id.
+function isWithin(fs, a, b) {
+  const id = folderId(fs, b);
+  if (id === null) return false;
+  for (let at = a; ; at = dirname(at)) {
+    if (folderId(fs, at) === id) return true;
+    if (dirname(at) === at) return false;
+  }
+}
+
+// installPlace(fs, mod, source) → { refused } or {}: whether the mod in `source` may be copied
+//   to `mod` (<home>/mods/git-tools). The copy deletes the modules `mod` has and `source`
+//   doesn't, tests among them, so `mod` may not be a link, and the folder it is, links above
+//   it resolved, may not be `source`, hold it or sit inside it (compared as folders, so no
+//   other path to the same place hides it). Throws as fs does.
+function installPlace(fs, mod, source) {
+  let link = false;
+  try {
+    link = fs.lstatSync(mod).isSymbolicLink();
+  } catch (error) {
+    if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+  }
+  if (link) {
+    const to = fs.readlinkSync(mod);
+    if (folderId(fs, mod) !== null && folderId(fs, mod) === folderId(fs, source)) {
+      return { refused: `${mod} is a link to this repository's mod (${source}), so Herdr already runs the mod from there, and a copy onto it would delete its tests. To install a copy instead, remove the link ${mod} and run this again.` };
+    }
+    return { refused: `${mod} is a link to ${to}: installing would write through it and delete the modules there that this repository's mod doesn't have. Remove the link ${mod} and run this again.` };
+  }
+  const at = realPath(fs, mod), from = realPath(fs, source);
+  if (isWithin(fs, at, from) || isWithin(fs, from, at)) {
+    return { refused: `${mod} and this repository's mod (${source}) are the same folder or one holds the other, and a copy there would delete the repository's tests. Keep them apart: use an app home outside this clone, and keep the clone out of ${mod}.` };
+  }
+  return {};
+}
+
 // herdrApp(spawnSync) → herdr(args, output) → exit code: runs `herdr-app <args>`.
 //   output "quiet" shows nothing, "errors" only its stderr, "shown" all of it.
 //   A herdr-app that can't be started counts as failing (127, as a shell has it).
@@ -84,12 +154,21 @@ export function install({ fs, herdr, here, home, button, log = console.log, warn
     return 1;
   }
 
+  const mod = `${home}/mods/${MOD}`, source = `${here}/mods/${MOD}`;
+  let place;
+  try { place = installPlace(fs, mod, source); }
+  catch (e) { place = { refused: `Cannot check ${mod}: ${e.message}.` }; }
+  if (place.refused) {
+    warn(place.refused);
+    log("Nothing was changed.");
+    return 1;
+  }
+
   // Only files that differ are written: Herdr reloads the mod each time a file in its
   // folder is saved, and the mod has thousands of files.
-  const mod = `${home}/mods/${MOD}`;
   try {
     fs.mkdirSync(mod, { recursive: true });
-    log(copyReport(copyChanged(fs, `${here}/mods/${MOD}`, mod)));
+    log(copyReport(copyChanged(fs, source, mod)));
   } catch (e) {
     warn(`Cannot copy to ${mod}: ${e.message}. Files already there are whole.`);
     return 1;

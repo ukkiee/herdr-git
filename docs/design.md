@@ -471,8 +471,12 @@ Herdr의 내장 `main` 레이아웃은 구조 변경을 받지 않는다. 그래
 - **설치는 node로 돈다**(`node install.mjs`). 쓰는 사람에게 bun을 요구하지 않으려는 것이다. 그래서
   `install.mjs`와 `layout.mjs`는 node 내장 모듈만 쓰고, 그 테스트(`install.test.mjs`, `layout.test.mjs`)는
   bun과 node 둘 다에서 돈다(CI가 node로 한 번 더 돌린다).
-- `install.mjs`는 앞의 세 검사(`main.json`이 있는지, 변환 가능, Herdr 실행 중) 가운데 하나라도
-  실패하면 `Nothing was changed.`로 멈춘다. `git-tools.json`과 `keys.json`은 임시 파일에 다
+- `install.mjs`는 앞의 네 검사(`main.json`이 있는지, 변환 가능, Herdr 실행 중, 설치 자리) 가운데
+  하나라도 실패하면 `Nothing was changed.`로 멈춘다. 설치 자리는 앱 홈의 `mods/git-tools`가 링크가
+  아니고, 폴더 정체(장치와 inode)로 견줘 저장소의 mod와 같지도, 그것을 품지도, 그 안에 있지도
+  않아야 한다. 경로 글자로 견주면 대소문자만 다른 이름이나 같은 곳의 다른 경로(macOS의
+  `/System/Volumes/Data/…`)를 놓친다. 복사는 원본에 없는 모듈을 테스트까지 지우므로, 저장소의 mod 위에 복사하면 테스트가
+  사라진다. `git-tools.json`과 `keys.json`은 임시 파일에 다
   쓴 뒤 이름을 바꿔 덮는다(`writeWhole`). `keys.json`에는 비어 있는 키만 더한다.
 - **mod 폴더는 내용이 다른 파일만 쓴다**(`layout.mjs`의 `copyChanged`). Herdr는 mod 폴더의
   파일이 하나 저장될 때마다 모든 사본을 다시 불러오고, 이 mod는 파일이 2,500개가 넘는다.

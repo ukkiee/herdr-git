@@ -4377,3 +4377,5 @@ and `b.txt` and a new file `c.txt`)
 273. With a repository's terminal focused, switch to another layout and back
      (`herdr-app do layout.switch '{"name":"main"}'`, then `'{"name":"git-tools"}'`): the Log
      panel, the Commit panel and the VCS widget fill in within about 2 s, three times in a row.
+     With Files picked in the right panel, do the same round trip: the focused repository's
+     tree fills in without another click.

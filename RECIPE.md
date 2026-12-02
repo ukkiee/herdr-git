@@ -790,7 +790,8 @@ dialog's own (`openDialog` in its file).
   after the last commit shown. `Console` lists the commands oldest first, each with its
   time of day (`13:27:35`); a row before each day's first command gives the day:
   `Today`, `Yesterday` or the date (`11/9/26`, `26. 11. 9.`), by the local day when the
-  tab is drawn.
+  tab is drawn. An output over 4,000 characters shows its start and its end with a row
+  `… 1,234 characters left out …` (`… 1,234자 생략 …`) between them.
 
 ## How it behaves
 
@@ -1422,8 +1423,9 @@ The rules and their reasons are in `docs/design.md` (section 4); what a person s
   poll tries again. An error strip has `View in Console` only when the console has the
   failure: when the strip's text holds the first line of the stderr or of the stdout,
   10 characters or more, of one of the last 20 failed commands the console recorded
-  (`git.js` `inConsole`). Both, as a dialog's text is cut at 4,000 characters and a
-  pre-push hook that printed at length leaves only its stdout there. The console records
+  (`git.js` `inConsole`). Both, as a strip may hold only one: most strips show stderr
+  alone, and a long text a dialog gets keeps only its start and its end (below), which
+  leave out stderr's first line when stdout and stderr are both long. The console records
   no reads made with the `READ` flags, so such a read's failure, a check made before git
   ran and the Files panel's own errors have none. It opens or picks the Git console tab; a console tab it
   picks reads the log again and shows its end, where the failed command is, even if it
@@ -1433,6 +1435,16 @@ The rules and their reasons are in `docs/design.md` (section 4); what a person s
   panel's reads aside), so the screen doesn't stay loading for
   good: a read is asked once more, then it fails with `git did not answer in 35 s.` like
   any git error. A command that may write is not run again, as it may have done its work.
+- **A long output keeps its start and its end.** git's output over 4,000 characters keeps
+  about 2,000 at each end and leaves out the middle, each end stopping at a line break when
+  one is in its half nearest the gap (else inside a line, never inside a character): in the
+  Git console (a row `… 1,234 characters left out …` in its place; the record keeps the
+  count, not the words), in the answer a dialog gets from the panel that ran its write, and
+  in a failed push's text that other Commit panels show (there the words, in the panel's
+  language, are a line of the text, all of it within 4,000 characters). git's last words
+  stay, such as `error: failed to push some refs to …` after a pre-push hook that printed
+  at length. A record an older version wrote shows as it was kept, its end cut with `…`.
+  A command line over 4,000 characters (many paths) keeps its start, cut with `…`.
 
 ### One git write at a time
 
@@ -1797,8 +1809,10 @@ unheard: true }` when the owner didn't take it in time),
 `setBusy(label, cx, repo)`, runs `work(repo)`, releases,
 broadcasts `changed` when the write succeeded or `changed: true`, hands the failure to
 `writeFailed` (through `fromRepo` when the panel shows another repository by then; a
-success there leaves its strip alone), answers the dialog with git's words cut at 4,000
-characters); `scriptedRepo(git, root)` → Promise of
+success there leaves its strip alone), answers the dialog with git's words, a longer text
+cut to 4,000 characters by `clip(text, tr)`: its start and its end with
+`omittedText(chars, tr)` (`… 1,234 characters left out …`) on a line between them);
+`scriptedRepo(git, root)` → Promise of
 true when `git config --local --type=bool --get gittools.scripted` says `true`;
 `openDialog(view, props, { width, height })`, `openTab(view, props, name)`,
 `openDiffPopup(view, props)` (the Diff popup, its anchor the pane focused now), `splitPane(args, name)`
@@ -2366,6 +2380,7 @@ in English.
 | `ui.lostShownThere` | `The result didn't reach this dialog. The {who} shows how it ended.` | `결과가 이 창에 도착하지 않았습니다. 어떻게 끝났는지는 {who}에 표시됩니다.` |
 | `ui.noRepository` | `No repository to work in.` | `작업할 저장소가 없습니다.` |
 | `ui.gitFailed` | `git failed.` | `git이 실패했습니다.` |
+| `ui.omitted` | `… {n} characters left out …` | `… {n}자 생략 …` |
 | `ui.cantServe` | `This screen can't run that git operation.` | `이 화면은 그 git 작업을 실행할 수 없습니다.` |
 | `ui.noScreen` | `git-tools has no screen called "{view}".` | `git-tools에 "{view}" 화면이 없습니다.` |
 | `ui.dismiss` | `Dismiss` | `닫기` |
@@ -4219,11 +4234,16 @@ commit `main` lacks)
      follow at once. A `Today` row stands over today's commands, and records from earlier
      days sit under a row with their date (`Yesterday` for the day before).
 236. Make a git-tools write fail (a commit whose pre-commit hook prints a line and exits
-     1, or a push from the Push dialog whose pre-push hook prints 80 lines and exits 1):
+     1, or a push from the Push dialog whose pre-push hook prints 80 lines of 60 characters
+     and exits 1):
      its error strip has View in Console, which opens or picks
      the Console tab, scrolled to its end: the failed command and its exit code show even
      if the tab had been scrolled up. A read's failure (Refresh a `Compare` tab after
-     deleting one of its branches) shows git's words without View in Console.
+     deleting one of its branches) shows git's words without View in Console. For that
+     push the console shows the hook's first lines, a row `… N characters left out …`, the
+     hook's last lines and `error: failed to push some refs to …`; the Push dialog's error
+     and the strip of another Commit panel on the repository end with that line too, after
+     a line `… N characters left out …` (`… N자 생략 …` in Korean).
 
 **Button and menu icons**
 

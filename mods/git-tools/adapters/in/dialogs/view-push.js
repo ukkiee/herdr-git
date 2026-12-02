@@ -97,7 +97,7 @@ export function servePush(panel, e, cx) {
 // that ran the push may be the Log panel or the VCS widget, which show it elsewhere or
 // only for a moment. `from` keeps the running copy from showing it twice.
 function failedAt(panel, repo, r) {
-  if (!r.ok) broadcast({ type: "push-failed", root: repo.root, on: repo.on ?? null, from: panel.bus.id, text: clip(sentence(panel.t, r.msg, r.err) || panel.t("ui.gitFailed")) });
+  if (!r.ok) broadcast({ type: "push-failed", root: repo.root, on: repo.on ?? null, from: panel.bus.id, text: clip(sentence(panel.t, r.msg, r.err) || panel.t("ui.gitFailed"), panel.t) });
   return r;
 }
 

@@ -74,7 +74,8 @@ export function serveRollback(panel, e, cx) {
     return { ...r, ...(msg ? { msg } : {}), changed: true };
   }, cx);
 }
-// How much of the skipped list goes with the answer (ui.js cuts the err the same way).
+// How much of the skipped list goes with the answer, as much as ui.js clip leaves of the
+// err. The list keeps its start: a line per path, in order, none weighing more at the end.
 const CLIP = 4000;
 const KINDS = [["modified", "dialogs.rollback.countModified"], ["added", "dialogs.rollback.countAdded"], ["deleted", "dialogs.rollback.countDeleted"], ["conflict", "dialogs.rollback.countConflict"]];
 const stop = (_e, cx) => cx.stop_propagation();

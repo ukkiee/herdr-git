@@ -12,6 +12,44 @@ const ARG_CHARS = 60;
 
 const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
 
+// The two UTF-16 halves of a character past U+FFFF (an emoji): a cut between them leaves
+// half a character that no screen can draw.
+const firstHalf = (code) => code >= 0xd800 && code <= 0xdbff;
+const secondHalf = (code) => code >= 0xdc00 && code <= 0xdfff;
+
+// keepEnds(text, max) → { head, tail, omitted }: a text over `max` characters as its start
+// and its end, with the `omitted` characters between them left out; a text that fits is
+// { head: text, tail: "", omitted: 0 }. git says what went wrong last (a push's "error:
+// failed to push some refs" after a hook's long output), so the end is worth as much as
+// the start, and each gets about half. Each part stops at a line break when there is one
+// in the half of its share nearest the gap, so lines stay whole; past that it is cut
+// inside a line, as dropping a long line would leave little. head and tail joined by a
+// line break fit in `max`.
+export function keepEnds(text, max) {
+  const s = String(text ?? "");
+  if (s.length <= max) return { head: s, tail: "", omitted: 0 };
+  const share = Math.max(0, Math.floor((max - 1) / 2));
+  let end = share;
+  const before = s.lastIndexOf("\n", share);
+  if (before >= share / 2) end = before;
+  else if (end > 0 && firstHalf(s.charCodeAt(end - 1))) end--;
+  let start = s.length - share;
+  const after = s.indexOf("\n", start - 1);
+  if (after >= 0 && after < start + share / 2) start = after + 1;
+  else if (start < s.length && secondHalf(s.charCodeAt(start))) start++;
+  return { head: s.slice(0, end), tail: s.slice(start), omitted: start - end };
+}
+
+// cutMiddle(text, max, mark) → `text`, or when it is over `max` characters its start and
+// end (keepEnds) with the line mark(omitted) between them, all within `max`. mark words
+// the gap in the caller's language; a longer count never makes it shorter.
+export function cutMiddle(text, max, mark) {
+  const s = String(text ?? "");
+  if (s.length <= max) return s;
+  const { head, tail, omitted } = keepEnds(s, max - String(mark(s.length)).length - 1);
+  return `${head}\n${mark(omitted)}\n${tail}`;
+}
+
 // An argument as a shell would take it back: bare when nothing in it needs quoting.
 const SAFE = /^[A-Za-z0-9_@%+=:,./-]+$/;
 const quote = (arg) => (SAFE.test(arg) ? arg : `'${arg.replace(/'/g, "'\\''")}'`);
@@ -33,14 +71,20 @@ function shortened(arg) {
 
 const newId = (at) => `${Number(at).toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
-// consoleEntry(call) → { id, at, root, on, command, code, output }: a record of one git
-// command. call: what git.js hands its recorder ({ at, cwd, on, args, code, stdout, stderr }).
-// command: "git …" with long arguments shortened, cut at OUTPUT_CHARS. output: stdout
-// then stderr, trimmed, cut at OUTPUT_CHARS.
+// consoleEntry(call) → { id, at, root, on, command, code, output, omitted? }: a record of
+// one git command. call: what git.js hands its recorder ({ at, cwd, on, args, code,
+// stdout, stderr }). command: "git …" with long arguments shortened, its start kept up to
+// OUTPUT_CHARS. output: stdout then stderr, trimmed; over OUTPUT_CHARS, its start and its
+// end (keepEnds) on either side of a line break, and omitted: { after, chars } says the
+// gap comes after the output's first `after` lines and `chars` characters went. The
+// record holds no words for the gap: the console words it when it draws.
 export function consoleEntry(call) {
   const command = clip(["git", ...(call.args ?? []).map((arg) => quote(shortened(arg)))].join(" "), OUTPUT_CHARS);
-  const output = [call.stdout, call.stderr].map((s) => hidden(s).trim()).filter(Boolean).join("\n");
-  return { id: newId(call.at), at: call.at, root: call.cwd ?? null, on: call.on ?? null, command, code: call.code, output: clip(output, OUTPUT_CHARS) };
+  const said = [call.stdout, call.stderr].map((s) => hidden(s).trim()).filter(Boolean).join("\n");
+  const { head, tail, omitted } = keepEnds(said, OUTPUT_CHARS);
+  const entry = { id: newId(call.at), at: call.at, root: call.cwd ?? null, on: call.on ?? null, command, code: call.code, output: omitted ? `${head}\n${tail}` : head };
+  if (omitted) entry.omitted = { after: head.split("\n").length, chars: omitted };
+  return entry;
 }
 
 const isEntry = (e) => e && typeof e === "object" && !Array.isArray(e) && typeof e.id === "string"
@@ -83,10 +127,21 @@ export function appendEntries(text, entries, limit = LOG_BYTES) {
 // A record's local day, to tell where the day changes.
 const dayOf = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
 
+// A record's gap (consoleEntry's omitted) when it fits an output of `lines` lines, else
+// null: a whole output has none, nor has a record an older version of the mod wrote (its
+// output's end cut with "…"), and one edited by hand may not fit.
+function gapOf(e, lines) {
+  const o = e.omitted;
+  const fits = o && typeof o === "object" && Number.isInteger(o.after) && o.after > 0 && o.after < lines
+    && Number.isInteger(o.chars) && o.chars > 0;
+  return fits ? o : null;
+}
+
 // consoleRows(entries) → the console's rows, one per drawn line: { kind: "day", at }
 // before a record whose local day isn't the record's before it, then for each record its
 // { kind: "command", id, at, root, on, text, failed }, its output lines
-// { kind: "output", text }, and { kind: "exit", code } when it didn't end with 0.
+// { kind: "output", text } with { kind: "omitted", chars } where a long output's middle
+// was left out, and { kind: "exit", code } when it didn't end with 0.
 // A day row holds the time, not its words: "Today" depends on when it is drawn.
 export function consoleRows(entries) {
   const rows = [];
@@ -95,7 +150,13 @@ export function consoleRows(entries) {
     const failed = e.code !== 0, d = dayOf(e.at);
     if (d !== day) { rows.push({ kind: "day", at: e.at }); day = d; }
     rows.push({ kind: "command", id: e.id, at: e.at, root: e.root ?? null, on: e.on ?? null, text: e.command, failed });
-    if (e.output) for (const line of String(e.output).split("\n")) rows.push({ kind: "output", text: line });
+    if (e.output) {
+      const lines = String(e.output).split("\n"), gap = gapOf(e, lines.length);
+      for (let i = 0; i < lines.length; i++) {
+        if (gap && i === gap.after) rows.push({ kind: "omitted", chars: gap.chars });
+        rows.push({ kind: "output", text: lines[i] });
+      }
+    }
     if (failed) rows.push({ kind: "exit", code: e.code });
   }
   return rows;

@@ -1,7 +1,14 @@
-// node git-console.test.mjs: the Git console's record lines, the log file's limit, and
-// two copies writing the same file (no app needed).
+// node git-console.test.mjs: the Git console's record lines, the log file's limit, two
+// copies writing the same file, and the record of a real push a hook refused (no app needed).
+import { execFile, execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, writeFileSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
-import { consoleEntry, readEntries, appendEntries, consoleRows, updateText, OUTPUT_CHARS, LOG_BYTES } from "./git-console.js";
+import { consoleEntry, readEntries, appendEntries, consoleRows, updateText, keepEnds, cutMiddle, OUTPUT_CHARS, LOG_BYTES } from "./git-console.js";
+import { makeGit, inConsole } from "./git.js";
+import { push } from "../../core/app/git-push.js";
+import { remoteFailure } from "../../core/app/git-remote.js";
+import { translator } from "../../core/i18n/i18n.js";
 
 const call = (over = {}) => ({ at: 1762990000000, cwd: "/work/app", on: null, args: ["commit", "-m", "fix"], code: 0, stdout: "", stderr: "", ...over });
 const bytes = (s) => Buffer.byteLength(s, "utf8");
@@ -52,18 +59,120 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
   assert.equal(consoleEntry(call({ args: ["remote", "add", "o", "git@example.com:r.git"] })).command, "git remote add o git@example.com:r.git");
 }
 
-// Output is cut at 4,000 characters; so is a command line of many paths.
+// A command line of many paths is cut at 4,000 characters, its start kept: the command
+// and its first paths say what ran.
 {
   assert.equal(OUTPUT_CHARS, 4000);
-  const e = consoleEntry(call({ stdout: "o".repeat(5000) }));
-  assert.equal(e.output, `${"o".repeat(4000)}…`);
-  const exact = consoleEntry(call({ stdout: "o".repeat(4000) }));
-  assert.equal(exact.output, "o".repeat(4000));
   const paths = Array.from({ length: 1000 }, (_, i) => `src/file-${i}.txt`);
   const many = consoleEntry(call({ args: ["rm", "--", ...paths] }));
   assert.equal(many.command.length, 4001);
   assert.ok(many.command.startsWith("git rm -- src/file-0.txt src/file-1.txt"));
   assert.ok(many.command.endsWith("…"));
+}
+
+// Output of 4,000 characters or fewer is kept whole, with no gap.
+{
+  const exact = consoleEntry(call({ stdout: "o".repeat(4000) }));
+  assert.equal(exact.output, "o".repeat(4000));
+  assert.equal("omitted" in exact, false);
+}
+
+// Longer output keeps its start and its end, about half each, and leaves out the middle:
+// git says what went wrong last (a push's "error: failed to push some refs" after a hook's
+// long output). The record says where the gap is and how much went, in no language:
+// omitted: { after: lines kept before it, chars: characters left out }.
+{
+  const lines = Array.from({ length: 100 }, (_, n) => `hook line ${String(n).padStart(3, "0")} ${"x".repeat(50)}`);
+  const said = "error: failed to push some refs to 'origin'";
+  const whole = `${lines.join("\n")}\n${said}`;
+  const e = consoleEntry(call({ code: 1, stdout: `${lines.join("\n")}\n`, stderr: `${said}\n` }));
+  assert.ok(e.output.length <= OUTPUT_CHARS, String(e.output.length));
+  const kept = e.output.split("\n"), { after, chars } = e.omitted;
+  const head = kept.slice(0, after), tail = kept.slice(after);
+  assert.equal(kept.at(-1), said, "git's last line stays");
+  // Whole lines on both sides of the gap.
+  assert.deepEqual(head, lines.slice(0, head.length));
+  assert.deepEqual(tail, [...lines.slice(lines.length - tail.length + 1), said]);
+  // What went is exactly the middle, the two line breaks around it included.
+  assert.equal(head.join("\n").length + chars + tail.join("\n").length, whole.length);
+  for (const part of [head, tail]) {
+    const n = part.join("\n").length;
+    assert.ok(n > 1000 && n < 2000, `about half each: ${n}`);
+  }
+}
+
+// One line longer than the limit is cut inside it, and so is a part whose only line break
+// is in its first half: keeping whole lines would throw away most of what fits.
+{
+  const e = consoleEntry(call({ stdout: `${"a".repeat(3000)}${"b".repeat(3000)}` }));
+  assert.equal(e.output, `${"a".repeat(1999)}\n${"b".repeat(1999)}`);
+  assert.deepEqual(e.omitted, { after: 1, chars: 6000 - 2 * 1999 });
+  const far = consoleEntry(call({ stdout: `short\n${"a".repeat(5000)}` }));
+  assert.equal(far.output.split("\n")[0], "short");
+  assert.equal(far.output.split("\n")[1].length, 1999 - "short\n".length);
+}
+
+// Korean and other text past ASCII: the parts are cut between characters, never inside
+// one (an emoji is two UTF-16 halves), and the record stays as small in UTF-8 as before.
+{
+  const lone = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+  const ko = consoleEntry(call({ code: 1, stdout: "가".repeat(5000), stderr: "오류: 일부 레퍼런스를 푸시하지 못했습니다" }));
+  assert.ok(ko.output.startsWith("가".repeat(1999)));
+  assert.ok(ko.output.endsWith("\n오류: 일부 레퍼런스를 푸시하지 못했습니다"), "the stderr line stays whole");
+  for (const odd of ["😀".repeat(3000), `x${"😀".repeat(3000)}`]) {
+    const e = consoleEntry(call({ stdout: odd }));
+    assert.equal(lone.test(e.output), false, "no half of a character");
+    assert.deepEqual(readEntries(appendEntries(null, [e]))[0].output, e.output);
+    assert.equal(e.output.replace("\n", "").length + e.omitted.chars, odd.length);
+  }
+  const huge = consoleEntry(call({ stdout: "가".repeat(1000000) }));
+  assert.ok(bytes(`${JSON.stringify(huge)}\n`) < OUTPUT_CHARS * 3 + 300, "no bigger than a cut record was");
+}
+
+// keepEnds and cutMiddle are the cut itself. cutMiddle is what a dialog or another
+// panel's strip gets (ui.js clip): the same start and end with the caller's words for
+// the gap on a line between them, all of it within the limit.
+{
+  assert.deepEqual(keepEnds("short", 10), { head: "short", tail: "", omitted: 0 });
+  assert.deepEqual(keepEnds("a\nb\nc\nd\ne\nf\ng", 9), { head: "a\nb", tail: "f\ng", omitted: 7 });
+  const en = translator("en"), ko = translator("ko");
+  const lines = Array.from({ length: 80 }, (_, n) => `pre-push check ${n + 1} of 80: still running the slow suite`);
+  const text = `${lines.join("\n")}\nerror: failed to push some refs to 'origin'`;
+  for (const t of [en, ko]) {
+    const cut = cutMiddle(text, 4000, (n) => t("ui.omitted", { n }));
+    assert.ok(cut.length <= 4000, String(cut.length));
+    assert.ok(cut.startsWith(`${lines[0]}\n`));
+    assert.ok(cut.endsWith("\nerror: failed to push some refs to 'origin'"));
+    const kept = cut.split("\n"), at = kept.findIndex((line) => line === t("ui.omitted", { n: Number(line.match(/\d+/)?.[0]) }));
+    assert.ok(at > 0, "a line of words for the gap");
+    const head = kept.slice(0, at).join("\n"), tail = kept.slice(at + 1).join("\n"), n = Number(kept[at].match(/\d+/)[0]);
+    assert.ok(text.startsWith(head) && text.endsWith(tail));
+    assert.equal(head.length + n + tail.length, text.length, "the number is what was left out");
+  }
+  assert.equal(cutMiddle(text.slice(0, 4000), 4000, () => "gap"), text.slice(0, 4000));
+  assert.equal(cutMiddle(null, 4000, () => "gap"), "");
+}
+
+// A record an older version of the mod wrote (output cut at its end with "…", no omitted)
+// reads and draws as it was kept. A gap that doesn't fit its output is left out.
+{
+  const old = '{"id":"m3x-abc","at":1762990000000,"root":"/work/app","on":null,"command":"git push","code":1,"output":"one\\ntwo…"}';
+  const [e] = readEntries(`${old}\n`);
+  assert.equal(e.output, "one\ntwo…");
+  const body = (entry) => consoleRows([entry]).filter((r) => r.kind !== "day" && r.kind !== "command");
+  assert.deepEqual(body(e), [{ kind: "output", text: "one" }, { kind: "output", text: "two…" }, { kind: "exit", code: 1 }]);
+  for (const omitted of [{ after: 0, chars: 5 }, { after: 2, chars: 5 }, { after: 1, chars: 0 }, { after: 1.5, chars: 5 }, { after: "1", chars: 5 }, "5", null]) {
+    assert.deepEqual(body({ ...e, omitted }), body(e), JSON.stringify(omitted));
+  }
+}
+
+// The console's rows: a gap is one row where the middle was left out, with how much went.
+{
+  const e = consoleEntry(call({ code: 1, stdout: `${"a".repeat(3000)}\n${"b".repeat(3000)}`, stderr: "fatal: no" }));
+  const rows = consoleRows([e]).filter((r) => r.kind !== "day" && r.kind !== "command");
+  assert.deepEqual(rows.map((r) => r.kind), ["output", "omitted", "output", "output", "exit"]);
+  assert.equal(rows[1].chars, e.omitted.chars);
+  assert.equal(rows[3].text, "fatal: no");
 }
 
 // The log file: one JSON record per line. What isn't a record (a cut-off last line, a
@@ -181,6 +290,51 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
   const same = file(base);
   assert.deepEqual(await updateText(same.io(), (text) => text), { ok: true, text: base });
   assert.equal(same.writes, 0);
+}
+
+// A real push that a pre-push hook refuses after printing 80 lines (about 5,000
+// characters, on stdout, before git's error on stderr): the console's record keeps the
+// hook's first lines and ends with git's own error, and what a dialog gets of the push's
+// words (remoteFailure, then ui.js clip) holds both and still finds its record.
+{
+  // git's words in English, and the person's own git config (hooksPath, helpers) left out.
+  const env = { ...process.env, LC_ALL: "C", GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+  const exec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject) => {
+    execFile(cmd, args, { cwd, env }, (err, stdout, stderr) => {
+      if (err && typeof err.code !== "number") return reject(err);
+      resolve({ code: err ? err.code : 0, stdout, stderr });
+    });
+  });
+  const sh = (cwd, cmd) => execFileSync("sh", ["-c", cmd], { cwd, encoding: "utf8", env });
+  const base = realpathSync(mkdtempSync(`${tmpdir()}/git-tools-console-`));
+  const repo = `${base}/repo`, remote = `${base}/remote.git`;
+  mkdirSync(repo);
+  sh(repo, `git init -q -b feat/one && git config user.email t@t && git config user.name t
+echo 1 > a.txt && git add -A && git commit -q -m first
+git clone -q --bare . ${remote} && git remote add origin ${remote} && git fetch -q origin && git branch -q --set-upstream-to=origin/feat/one
+echo 2 > a.txt && git commit -qam second`);
+  writeFileSync(`${repo}/.git/hooks/pre-push`, `#!/bin/sh
+i=1
+while [ $i -le 80 ]; do echo "pre-push check $i of 80: still running the slow suite, please wait"; i=$((i+1)); done
+exit 1
+`);
+  sh(repo, "chmod +x .git/hooks/pre-push");
+  const records = [];
+  const git = makeGit(exec, null, { record: (c) => { records.push(consoleEntry(c)); } });
+  const r = await push(git, repo);
+  assert.equal(r.ok, false);
+  assert.ok(r.out.length > OUTPUT_CHARS, String(r.out.length));
+  const e = records.find((x) => x.command.startsWith("git push"));
+  assert.equal(e.code, 1);
+  assert.ok(e.output.startsWith("pre-push check 1 of 80: still running the slow suite"), e.output.slice(0, 80));
+  assert.match(e.output, /\nerror: failed to push some refs to '[^\n]*'$/);
+  assert.ok(e.omitted.chars > 0);
+  assert.deepEqual(consoleRows([e]).filter((x) => x.kind === "omitted"), [{ kind: "omitted", chars: e.omitted.chars }]);
+  const en = translator("en");
+  const dialog = cutMiddle(remoteFailure(en, r, "push").err, 4000, (n) => en("ui.omitted", { n }));
+  assert.ok(dialog.startsWith("pre-push check 1 of 80"));
+  assert.match(dialog, /error: failed to push some refs/);
+  assert.equal(inConsole(dialog), true);
 }
 
 console.log("ok");

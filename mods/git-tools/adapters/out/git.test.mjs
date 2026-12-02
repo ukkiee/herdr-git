@@ -7,6 +7,7 @@ import { makeGit, recordWith, inConsole, PARALLEL } from "./git.js";
 import { READ } from "../../core/ports/git-port.js";
 import { remoteFailure } from "../../core/app/git-remote.js";
 import { translator } from "../../core/i18n/i18n.js";
+import { cutMiddle } from "./git-console.js";
 
 const root = realpathSync(mkdtempSync(`${tmpdir()}/git-tools-`));
 // Same shape as herdr's exec: resolves with { code, stdout, stderr }, rejects when it can't start.
@@ -183,14 +184,18 @@ const git = makeGit(exec, null);
   assert.equal(inConsole("Everything up-to-date for console"), false, "a write that worked, its stdout");
 
   // A pre-push hook that printed at length: the push's words (remoteFailure: the hook's
-  // stdout, then git's stderr), cut at 4,000 characters for a dialog, hold the start of its
-  // stdout and not git's stderr. Either first line finds it.
+  // stdout, then git's stderr), cut for a dialog to their start and end (ui.js clip), hold
+  // the start of its stdout and git's stderr. Either first line finds it, also alone: a
+  // strip may show only one of them.
   const hookLines = Array.from({ length: 80 }, (_, n) => `pre-push check ${n} of 80 for console: still running the slow suite`);
   const hooked = makeGit(() => Promise.resolve({ code: 1, stdout: hookLines.join("\n"), stderr: "error: failed to push some refs to 'origin-for-console'" }), null, { record: () => {} });
   const refusedPush = await hooked(repo, ["push"]);
-  const dialogText = remoteFailure(translator("en"), refusedPush, "push").err.slice(0, 4000);
-  assert.ok(!dialogText.includes("failed to push some refs"), "the cut text has no stderr");
-  assert.equal(inConsole(dialogText), true, "its stdout's first line");
+  const en = translator("en");
+  const dialogText = cutMiddle(remoteFailure(en, refusedPush, "push").err, 4000, (n) => en("ui.omitted", { n }));
+  assert.ok(dialogText.length <= 4000 && !dialogText.includes(hookLines[40]), "the middle went");
+  assert.ok(dialogText.includes(hookLines[0]) && dialogText.endsWith("error: failed to push some refs to 'origin-for-console'"));
+  assert.equal(inConsole(dialogText), true);
+  assert.equal(inConsole(hookLines[0]), true, "its stdout's first line");
   assert.equal(inConsole("error: failed to push some refs to 'origin-for-console'"), true, "its stderr's first line");
   assert.equal(inConsole(hookLines[1]), false, "only the first line of each");
 

@@ -13,10 +13,11 @@ export function recordWith(fn) { installed = typeof fn === "function" ? fn : nul
 
 // For each of the newest KEPT_FAILURES failed commands a recorder took, the first line of
 // its stderr and of its stdout: what an error strip looks for in its text before it offers
-// the Git console (inConsole). Both, as a strip may hold only one: the text a dialog gets
-// is cut at 4,000 characters, so a hook that printed at length leaves only the start of
-// its stdout there. A line under SHORTEST characters ("error", "FAILED") would be found
-// in most strips, so it isn't kept. A READ read's failure, a check made before git ran
+// the Git console (inConsole). Both, as a strip may hold only one: most show the runner's
+// `err` (stderr alone when there is any), and a long text a dialog gets keeps only its
+// start and its end (ui.js clip), so a long stdout before a long stderr leaves stderr's
+// first line in the middle that went. A line under SHORTEST characters ("error",
+// "FAILED") would be found in most strips, so it isn't kept. A READ read's failure, a check made before git ran
 // and a record the recorder refused are not in the console, so their words are not here.
 // Module state, though a copy's state otherwise lives on its instance: the copy that ran a
 // write records its failure, and the strip showing it may be another copy's (a dialog

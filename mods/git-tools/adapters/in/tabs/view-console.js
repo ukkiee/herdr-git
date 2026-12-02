@@ -1,6 +1,7 @@
 // Git console tab: every git command git-tools ran that may write (git.js records them,
 // app-files.js keeps them), oldest first: the time, repository, machine and command
-// line, then what git printed, then the exit code when it failed. A row with the day
+// line, then what git printed (a long output's start and end, with a row saying how much
+// of its middle was left out), then the exit code when it failed. A row with the day
 // (Today, Yesterday or the date) goes before each day's first command: the time alone
 // reads as today's. It is one row as high as the others, so the list's fixed row height
 // and the way to the end stay as they are. A space tab, one per space (openConsole):
@@ -10,7 +11,7 @@
 
 import { div } from "gpui-kit";
 import { theme, settings, spaces, panes, run } from "herdr";
-import { panelFrame, toolbar, spacer, button, notice, skeleton, skeletonSize, WindowedList, MOD, CONSOLE_END } from "../shared/ui.js";
+import { panelFrame, toolbar, spacer, button, notice, skeleton, skeletonSize, WindowedList, MOD, CONSOLE_END, omittedText } from "../shared/ui.js";
 import { readConsole, CONSOLE_EVENT } from "../../out/app-files.js";
 import { consoleRows } from "../../out/git-console.js";
 import { en, ko } from "../../../core/i18n/messages-console.js";
@@ -94,6 +95,7 @@ export default class Console {
         .child(div().flex_1().min_w(0).truncate().text_color(r.failed ? t.ansi1 : t.foreground).child(r.text));
     }
     if (r.kind === "exit") return line.pl(26).text_color(t.ansi1).child(this.t("console.exit", { code: r.code }));
+    if (r.kind === "omitted") return line.pl(26).text_color(t.muted).child(omittedText(r.chars, this.t));
     return line.pl(26).text_color(t.dim).child(div().min_w(0).truncate().child(r.text || " "));
   }
 

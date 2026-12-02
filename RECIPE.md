@@ -1421,11 +1421,12 @@ The rules and their reasons are in `docs/design.md` (section 4); what a person s
 - git's words go in the error strip of the panel or dialog where it happened, and what
   was read before stays. A machine that can't be reached shows the same way; the next
   poll tries again. An error strip has `View in Console` only when the console has the
-  failure: when the strip's text holds the first line of the stderr or of the stdout,
-  10 characters or more, of one of the last 20 failed commands the console recorded
-  (`git.js` `inConsole`). Both, as a strip may hold only one: most strips show stderr
-  alone, and a long text a dialog gets keeps only its start and its end (below), which
-  leave out stderr's first line when stdout and stderr are both long. The console records
+  failure: when the strip's text holds the first line of the stderr or of the stdout, or
+  the last line of the stderr, 10 characters or more, of one of the last 20 failed
+  commands the console recorded (`git.js` `inConsole`). All three, as a strip may hold
+  only some: most strips show stderr alone, and a long text a dialog gets keeps only its
+  start and its end (below), which leave only stdout's first line and stderr's last when
+  stdout and stderr are both long. The console records
   no reads made with the `READ` flags, so such a read's failure, a check made before git
   ran and the Files panel's own errors have none. It opens or picks the Git console tab; a console tab it
   picks reads the log again and shows its end, where the failed command is, even if it
@@ -1437,7 +1438,8 @@ The rules and their reasons are in `docs/design.md` (section 4); what a person s
   any git error. A command that may write is not run again, as it may have done its work.
 - **A long output keeps its start and its end.** git's output over 4,000 characters keeps
   about 2,000 at each end and leaves out the middle, each end stopping at a line break when
-  one is in its half nearest the gap (else inside a line, never inside a character): in the
+  one is in its half nearest the gap (else inside a line; an emoji's two UTF-16 halves stay
+  together, a combining accent or Hangul jamo may come apart from its letter): in the
   Git console (a row `… 1,234 characters left out …` in its place; the record keeps the
   count, not the words), in the answer a dialog gets from the panel that ran its write, and
   in a failed push's text that other Commit panels show (there the words, in the panel's
@@ -1953,7 +1955,7 @@ repositories):
 
 | file | exports |
 |---|---|
-| `git.js` | `makeGit(exec, on, { record, wait })` → `git(cwd, args, { timeout, env })` (`cwd` null: git starts where exec starts programs) → `{ ok, code, out, err }` and `git.read` (with the screen's clock `wait(ms, ring) → stop`, a command whose answer hasn't come 5 s past its timeout is given up on: a read is asked once more, then it is `git did not answer in N s.`; an answer takes its ring back), `PARALLEL` (4: the git commands one runner keeps going at once; the rest wait their turn, and one Herdr refuses for too many execs at once is tried again after one of the runner's own ends, five runs at most), `recordWith(fn)` (the recorder for runners made without one), `inConsole(text)` (whether `text` holds the first line of the stderr or the stdout, 10 characters or more, of one of the last 20 failed commands a recorder took: an error strip's View in Console) |
+| `git.js` | `makeGit(exec, on, { record, wait })` → `git(cwd, args, { timeout, env })` (`cwd` null: git starts where exec starts programs) → `{ ok, code, out, err }` and `git.read` (with the screen's clock `wait(ms, ring) → stop`, a command whose answer hasn't come 5 s past its timeout is given up on: a read is asked once more, then it is `git did not answer in N s.`; an answer takes its ring back), `PARALLEL` (4: the git commands one runner keeps going at once; the rest wait their turn, and one Herdr refuses for too many execs at once is tried again after one of the runner's own ends, five runs at most), `recordWith(fn)` (the recorder for runners made without one), `inConsole(text)` (whether `text` holds the first line of the stderr or the stdout, or the last line of the stderr, 10 characters or more, of one of the last 20 failed commands a recorder took: an error strip's View in Console) |
 | `git-port.js` | `READ` (the flags of a command that only looks), `chunks(paths, cost?)` (a path list split to fit one command each), `ASK_IN_C` (the C locale for a read told by git's words), `outsideRepo(r)` (whether such a read failed for being outside a repository), `missingFolder(r)` (whether such a read, given the folder with `-C`, failed for the folder not being there) |
 | `git-root.js` | `repoRoot(git, folder)` → `{ ok: true, root }` or `{ ok: false, notRepo, gone, err }` (`gone`, one case of `notRepo`: the folder isn't there; git is given the folder with `-C`, never started in it) |
 | `read-turns.js` | `readTurns({ stuck, now, most })` → `{ start, ask, again, busy, stuck, use, end, drop }` (a screen's repeated read: going only for `stuck` ms after it starts, a newer one may always start, up to `most` going at once through `ask`, the asks past it kept as one that `again` starts once a read ends; an answer is dropped only when a newer one was used), `pageAt(list, skip, page)` (the list with a page read from `skip` after it, or null when the list no longer ends there: a next page answered twice is placed once), `STUCK` (80 s) |

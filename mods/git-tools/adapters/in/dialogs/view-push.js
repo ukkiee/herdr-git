@@ -37,7 +37,7 @@ import { PROTECTED, readPushPlan, readPushFiles, push } from "../../../core/app/
 import { remoteFailure } from "../../../core/app/git-remote.js";
 import { formatTime } from "../../../core/i18n/i18n.js";
 import { buildRows } from "../../../core/domain/tree.js";
-import { tip, openDialog, openMenu, dialogFrame, button, notice, skeleton, skeletonSize, errorStrip, row,icon, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, scriptedRepo, WindowedList, askOwner, serveRequest, writeBlock, sentence, broadcast, clip } from "../shared/ui.js";
+import { tip, openDialog, openMenu, dialogFrame, button, notice, skeleton, skeletonSize, errorStrip, row,icon, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, scriptedRepo, WindowedList, askOwner, serveRequest, writeBlock, sentence, broadcast, clip, grouped } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 // openPush({ root, on, owner, lang })
@@ -104,8 +104,6 @@ function failedAt(panel, repo, r) {
 // { one, other } in English: `n` picks.
 const countOf = (t, key, n) => t(key, { n });
 const FIRST_LOOK = 6000; // ms after the dialog opens: the plan or files still unread then are read again once
-// The app runtime's toLocaleString doesn't group digits.
-const grouped = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
 const stop = (_e, cx) => cx.stop_propagation();
 
 // The two columns' rows while they are read (ui.js skeleton), as the real rows lay them

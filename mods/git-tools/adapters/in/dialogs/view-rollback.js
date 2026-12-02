@@ -68,7 +68,7 @@ export function serveRollback(panel, e, cx) {
     const notice = rollbackNotice(list, r);
     if (notice) panel.rolledBack?.(repo, { ...notice, by: e.key });
     // The skipped reasons go into the msg worded in the panel's language: the dialog gets
-    // the msg, not the list. Cut like the answer's err, since it travels in shared state.
+    // the msg, not the list. Cut, as the answer's err is, since it travels in shared state.
     const msg = wordRollback(panel.t, r);
     if (typeof msg?.args?.list === "string" && msg.args.list.length > CLIP) msg.args.list = `${msg.args.list.slice(0, CLIP)}…`;
     return { ...r, ...(msg ? { msg } : {}), changed: true };

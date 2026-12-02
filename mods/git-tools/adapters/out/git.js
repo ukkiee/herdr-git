@@ -12,12 +12,13 @@ let installed = null;
 export function recordWith(fn) { installed = typeof fn === "function" ? fn : null; }
 
 // For each of the newest KEPT_FAILURES failed commands a recorder took, the first line of
-// its stderr and of its stdout: what an error strip looks for in its text before it offers
-// the Git console (inConsole). Both, as a strip may hold only one: most show the runner's
-// `err` (stderr alone when there is any), and a long text a dialog gets keeps only its
-// start and its end (ui.js clip), so a long stdout before a long stderr leaves stderr's
-// first line in the middle that went. A line under SHORTEST characters ("error",
-// "FAILED") would be found in most strips, so it isn't kept. A READ read's failure, a check made before git ran
+// its stderr and of its stdout and the last line of its stderr: what an error strip looks
+// for in its text before it offers the Git console (inConsole). All three, as a strip may
+// hold only some: most show the runner's `err` (stderr alone when there is any), and a
+// long text a dialog gets keeps only its start and its end (ui.js clip), so a long stdout
+// before a long stderr leaves stdout's first line and stderr's last, git's own words
+// ("error: failed to push some refs"). A line under SHORTEST characters ("error",
+// "FAILED", a hook's "lint:") would be found in most strips, so it isn't kept. A READ read's failure, a check made before git ran
 // and a record the recorder refused are not in the console, so their words are not here.
 // Module state, though a copy's state otherwise lives on its instance: the copy that ran a
 // write records its failure, and the strip showing it may be another copy's (a dialog
@@ -29,11 +30,18 @@ const FAILURE_CHARS = 200;
 const SHORTEST = 10;
 const failures = [];
 
-// The first line of `text` with words in it, trimmed and cut at FAILURE_CHARS.
+// The first line of `text` with words in it, trimmed, its first FAILURE_CHARS.
 const firstLine = (text) => String(text ?? "").split("\n").map((line) => line.trim()).find(Boolean)?.slice(0, FAILURE_CHARS) ?? "";
+// The last line of `text` with words in it, trimmed, its last FAILURE_CHARS: a cut text
+// keeps its end.
+const lastLine = (text) => {
+  const s = String(text ?? "").trimEnd();
+  return s.slice(s.lastIndexOf("\n") + 1).trim().slice(-FAILURE_CHARS);
+};
 
 function keepFailure(call) {
-  const lines = [firstLine(call.stderr), firstLine(call.stdout)].filter((line) => line.length >= SHORTEST);
+  const found = [firstLine(call.stderr), firstLine(call.stdout), lastLine(call.stderr)];
+  const lines = found.filter((line, at) => line.length >= SHORTEST && found.indexOf(line) === at);
   if (!lines.length) return;
   const key = lines.join("\n");
   const at = failures.findIndex((kept) => kept.join("\n") === key);

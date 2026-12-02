@@ -336,7 +336,7 @@ export const UNKNOWN = { ok: false, unknown: true, err: "" };
 // all a pre-push hook printed. tr: a t (see speakAs), the language of the gap's words.
 const CLIP = 4000;
 // 12345 → "12,345": the app's runtime doesn't group digits in toLocaleString.
-const grouped = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
+export const grouped = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
 // omittedText(chars, tr) → the words for `chars` characters left out of a long text's middle.
 export const omittedText = (chars, tr) => words(tr)("ui.omitted", { n: grouped(chars) });
 export const clip = (text, tr) => cutMiddle(text, CLIP, (n) => omittedText(n, tr));

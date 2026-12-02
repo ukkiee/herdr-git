@@ -638,8 +638,9 @@ export default class LogDetails {
     this.follow(cx);
     // While the panel still looks for its repository (log-frame.js) this asks for a commit
     // too, as it does while the list is read, so nothing changes here once it is found;
-    // once git couldn't be reached it is empty, like the other columns.
-    if ((!this.commit && !this.many) || !this.text) return notice(host.frame.empty ? "" : tr("log.selectCommit"), t);
+    // once git couldn't be reached it is empty, like the other columns. The commit shown
+    // on the first frame after a move is the folder left's.
+    if (host.frame.moved || (!this.commit && !this.many) || !this.text) return div().id("log-details-notice").size_full().child(notice(host.frame.empty ? "" : tr("log.selectCommit"), t));
     const n = this.rows.length, loading = !this.info;
     // The tree is as tall as its rows, up to its share of the column; the message takes
     // the rest. Before the column is measured: a guess that the first frame corrects.

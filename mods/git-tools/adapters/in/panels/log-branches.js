@@ -37,7 +37,7 @@ import { folderKeys } from "../../../core/domain/tree.js";
 import { oneTimer, each, spawnOrUndo } from "../logic/later.js";
 import { openBranchNew, openBranchDelete } from "../dialogs/view-branch-new.js";
 import { openDeletedBranches } from "../dialogs/view-deleted-branches.js";
-import { tip, uiGlyph, darkLook, ICON, row, iconButton, notice, skeleton, skeletonSize, faded, broadcast, openMenu, sentence, WindowedList } from "../shared/ui.js";
+import { tip, uiGlyph, darkLook, ICON, row, iconButton, notice, skeleton, skeletonSize, faded, heldText, broadcast, openMenu, sentence, WindowedList } from "../shared/ui.js";
 
 const GROUPS = [["local", "log.local"], ["remote", "log.remote"]];
 // One level is the fold arrow's place and the gap after it, so a child's arrow sits under
@@ -129,9 +129,14 @@ export default class LogBranches {
   // until the new ones are there.
   reload(cx) {
     const { host } = this, repo = host.repo, turn = ++this.turn;
-    if (!repo) { this.data = null; this.read = false; this.key = null; this.picked = null; this.cursor = null; this.stale = true; return; }
+    if (!repo) { this.data = null; this.read = false; this.key = null; this.picked = null; this.cursor = null; this.collapsed = new Set(); this.stale = true; return; }
     const key = JSON.stringify([repo.root, repo.on]);
-    if (key !== this.key) { this.key = key; this.data = null; this.read = false; this.picked = null; this.cursor = null; this.collapsed = new Set(); this.list.top = 0; this.stale = true; }
+    // The first repository after none keeps what was folded while it was looked for
+    // (Expand All and Collapse All work then): another one starts unfolded.
+    if (key !== this.key) {
+      if (this.key != null) this.collapsed = new Set();
+      this.key = key; this.data = null; this.read = false; this.picked = null; this.cursor = null; this.list.top = 0; this.stale = true;
+    }
     const { tags, mine } = this.settings;
     cx.spawn(async (cx) => {
       const [r, prefs, tagged, my] = await Promise.all([
@@ -614,18 +619,20 @@ export default class LogBranches {
       .when(b.behind > 0, (el) => el.child(div().flex_none().text_size(11).text_color(t.ansi4).child(`↓${b.behind}`)));
   }
 
-  // The filter input with its search glyph.
-  filterField(t) {
+  // The filter input with its search glyph. Waiting: its text only, taking no keys (ui.js
+  // heldText).
+  filterField(t, waiting) {
     return h_flex().flex_1().min_w(0).h_full().gap(6).items_center()
-      .child(uiGlyph("search").text_color(this.typing ? t.accent : t.dim))
-      .child(Input.new(this.input).flex_1().min_w(0).h_full().text_size(12.5).text_color(t.foreground));
+      .child(uiGlyph("search").text_color(this.typing && !waiting ? t.accent : t.dim))
+      .child(waiting ? heldText(this.input, this.host.t("log.filterBranches"), t, 12.5) : Input.new(this.input).flex_1().min_w(0).h_full().text_size(12.5).text_color(t.foreground));
   }
 
   // The vertical toolbar (log-menus.js branchTools). Its buttons act on the cursor row.
   // While the column is hidden only Hide Git Branches shows, pressed, to bring it back.
   tools(t) {
-    const { host } = this, b = this.target(this.cursorRow()), tr = host.t, hidden = this.hidden();
-    const ctx = { loaded: Boolean(this.data), name: b?.name, upstream: b?.upstream ?? null, favoritable: Boolean(this.favoriteRef(b)), writing: host.writeBlock(), deleteBlock: this.deleteBlock(b), repo: Boolean(host.repo) };
+    // On the first frame after a move the tree is the folder left's: no cursor row, as while waiting.
+    const { host } = this, frame = host.frame, b = frame.moved ? null : this.target(this.cursorRow()), tr = host.t, hidden = this.hidden();
+    const ctx = { loaded: Boolean(this.data) && !frame.moved, name: b?.name, upstream: b?.upstream ?? null, favoritable: Boolean(this.favoriteRef(b)), writing: host.writeBlock(), deleteBlock: this.deleteBlock(b), repo: !frame.waiting };
     const items = host.items("branchTools", ctx).filter((it) => !hidden || it.id === "branches.hide");
     const pressed = { "branches.hide": hidden, "branches.showMine": this.settings.mine };
     let bar = v_flex().id("log-branch-tools").flex_none().w(TOOLS_WIDTH).h_full().py(5).gap(2).items_center().border_r(1).border_color(t.border);
@@ -652,7 +659,7 @@ export default class LogBranches {
     if (this.hidden()) return h_flex().id("log-branch-tree").size_full().min_h(0).items_start().child(this.tools(t));
     const rows = this.rows, n = rows.length, limited = this.limitedKey();
     const noEmail = this.settings.mine && this.mine && !this.mine.email;
-    const body = !this.read ? (frame.empty ? notice("", t) : skeleton(t, SKELETON, this.listSize ??= skeletonSize("branch-tree-wait")))
+    const body = !this.read || frame.moved ? (frame.empty ? notice("", t) : skeleton(t, SKELETON, this.listSize ??= skeletonSize("branch-tree-wait")))
       : noEmail ? notice(tr("branch-tree.noEmail"), t)
         : !n ? notice(this.words() ? tr("log.noBranchesMatch") : "", t)
           : this.list.render(n, (i) => this.treeRow(i, t, limited), t);
@@ -663,7 +670,7 @@ export default class LogBranches {
         // whole while the filter in it is faded.
         .child(h_flex().id("log-branch-filter").h(34).flex_none().w_full().min_w(0).px(8).items_center().border_b(1).border_color(t.border)
           .when(!frame.waiting, (el) => el.cursor_text().on_mouse_down("left", (_e, cx) => { this.input.focus(); cx.stop_propagation(); }))
-          .child(frame.waiting ? faded("log-branch-filter-wait", this.filterField(t)).flex_1().min_w(0).h_full() : this.filterField(t)))
+          .child(frame.waiting ? faded("log-branch-filter-wait", this.filterField(t, true)).flex_1().min_w(0).h_full() : this.filterField(t, false)))
         .child(div().id("log-branch-list").track_focus(this.handle).flex_1().min_h(0).w_full()
           .on_key_down((e, cx) => {
             const page = Math.max(1, this.list.fit - 1);

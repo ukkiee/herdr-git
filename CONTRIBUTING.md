@@ -40,7 +40,8 @@ dependency (a dev one).
   `core` ← `adapters/out`: the lint fails a `core/` import of `herdr`, `gpui-*` or
   `adapters/`, and any import cycle. Screens may import out adapters directly.
 - **Decisions go in the git and pure modules** (`core/`, `adapters/in/logic`), not in the
-  screens, because the screens have no automated tests.
+  screens, because what the screens look like and do has no automated tests (one test only
+  draws the Log panel, to see that it draws).
 - **Before writing mod code**, read Herdr's mod authoring guide, `AGENTS.md` in Herdr's app
   home (`~/.config/herdr-app`).
 
@@ -74,7 +75,8 @@ The docs say more:
 
 ## Try it in Herdr
 
-The screens have no automated tests, so look at what you changed in the app.
+What the screens look like and do has no automated tests, so look at what you changed in
+the app.
 [RECIPE.md](RECIPE.md)'s "Done when" lists what to check.
 
 1. With Herdr running, run `node install.mjs` in your clone. It copies only the files that

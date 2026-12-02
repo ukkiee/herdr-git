@@ -9,7 +9,7 @@
 //   host.repo                  { git, root, on, folder }, or null outside a repository and
 //                              while the panel still looks for it
 //   host.frame                 what the panel draws for that search (log-frame.js logFrame):
-//                              { columns, waiting, empty }
+//                              { columns, waiting, empty, moved }
 //   host.branch                the ref the list is limited to, or null (all branches).
 //                              The Branch tree and the Branch filter read and set this one value.
 //   host.setBranch(ref, cx)    sets it (null clears) and reads the list again
@@ -698,8 +698,9 @@ export default class LogList {
   render(cx) {
     const { host } = this, n = this.rows.length, t = theme(), tr = host.t;
     // Also while the panel still looks for its repository (log-frame.js): the skeleton, or
-    // nothing once git couldn't be reached (the panel's strip says why).
-    if (!this.read || (!n && this.loading)) return host.frame.empty ? notice("", t) : skeleton(t, this.skeleton(host.listWidth ?? 9999), this.listSize ??= skeletonSize("commit-list-wait"));
+    // nothing once git couldn't be reached (the panel's strip says why). On the first frame
+    // after a move the rows are the folder left's: the skeleton over them.
+    if (host.frame.moved || !this.read || (!n && this.loading)) return host.frame.empty ? notice("", t) : skeleton(t, this.skeleton(host.listWidth ?? 9999), this.listSize ??= skeletonSize("commit-list-wait"));
     // A read that failed says so in the panel's error strip, not "No commits yet".
     if (!n) return notice(this.failed ? "" : this.filtered() ? tr("log.noMatchingCommits") : tr("log.noCommits"), t);
     // The next batch starts in a timer: nothing may start inside render.

@@ -618,8 +618,12 @@ export function panelFrame(id, t) {
 }
 
 // The strip of icon buttons on top of a panel. Children: iconButton()s, a title, spacer().
+// A toolbar's side padding and the gap between its children, and an iconButton's default
+// size: a screen that shares a toolbar's width out counts with these.
+export const TOOLBAR_PAD = 6, TOOLBAR_GAP = 2, ICON_BUTTON = 24;
+
 export function toolbar(t) {
-  return h_flex().h(34).flex_none().w_full().min_w(0).px(6).gap(2).items_center().border_b(1).border_color(t.border);
+  return h_flex().h(34).flex_none().w_full().min_w(0).px(TOOLBAR_PAD).gap(TOOLBAR_GAP).items_center().border_b(1).border_color(t.border);
 }
 
 export const spacer = () => div().flex_1().min_w(0);
@@ -669,14 +673,16 @@ export function uiGlyph(name, { dark = false, disabled = false, size = ICON } = 
 // A square toolbar button drawing a named icon (ui-icons.js) at 16 pixels. The press stops
 // here so a row or a draggable bar underneath doesn't also get it. The button sits on the
 // panel's background (t.background), which picks the dark files.
-export function iconButton(id, name, t, { title, disabled = false, active = false, busy = false, size = 24, onClick } = {}) {
+// inert: drawn as on, but without the hand, the hover or presses: a button in a faded row
+// (faded), whose cover stops presses but not hovers.
+export function iconButton(id, name, t, { title, disabled = false, active = false, busy = false, size = ICON_BUTTON, inert = false, onClick } = {}) {
   let el = div().id(id).size(size).flex_none().flex().items_center().justify_center().rounded(5)
     .text_color(disabled ? t.dim : active ? t.foreground : t.muted)
     .when(active, (el) => el.bg(t.selected))
     .when(disabled, (el) => el.opacity(0.5))
     .child(busy ? svg(icon("spinner")).size(15).spin(900) : uiGlyph(name, { dark: darkLook(t.background), disabled, size: Math.min(ICON, size - 2) }));
   el = tip(el, title, id);
-  if (disabled) return el;
+  if (disabled || inert) return el;
   return el.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
     .on_mouse_down("left", stop)
     .on_click((e, cx) => { cx.stop_propagation(); onClick?.(e, cx); });
@@ -735,10 +741,20 @@ export function progressBar(id, t, { label, title, state }) {
 // faded(id, el) → `el` drawn before its screen has found the repository it would act on:
 // at half opacity, under a cover (element id `id`) that stops left and right presses, so
 // nothing in it acts on no repository or on the one left. The cover doesn't stop hovers:
-// draw `el` without its tooltips. Size the returned element as `el` would be sized.
+// draw `el` without its tooltips, hands and hover looks (iconButton's `inert`). Nor keys: an Input in `el` keeps the keyboard it has, and
+// a Tab can still reach it, so draw its text instead (heldText). Size the returned element
+// as `el` would be sized.
 export function faded(id, el) {
   return div().relative().child(el.opacity(0.5))
     .child(div().id(id).absolute().inset_0().on_mouse_down("left", stop).on_mouse_down("right", stop));
+}
+
+// heldText(state, placeholder, t, size) → an InputState's text as plain text, for a field
+// drawn faded: no caret, no keys, so its change and submit don't fire. The placeholder
+// when it is empty, as the Input draws it.
+export function heldText(state, placeholder, t, size) {
+  const value = state.value();
+  return div().flex_1().min_w(0).truncate().text_size(size).text_color(value ? t.foreground : t.muted).child(value || placeholder);
 }
 
 // Centered words for an empty, loading or not-a-repository state. t: the theme.

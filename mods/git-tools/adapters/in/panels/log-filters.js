@@ -26,7 +26,7 @@ import { h_flex, v_flex, InputState, Input, Popover } from "gpui-base";
 import { theme, props } from "herdr";
 import { resolveCommit } from "../../../core/app/git-log.js";
 import { filterArgs, isHash, isDate, readMe, userOf, readBranchNames, readAuthors, matchAuthors, DATE_PRESETS, datePreset, dateText } from "../../../core/app/git-log-filter.js";
-import { tip as tipOn, uiGlyph, darkLook, icon, iconButton, sentence, faded, WindowedList } from "../shared/ui.js";
+import { tip as tipOn, uiGlyph, darkLook, icon, iconButton, sentence, faded, heldText, WindowedList } from "../shared/ui.js";
 import { MENU_CHECK } from "../logic/ui-size.js";
 import { oneTimer } from "../logic/later.js";
 
@@ -638,11 +638,12 @@ export default class LogFilters {
   filter(name, label, value, content, t, narrow, tip = value) {
     const open = this.open === name, set = Boolean(value), waiting = this.host.frame.waiting;
     const chip = h_flex().id(`log-filter-${name}`).h(24).flex_none().pl(7).pr(set ? 4 : 5).gap(3).items_center().rounded(5).text_size(12)
-      .cursor_pointer().text_color(set ? t.foreground : t.muted)
+      .text_color(set ? t.foreground : t.muted)
+      // Faded while waiting: no hand and no hover look over the cover (ui.js faded).
+      .when(!waiting, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)))
       .when(open || set, (el) => el.bg(t.selected))
       // A long value is cut short in the button: the tooltip has all of it.
       .when(set && !open && !waiting, (el) => tipOn(el, `${label}: ${tip}`))
-      .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .when(set && !narrow, (el) => el.child(div().flex_none().text_color(t.muted).child(`${label}:`)))
       .child(div().max_w(narrow ? 84 : 150).truncate().child(set ? value : label))
       .when(!set, (el) => el.child(uiGlyph("dropdown", { dark: darkLook(t.background) })));
@@ -657,12 +658,13 @@ export default class LogFilters {
         .trigger(chip)
         .content(content))
       // Beside the trigger, not inside it: a press on the x must not open the popup.
-      .when(set, (el) => el.child(iconButton(`log-filter-${name}-clear`, "x", t, { title: waiting ? undefined : this.host.t("log.clearFilter", { label }), size: 18, onClick: (_e, cx) => this.clear(name, cx) })));
+      .when(set, (el) => el.child(iconButton(`log-filter-${name}-clear`, "x", t, { title: waiting ? undefined : this.host.t("log.clearFilter", { label }), size: 18, inert: waiting, onClick: (_e, cx) => this.clear(name, cx) })));
   }
 
   // While the panel still looks for its repository (log-frame.js) the row stands faded and
-  // takes no presses, without tooltips: its popups would read no repository, and a value
-  // set here would go to whichever one is found.
+  // takes no presses or keys, without tooltips: its popups would read no repository, and a
+  // value set here would go to whichever one is found. The search box shows its text then
+  // (ui.js heldText).
   render(cx) {
     const { host } = this, t = theme(), v = this.values, tr = host.t, waiting = host.frame.waiting;
     const said = (title) => (waiting ? undefined : title);
@@ -673,17 +675,17 @@ export default class LogFilters {
     const narrow = (host.listWidth ?? 9999) < 760;
     const row = h_flex().id("log-filters").size_full().min_w(0).gap(4).items_center().overflow_hidden()
       .child(h_flex().id("log-search").flex_1().min_w(96).max_w(300).h(24).pl(6).pr(2).gap(4).items_center().rounded(5).border_1()
-        .border_color(this.focused === "search" ? t.accent : t.input).bg(t.background)
-        .cursor_text().on_mouse_down("left", stop)
+        .border_color(this.focused === "search" && !waiting ? t.accent : t.input).bg(t.background)
+        .when(!waiting, (el) => el.cursor_text()).on_mouse_down("left", stop)
         .child(uiGlyph("search").text_color(t.dim))
-        .child(Input.new(this.search).flex_1().min_w(0).h_full().text_size(12).text_color(t.foreground))
-        .child(iconButton("log-search-regex", "regex", t, { title: said(tr("log.regex")), size: 20, active: v.regex, onClick: (_e, cx) => this.toggle("regex", cx) }))
-        .child(iconButton("log-search-case", "case-sensitive", t, { title: said(tr("log.matchCase")), size: 20, active: v.matchCase, onClick: (_e, cx) => this.toggle("matchCase", cx) })))
+        .child(waiting ? heldText(this.search, tr("log.textOrHash"), t, 12) : Input.new(this.search).flex_1().min_w(0).h_full().text_size(12).text_color(t.foreground))
+        .child(iconButton("log-search-regex", "regex", t, { title: said(tr("log.regex")), size: 20, active: v.regex, inert: waiting, onClick: (_e, cx) => this.toggle("regex", cx) }))
+        .child(iconButton("log-search-case", "case-sensitive", t, { title: said(tr("log.matchCase")), size: 20, active: v.matchCase, inert: waiting, onClick: (_e, cx) => this.toggle("matchCase", cx) })))
       .child(this.filter("branch", tr("log.branch"), host.branch ?? "", this.branchPopup(t), t, narrow))
       .child(this.filter("user", host.t("filters.user"), this.userValue(), this.userPopup(t), t, narrow, v.users.map((e) => this.entryLabel(e)).join(", ")))
       .child(this.filter("date", tr("log.date"), dateText(tr, v), this.datePopup(t), t, narrow))
       .child(this.filter("path", tr("log.path"), v.path, this.pathPopup(t), t, narrow))
-      .when(this.any(), (el) => el.child(iconButton("log-filter-clear", "filter-x", t, { title: said(tr("log.clearAllFilters")), onClick: (_e, cx) => this.clearAll(cx) })));
+      .when(this.any(), (el) => el.child(iconButton("log-filter-clear", "filter-x", t, { title: said(tr("log.clearAllFilters")), inert: waiting, onClick: (_e, cx) => this.clearAll(cx) })));
     return waiting ? faded("log-filters-wait", row).size_full().min_w(0) : row;
   }
 }

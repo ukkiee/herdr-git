@@ -22,9 +22,9 @@ import { h_flex, v_flex } from "gpui-base";
 import { exec, theme } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { readStatus } from "../../../core/app/git-status.js";
-import { rollback, wordRollback, rollbackNotice } from "../../../core/app/git-rollback.js";
+import { rollback, rollbackAnswer, rollbackNotice } from "../../../core/app/git-rollback.js";
 import { buildRows, checkState, toggleIncluded, keepIncluded, folderKeys, parentIndex } from "../../../core/domain/tree.js";
-import { openDialog, dialogFrame, button, iconButton, checkbox, row, notice, errorStrip, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, WindowedList, askOwner, serveRequest, writeBlock, sentence } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, iconButton, checkbox, row, notice, errorStrip, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, WindowedList, askOwner, serveRequest, writeBlock, failureOf } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 // openRollback({ root, on, files, checked, owner, lang })
@@ -67,15 +67,9 @@ export function serveRollback(panel, e, cx) {
     const r = await rollback(timed, repo.root, { files: list, deleteAdded: deleteAdded === true, copy: panel.copy });
     const notice = rollbackNotice(list, r);
     if (notice) panel.rolledBack?.(repo, { ...notice, by: e.key });
-    // The skipped reasons go into the msg worded in the panel's language: the dialog gets
-    // the msg, not the list. Cut like the answer's err, since it travels in shared state.
-    const msg = wordRollback(panel.t, r);
-    if (typeof msg?.args?.list === "string" && msg.args.list.length > CLIP) msg.args.list = `${msg.args.list.slice(0, CLIP)}…`;
-    return { ...r, ...(msg ? { msg } : {}), changed: true };
+    return rollbackAnswer(panel.t, r);
   }, cx);
 }
-// How much of the skipped list goes with the answer (ui.js cuts the err the same way).
-const CLIP = 4000;
 const KINDS = [["modified", "dialogs.rollback.countModified"], ["added", "dialogs.rollback.countAdded"], ["deleted", "dialogs.rollback.countDeleted"], ["conflict", "dialogs.rollback.countConflict"]];
 const stop = (_e, cx) => cx.stop_propagation();
 
@@ -202,7 +196,7 @@ export default class RollbackView {
     const args = { root: this.root, on: this.on, files, deleteAdded: this.deleteAdded };
     askOwner(this, "rollback", args, "ui.commitPanel", cx, (r, cx) => {
       if (r.ok) { close(this.overlay); return; }
-      this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+      this.error = failureOf(this.t, r, "ui.gitFailed");
       if (r.unheard) { this.running = false; return; }
       // Show what is left, so a second try doesn't work from a list that is no longer true.
       spawnOrUndo(cx, () => { this.running = false; }, async (cx) => {

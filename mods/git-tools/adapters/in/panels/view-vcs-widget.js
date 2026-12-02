@@ -27,7 +27,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { exec, theme, notify, run } from "herdr";
+import { exec, theme, run } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { repoRoot } from "../../../core/app/git-root.js";
 import { readTurns } from "../logic/read-turns.js";
@@ -40,7 +40,7 @@ import { readOperation, continueOperation, abortOperation, skipOperation, operat
 import { checkout, deleteBranch, readFavorites } from "../../../core/app/git-branch.js";
 import { pressSpot, widgetBlockWidth } from "../logic/ui-size.js";
 import { openConflicts, openConflictsIfStopped } from "../dialogs/view-conflicts.js";
-import { location, watchSettled, uiGlyph, iconButton, darkLook, skeleton, broadcast, openCommitPanel, openMenu, takeWrite, releaseWrite, writeBlock, readBlocked, sentence } from "../shared/ui.js";
+import { location, watchSettled, uiGlyph, iconButton, darkLook, skeleton, broadcast, openCommitPanel, openMenu, takeWrite, releaseWrite, writeBlock, readBlocked, sentence, notify } from "../shared/ui.js";
 import { openPush, servePush } from "../dialogs/view-push.js";
 import { openBranchNew, openBranchDelete, serveBranch } from "../dialogs/view-branch-new.js";
 import { serveAction } from "../shared/serve-actions.js";
@@ -228,7 +228,7 @@ export class VcsWidget {
     if (!repo) return;
     if (!host.setBusy(work, cx, repo)) {
       const why = writeBlock(host, repo);
-      if (why) notify({ title: why, level: "info" });
+      if (why) notify({ title: why, level: "info" }, host.t);
       return;
     }
     spawnOrUndo(cx, () => host.setBusy(null, cx), async (cx) => {
@@ -238,7 +238,7 @@ export class VcsWidget {
       broadcast({ type: "changed", root: repo.root });
       // Stopped on a conflict again: the Conflicts dialog opens, as after any request.
       if (r.ok) { if (!openConflictsIfStopped(r, this.conflictArgs(repo))) this.told(r); }
-      else if (!r.quiet) notify({ title: host.t("ui.gitFailed"), body: sentence(host.t, r.msg, r.err) || "", level: "error" });
+      else if (!r.quiet) notify({ title: host.t("ui.gitFailed"), body: sentence(host.t, r.msg, r.err) || "", level: "error" }, host.t);
       cx.notify();
     });
   }
@@ -246,8 +246,8 @@ export class VcsWidget {
   // An operation's request that stopped again on a conflict, or met a commit already in.
   told(r) {
     const t = this.host.t, name = operationName(r.operation);
-    if (r.outcome === "stopped" && name) notify({ title: t("ops.stopped"), body: t(name.key, name.args), level: "warning" });
-    else if (r.outcome === "empty") notify({ title: r.operation?.kind === "revert" ? t("ops.emptyRevertTitle") : t("ops.emptyTitle"), body: t("ops.emptyBody"), level: "info" });
+    if (r.outcome === "stopped" && name) notify({ title: t("ops.stopped"), body: t(name.key, name.args), level: "warning" }, t);
+    else if (r.outcome === "empty") notify({ title: r.operation?.kind === "revert" ? t("ops.emptyRevertTitle") : t("ops.emptyTitle"), body: t("ops.emptyBody"), level: "info" }, t);
   }
 
   abort(cx) {
@@ -426,7 +426,7 @@ export default class VcsWidgetBlock {
 
   // A dialog's write that failed (ui.js serveRequest): the block has no room for a strip.
   // A notification's title is cut to one line, so git's words go in its body.
-  writeFailed(text) { if (text) notify({ title: this.t("ui.gitFailed"), body: text, level: "error" }); }
+  writeFailed(said) { if (said) notify({ title: this.t("ui.gitFailed"), body: said.shown ?? String(said), level: "error" }, this.t); }
 
   event(e, cx) { this.widget.event(e, cx); }
 

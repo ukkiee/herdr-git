@@ -12,11 +12,11 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { exec, theme, notify } from "herdr";
+import { exec, theme } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { readRemote, defineRemote, removeRemote } from "../../../core/app/git-refs.js";
 import { remoteFailure } from "../../../core/app/git-remote.js";
-import { openDialog, dialogFrame, button, checkbox, close, askOwner, writeBlock, scrollText, sentence, skeleton } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, checkbox, close, askOwner, writeBlock, scrollText, skeleton, notify, failureOf } from "../shared/ui.js";
 
 // openRemoteEdit({ root, on, name, owner, lang }) / openRemoteRemove(…): name: the remote.
 export function openRemoteEdit({ root, on = null, name, owner = null, lang } = {}) {
@@ -52,7 +52,7 @@ export async function runRemoteAdd(git, root, args, panel) {
 function defined(r, name, panel) {
   if (r.fetchFailed) {
     const t = panel.t;
-    notify({ title: t("refs.fetchFailedAfter", { name }), body: remoteFailure(t, { ok: false, ...r.fetchFailed }, "fetch").err, level: "error" });
+    notify({ title: t("refs.fetchFailedAfter", { name }), body: remoteFailure(t, { ok: false, ...r.fetchFailed }, "fetch").err, level: "error" }, t);
   }
   return r;
 }
@@ -90,7 +90,7 @@ export default class RemoteView {
       const r = this.root ? await readRemote(makeGit(exec, this.on, { wait: this.wait }), this.root, this.name) : { ok: false, err: "" };
       this.read = true;
       if (r.ok) { this.url = r.url; this.urlInput.set_value(r.url); }
-      else this.error = sentence(this.t, r.msg, r.err);
+      else this.error = failureOf(this.t, r);
       this.urlInput.focus();
       cx.notify();
     });
@@ -115,7 +115,7 @@ export default class RemoteView {
     askOwner(this, action, args, "ui.logPanel", cx, (r) => {
       this.waiting = false;
       if (r.ok) close(this.overlay);
-      else this.error = sentence(this.t, r.msg, r.err);
+      else this.error = failureOf(this.t, r);
     });
   }
 

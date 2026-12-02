@@ -9,7 +9,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
 import { exec, theme } from "herdr";
-import { tip, ICON, fileGlyph, folderGlyph, darkLook, row, toolbar, spacer, iconButton, notice, skeleton, skeletonSize, errorStrip, WindowedList, panelFrame } from "../shared/ui.js";
+import { tip, ICON, fileGlyph, folderGlyph, darkLook, row, toolbar, spacer, iconButton, notice, skeleton, skeletonSize, errorStrip, WindowedList, panelFrame, readFailure, shownOnce, reworded } from "../shared/ui.js";
 import { makeGit } from "../../out/git.js";
 import { readTurns } from "../logic/read-turns.js";
 import { readCommit } from "../../../core/app/git-show.js";
@@ -110,6 +110,8 @@ export default class CompareBranches {
   // handler of them may still be on its way.
   spoke(cx) {
     this.inputs = { a: this.filterInputs("a", this.inputs.a), b: this.filterInputs("b", this.inputs.b) };
+    // A failure the tab worded is worded again (ui.js reworded).
+    this.error = reworded(this.error, this.t); this.infoError = reworded(this.infoError, this.t);
     cx.notify();
   }
 
@@ -135,9 +137,9 @@ export default class CompareBranches {
         if (!this.reads.use(turn)) return;
         const failed = !ra.ok ? ra : !rb.ok ? rb : null;
         if (!failed) { this.lists = { onlyA: ra.onlyA, onlyB: rb.onlyB }; this.error = null; }
-        else { this.lists ??= { onlyA: [], onlyB: [] }; this.error = failed.err || this.t("ui.gitFailed"); }
+        else { this.lists ??= { onlyA: [], onlyB: [] }; this.error = readFailure(this.t, failed, "ui.gitFailed"); }
       } catch (error) {
-        if (this.reads.use(turn)) { this.lists ??= { onlyA: [], onlyB: [] }; this.error = String(error?.message ?? error); }
+        if (this.reads.use(turn)) { this.lists ??= { onlyA: [], onlyB: [] }; this.error = shownOnce(String(error?.message ?? error), this.t); }
       } finally {
         this.reads.end(turn);
         cx.notify();
@@ -158,6 +160,7 @@ export default class CompareBranches {
       const r = await readCommit(this.git(), this.repo.root, hash);
       if (turn !== this.turn) return;
       this.info = r;
+      this.infoError = r.ok ? null : readFailure(this.t, r, "ui.gitFailed");
       this.files = r.ok ? buildRows(r.files, { grouped: true, compact: true }) : [];
       cx.notify();
     });
@@ -211,7 +214,7 @@ export default class CompareBranches {
     const dark = darkLook(t.background), info = this.info;
     const body = !this.picked ? notice(this.t("compare.selectCommit"), t)
       : !info ? skeleton(t, SKELETON_FILES, this.waits.files)
-      : !info.ok ? notice(info.err || this.t("ui.gitFailed"), t)
+      : !info.ok ? notice(this.infoError, t)
       : v_flex().size_full().min_h(0)
         .child(div().flex_1().min_h(0).w_full().child(this.fileList.render(this.files.length, (i) => this.fileRow(i, t, dark), t)))
         .child(v_flex().flex_none().max_h(200).w_full().px(10).py(8).gap(4).border_t(1).border_color(t.border).overflow_hidden()

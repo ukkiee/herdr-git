@@ -22,7 +22,7 @@ import { readTurns } from "../logic/read-turns.js";
 import { each, spawnOrUndo } from "../logic/later.js";
 import { buildRows, folderKeys } from "../../../core/domain/tree.js";
 import { formatDateTime } from "../../../core/i18n/i18n.js";
-import { tip, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, panelFrame, toolbar, spacer, iconButton, button, row, notice, skeleton, skeletonSize, errorStrip, WindowedList, openMenu, broadcast, sentence, progressBar, writeName } from "../shared/ui.js";
+import { tip, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, panelFrame, toolbar, spacer, iconButton, button, row, notice, skeleton, skeletonSize, errorStrip, WindowedList, openMenu, broadcast, sentence, progressBar, writeName, readFailure, reworded } from "../shared/ui.js";
 import { sameRepo } from "../../out/lock.js";
 import { openDiff } from "../tabs/view-diff.js";
 import { openStash, openStashConfirm } from "../dialogs/view-stash.js";
@@ -51,6 +51,10 @@ export default class StashTab {
   }
 
   // ---- what the panel asks
+
+  // The language changed (main.js): a failure the panel worded is worded again (ui.js reworded).
+  // A stash being read for the first time is null.
+  spoke() { for (const [hash, r] of this.files) if (r && !r.ok) this.files.set(hash, { ...r, err: reworded(r.err, this.host.t) }); }
 
   // any(): the repository has a stash, so the head tabs show.
   any() { return this.stashes.length > 0 && sameRepo(this.repo, this.host.repo); }
@@ -127,7 +131,7 @@ export default class StashTab {
     cx.spawn(async (cx) => {
       const r = await stashFiles(repo.git, repo.root, hash);
       if (!sameRepo(repo, this.repo)) return;
-      this.files.set(hash, r);
+      this.files.set(hash, r.ok ? r : { ...r, err: readFailure(this.host.t, r, "ui.gitFailed") });
       if (hash === this.selected) this.rebuild();
       cx.notify();
     });
@@ -313,7 +317,7 @@ export default class StashTab {
     const files = this.selected ? this.files.get(this.selected) : undefined;
     const filesBody = !s ? notice(tr("stash.pickOne"), t)
       : files === null || files === undefined ? skeleton(t, undefined, this.listSize ??= skeletonSize("stash-files-wait"))
-      : !files.ok ? notice(sentence(tr, files.msg, files.err), t)
+      : !files.ok ? notice(files.err, t)
       : !this.rows.length ? notice(tr("stash.noFiles"), t)
       : this.fileList.render(this.rows.length, (i) => this.fileRow(i, t), t);
     const redraw = (fn) => (_e, cx) => { fn(cx); cx.notify(); };

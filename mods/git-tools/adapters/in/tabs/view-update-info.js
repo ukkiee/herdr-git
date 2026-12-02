@@ -10,7 +10,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { exec, theme } from "herdr";
-import { tip, ICON, fileGlyph, folderGlyph, darkLook, row, toolbar, spacer, iconButton, notice, skeleton, skeletonSize, errorStrip, WindowedList, panelFrame } from "../shared/ui.js";
+import { tip, ICON, fileGlyph, folderGlyph, darkLook, row, toolbar, spacer, iconButton, notice, skeleton, skeletonSize, errorStrip, WindowedList, panelFrame, readFailure, shownOnce, reworded } from "../shared/ui.js";
 import { makeGit } from "../../out/git.js";
 import { readTurns, pageAt } from "../logic/read-turns.js";
 import { readCommit } from "../../../core/app/git-show.js";
@@ -39,6 +39,9 @@ export function openUpdateInfo(t, { root, on = null, from, to }) {
 }
 
 export default class UpdateInfoTab {
+  // The language changed (main.js): a failure the tab worded is worded again (ui.js reworded).
+  spoke() { this.error = reworded(this.error, this.t); this.infoError = reworded(this.infoError, this.t); }
+
   init(p, cx) {
     this.repo = p.root ? { root: p.root, on: p.on ?? null } : null;
     this.from = p.from ?? null; this.to = p.to ?? null;
@@ -71,12 +74,12 @@ export default class UpdateInfoTab {
       try {
         const r = await readUpdate(this.git(), this.repo.root, { from: this.from, to: this.to, skip, max: PAGE });
         if (page !== this.page || !this.reads.use(turn)) return;
-        if (!r.ok) { this.commits ??= []; this.error = r.err || this.t("ui.gitFailed"); return; }
+        if (!r.ok) { this.commits ??= []; this.error = readFailure(this.t, r, "ui.gitFailed"); return; }
         // A next page placed already (asked twice) is left out.
         const commits = more ? pageAt(this.commits, skip, r.commits) : r.commits;
         if (commits) { this.commits = commits; this.more = r.more; this.files = r.files; this.error = null; }
       } catch (error) {
-        if (page === this.page) { this.commits ??= []; this.error = String(error?.message ?? error); }
+        if (page === this.page) { this.commits ??= []; this.error = shownOnce(String(error?.message ?? error), this.t); }
       } finally {
         this.reads.end(turn);
         cx.notify();
@@ -92,6 +95,7 @@ export default class UpdateInfoTab {
       const r = await readCommit(this.git(), this.repo.root, hash);
       if (turn !== this.turn) return;
       this.info = r;
+      this.infoError = r.ok ? null : readFailure(this.t, r, "ui.gitFailed");
       this.rows = r.ok ? buildRows(r.files, { grouped: true, compact: true }) : [];
       cx.notify();
     });
@@ -135,7 +139,7 @@ export default class UpdateInfoTab {
     const dark = darkLook(t.background), info = this.info;
     const body = !this.picked ? notice(this.t("revision.selectCommit"), t)
       : !info ? skeleton(t, SKELETON_FILES, this.waits.files)
-      : !info.ok ? notice(info.err || this.t("ui.gitFailed"), t)
+      : !info.ok ? notice(this.infoError, t)
       : v_flex().size_full().min_h(0)
         .child(div().flex_1().min_h(0).w_full().child(this.fileList.render(this.rows.length, (i) => this.fileRow(i, t, dark), t)))
         .child(v_flex().flex_none().max_h(200).w_full().px(10).py(8).gap(4).border_t(1).border_color(t.border).overflow_hidden()

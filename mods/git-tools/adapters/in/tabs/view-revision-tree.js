@@ -9,7 +9,7 @@
 import { div } from "gpui-kit";
 import { v_flex, Editor, EditorState } from "gpui-base";
 import { exec, theme, settings } from "herdr";
-import { tip, ICON, uiGlyph, fileGlyph, folderGlyph, darkLook, row, toolbar, notice, skeleton, skeletonSize, errorStrip, WindowedList, panelFrame } from "../shared/ui.js";
+import { tip, ICON, uiGlyph, fileGlyph, folderGlyph, darkLook, row, toolbar, notice, skeleton, skeletonSize, errorStrip, WindowedList, panelFrame, readFailure, reworded } from "../shared/ui.js";
 import { makeGit } from "../../out/git.js";
 import { readTurns } from "../logic/read-turns.js";
 import { buildRows } from "../../../core/domain/tree.js";
@@ -41,6 +41,9 @@ export function showRepositoryAt(host, commits) {
 }
 
 export default class RevisionTree {
+  // The language changed (main.js): a failure the tab worded is worded again (ui.js reworded).
+  spoke() { this.error = reworded(this.error, this.t); }
+
   init(p, cx) {
     this.repo = p.root ? { root: p.root, on: p.on ?? null } : null;
     this.rev = p.rev ?? null; this.folder = p.folder ?? folderName(p.root);
@@ -65,7 +68,7 @@ export default class RevisionTree {
   // the folders the person opened and build the rows of a possibly huge list again. Until
   // then answers go by readTurns, so an error shown first gives way to a newer read's tree.
   load(cx) {
-    if (!this.repo || !this.rev) { this.files = []; this.error = this.t("ui.gitFailed"); return; }
+    if (!this.repo || !this.rev) { this.files = []; this.error = readFailure(this.t, {}, "ui.gitFailed"); return; }
     const turn = this.reads.start();
     cx.spawn(async (cx) => {
       let r;
@@ -74,7 +77,7 @@ export default class RevisionTree {
       const shown = this.files !== null && this.error === null;
       if (!shown && this.reads.use(turn)) {
         this.files = r.files;
-        this.error = r.ok ? null : r.err || this.t("ui.gitFailed");
+        this.error = r.ok ? null : readFailure(this.t, r, "ui.gitFailed");
         // Folded to the top level at first: a whole repository is too long a list to open on.
         this.collapsed = new Set(buildRows(r.files, { grouped: true }).filter((m) => m.folder).map((m) => m.key));
         this.build();

@@ -15,7 +15,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { exec, theme } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { currentBranch, resetTo } from "../../../core/app/git-reset.js";
-import { openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence, copyId } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, copyId, failureOf } from "../shared/ui.js";
 
 // The scratch index name of the snapshot a hard reset records, when the serving panel has
 // no id of its own (the Log panel): the same key as the Commit panel's.
@@ -85,7 +85,7 @@ export default class ResetView {
     askOwner(this, "reset", { root: this.root, on: this.on, commit: this.commit.hash, mode: this.mode }, "ui.logPanel", cx, (r) => {
       this.waiting = false;
       if (r.ok) close(this.overlay);
-      else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+      else this.error = failureOf(this.t, r, "ui.gitFailed");
     });
   }
 

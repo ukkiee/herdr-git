@@ -21,7 +21,7 @@ import { readStatus } from "../../../core/app/git-status.js";
 import { changesCommit } from "../../../core/app/git-patch.js";
 import { openPatch } from "./view-patch.js";
 import { buildRows, checkState, toggleIncluded, folderKeys, parentIndex } from "../../../core/domain/tree.js";
-import { openDialog, dialogFrame, button, iconButton, checkbox, row, notice, skeleton, skeletonSize, errorStrip, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, WindowedList, askOwner, writeBlock, sentence, textBox } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, iconButton, checkbox, row, notice, skeleton, skeletonSize, errorStrip, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, WindowedList, askOwner, writeBlock, textBox, failureOf } from "../shared/ui.js";
 
 const strings = (value) => (Array.isArray(value) ? value.filter((v) => typeof v === "string" && v) : []);
 const text = (value) => (typeof value === "string" ? value : "");
@@ -199,7 +199,7 @@ export default class CreatePatchView {
     cx.spawn(async (cx) => {
       const r = this.root ? await readStatus(makeGit(exec, this.on, { wait: this.wait }), this.root) : { ok: false, err: "" };
       if (r.ok) this.tree.set([...r.changes, ...r.unversioned], this.checked);
-      else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+      else this.error = failureOf(this.t, r, "ui.gitFailed");
       this.read = true;
       cx.notify();
     });
@@ -222,7 +222,7 @@ export default class CreatePatchView {
     askOwner(this, "patch-local", { root: this.root, on: this.on, paths, message: this.text.value() }, this.who, cx, (r) => {
       this.running = false;
       if (r.ok) close(this.overlay);
-      else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+      else this.error = failureOf(this.t, r, "ui.gitFailed");
     });
   }
 

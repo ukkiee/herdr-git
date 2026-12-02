@@ -225,8 +225,9 @@ the system language, restart Herdr. git's own messages are shown as git writes t
   one of these tabs has the focus, the panels show the repository it was opened on.
 - **New Worktree** from a branch, opened as a new space.
 - **Git console**: a tab with every git command git-tools ran that may change the
-  repository and its output, under a row for each day, with passwords and tokens in URLs
-  shown as `***`. An error strip has View in Console when the console has that failure.
+  repository and its output (the start and the end of a long one), under a row for each
+  day, with passwords and tokens in URLs shown as `***`. An error strip has View in
+  Console when the console has that failure.
 
 ### Undo a rollback or a branch delete
 

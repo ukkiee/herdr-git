@@ -39,6 +39,9 @@ oxlint를 설치합니다.
   `main.js`, `mod.json`, `icons/`는 mod 루트에 둡니다. import는 `adapters/in` → `core` ←
   `adapters/out` 방향으로만 갑니다. `core/`가 `herdr`, `gpui-*`, `adapters/`를 import하거나
   import가 순환하면 린트가 실패합니다. 화면은 out 어댑터를 바로 import해도 됩니다.
+- **화면은 `ui.js` `notify(n, t)`로 알립니다.** 오류 띠처럼 git 글의 URL 자격 증명을 가리고, 생략
+  줄을 화면의 언어로 씁니다. 다른 파일이 Herdr의 `notify`를 import하면 린트가, `t` 없이 부르면
+  `failure-fields.test.mjs`가 실패합니다.
 - **판단은 git 모듈과 순수 모듈**(`core/`, `adapters/in/logic`)에 둡니다. 화면의 모양과
   동작에는 자동 테스트가 없기 때문입니다(화면 모듈을 돌리는 테스트 둘은 정해진 몇 장면만 봅니다:
   하나는 Log panel을 그리고, 하나는 VCS widget을 시작합니다).

@@ -18,7 +18,7 @@ import { exec, theme } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { currentBranch } from "../../../core/app/git-reset.js";
 import { createStash, dropStash, clearStashes } from "../../../core/app/git-stash.js";
-import { openDialog, dialogFrame, button, checkbox, close, askOwner, writeBlock, scrollText, sentence } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, checkbox, close, askOwner, writeBlock, scrollText, failureOf } from "../shared/ui.js";
 
 const str = (value) => (typeof value === "string" ? value : "");
 
@@ -88,7 +88,7 @@ export default class StashView {
     askOwner(this, action, { root: this.root, on: this.on, ...args }, this.who, cx, (r) => {
       this.waiting = false;
       if (r.ok) close(this.overlay);
-      else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+      else this.error = failureOf(this.t, r, "ui.gitFailed");
     });
   }
 

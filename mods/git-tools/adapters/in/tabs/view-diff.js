@@ -24,8 +24,8 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { exec, theme, settings, panes, notify } from "herdr";
-import { openTab, openDiffPopup, splitPane, close, watchSettled, notice, skeleton, skeletonSize, iconButton, errorStrip, spacer, fileGlyph, darkLook, WindowedList, sentence } from "../shared/ui.js";
+import { exec, theme, settings, panes } from "herdr";
+import { openTab, openDiffPopup, splitPane, close, watchSettled, notice, skeleton, skeletonSize, iconButton, errorStrip, spacer, fileGlyph, darkLook, WindowedList, notify, readFailure, shownOnce, reworded } from "../shared/ui.js";
 import { oneTimer, spawnOrUndo } from "../logic/later.js";
 import { popupExits } from "../logic/diff-popup.js";
 import { makeGit } from "../../out/git.js";
@@ -159,13 +159,15 @@ export default class DiffView {
 
   // ---- reading
 
+  // The language changed (main.js): a failure the tab worded is worded again (ui.js reworded).
+  spoke() { this.error = reworded(this.error, this.t); }
+
   // A closed copy neither reads nor keeps what lands after: letGo emptied it (main.js close).
   load(cx) {
     if (this.closed) return;
     if (this.loading) { this.again = true; return; }
-    // error: { err, msg } (msg when it is ours), worded as it is drawn: a tab's language
-    // can change after it opens.
-    if (!this.root || !this.path) { this.result = { ok: false }; this.error = { err: "This tab has no file to show.", msg: { key: "dialogs.diff.noFileTab", args: {} } }; return; }
+    // error: prepared where it comes in (ui.js readFailure); spoke words ours again.
+    if (!this.root || !this.path) { this.result = { ok: false }; this.error = readFailure(this.t, { msg: { key: "dialogs.diff.noFileTab" } }); return; }
     this.loading = true; this.again = false;
     spawnOrUndo(cx, () => { this.loading = false; }, async (cx) => {
       try {
@@ -173,9 +175,9 @@ export default class DiffView {
         if (this.closed) return;
         // A failed read keeps the diff that was read before; git's words go in the strip.
         if (r.ok || !this.result?.ok) this.apply(r);
-        this.error = r.ok || !r.err ? null : { err: r.err, msg: r.msg };
+        this.error = r.ok || !r.err ? null : readFailure(this.t, r);
       } catch (error) {
-        this.error = { err: String(error?.message ?? error) };
+        this.error = shownOnce(String(error?.message ?? error), this.t);
         this.result ??= { ok: false };
       } finally {
         this.loading = false;
@@ -232,7 +234,7 @@ export default class DiffView {
   popupButtons(t) {
     // One set for as long as the popup is open: it ignores the second click of a double-click
     // once the first has moved the diff or closed the popup.
-    const exits = () => (this.exits ??= popupExits({ props: this.opened, panes, split: splitPane, openTab, notify, close: () => close(this.overlay), t: this.t }));
+    const exits = () => (this.exits ??= popupExits({ props: this.opened, panes, split: splitPane, openTab, notify: (n) => notify(n, this.t), close: () => close(this.overlay), t: this.t }));
     return [
       ...(this.anchor ? [iconButton("diff-beside", "beside", t, { title: this.t("dialogs.diff.keepBeside"), onClick: () => { exits().keepBeside(); } })] : []),
       iconButton("diff-new-tab", "new-tab", t, { title: this.t("dialogs.diff.newTab"), onClick: () => { exits().toTab(); } }),
@@ -376,7 +378,6 @@ export default class DiffView {
     const cut = r?.ok && r.truncated
       ? (this.rows.length >= MAX_ROWS ? this.t("dialogs.diff.cutLines", { n: count(MAX_ROWS) }) : this.t("dialogs.diff.cutChars", { n: count(MAX_CHARS) }))
       : null;
-    const error = this.error ? sentence(this.t, this.error.msg, this.error.err) : "";
     return v_flex().id("diff-tab").size_full().min_w(0).min_h(0).bg(t.background).text_color(t.foreground).text_size(13)
       .track_focus(this.handle)
       .on_mouse_down("left", () => this.handle.focus())
@@ -416,6 +417,6 @@ export default class DiffView {
           if (this.slide(steps)) cx.notify();
         })
         .child(body))
-      .when(Boolean(this.error), (el) => el.child(errorStrip("diff-error", error, t, r?.ok ? (_e, cx) => { this.error = null; cx.notify(); } : null)));
+      .when(Boolean(this.error), (el) => el.child(errorStrip("diff-error", this.error ?? "", t, r?.ok ? (_e, cx) => { this.error = null; cx.notify(); } : null)));
   }
 }

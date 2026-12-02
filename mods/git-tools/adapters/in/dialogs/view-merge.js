@@ -15,13 +15,13 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { exec, theme, notify } from "herdr";
+import { exec, theme } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { readBranches } from "../../../core/app/git-branch.js";
 import { runOperation, requestProblem } from "../../../core/app/git-operation.js";
 import { offerSmart } from "./view-smart.js";
 import { openConflictsIfStopped } from "./view-conflicts.js";
-import { openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence, openMenu, iconButton } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, openMenu, iconButton, notify, failureOf } from "../shared/ui.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
 const str = (value) => (typeof value === "string" ? value : "");
@@ -41,8 +41,8 @@ export async function startOperation(repo, request, { owner = null, lang, who = 
   if (offerSmart(r, { root: repo.root, on: repo.on ?? null, owner, lang, who, request })) return { ok: false, quiet: true, smart: true };
   if (r.outcome !== "stopped") return r;
   if (openConflictsIfStopped(r, { root: repo.root, on: repo.on ?? null, owner, lang, who })) {
-    if (r.operation?.kind === "merge") notify({ title: t("merge.mergedWithConflicts", { name: r.operation.target ?? str(request.target) }), body: "", level: "warning" });
-    else if (r.operation?.kind === "rebase") notify({ title: t("merge.rebaseStopped"), body: r.operation.current?.subject ?? "", level: "warning" });
+    if (r.operation?.kind === "merge") notify({ title: t("merge.mergedWithConflicts", { name: r.operation.target ?? str(request.target) }), body: "", level: "warning" }, t);
+    else if (r.operation?.kind === "rebase") notify({ title: t("merge.rebaseStopped"), body: r.operation.current?.subject ?? "", level: "warning" }, t);
   }
   return { ok: true, code: r.code, out: r.out, err: r.err, operation: r.operation };
 }
@@ -206,7 +206,7 @@ export default class MergeView {
     askOwner(this, "merge-start", { root: this.root, on: this.on, who: this.who, request: this.request() }, this.who, cx, (r) => {
       this.waiting = false;
       if (r.ok) close(this.overlay);
-      else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+      else this.error = failureOf(this.t, r, "ui.gitFailed");
     });
   }
 

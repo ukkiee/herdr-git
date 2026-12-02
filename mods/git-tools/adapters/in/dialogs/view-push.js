@@ -31,13 +31,13 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { exec, theme } from "herdr";
-import { makeGit } from "../../out/git.js";
+import { makeGit, inConsole } from "../../out/git.js";
 import { readTurns } from "../logic/read-turns.js";
 import { PROTECTED, readPushPlan, readPushFiles, push } from "../../../core/app/git-push.js";
 import { remoteFailure } from "../../../core/app/git-remote.js";
 import { formatTime } from "../../../core/i18n/i18n.js";
 import { buildRows } from "../../../core/domain/tree.js";
-import { tip, openDialog, openMenu, dialogFrame, button, notice, skeleton, skeletonSize, errorStrip, row,icon, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, scriptedRepo, WindowedList, askOwner, serveRequest, writeBlock, sentence, broadcast, clip } from "../shared/ui.js";
+import { tip, openDialog, openMenu, dialogFrame, button, notice, skeleton, skeletonSize, errorStrip, row, icon, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, scriptedRepo, WindowedList, askOwner, serveRequest, writeBlock, sentence, broadcast, clip, grouped, failureOf, readFailure } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 // openPush({ root, on, owner, lang })
@@ -95,17 +95,18 @@ export function servePush(panel, e, cx) {
 // failedAt(panel, repo, r) → r. A failed push also goes to every Commit panel on the
 // repository (view-commit.js, "push-failed"): the dialog may have closed, and the copy
 // that ran the push may be the Log panel or the VCS widget, which show it elsewhere or
-// only for a moment. `from` keeps the running copy from showing it twice.
+// only for a moment. `from` keeps the running copy from showing it twice. inConsole: the
+// console has the failure, told here by git's whole words; the text goes hidden and cut.
 function failedAt(panel, repo, r) {
-  if (!r.ok) broadcast({ type: "push-failed", root: repo.root, on: repo.on ?? null, from: panel.bus.id, text: clip(sentence(panel.t, r.msg, r.err) || panel.t("ui.gitFailed")) });
+  if (r.ok) return r;
+  const said = sentence(panel.t, r.msg, r.err) || panel.t("ui.gitFailed");
+  broadcast({ type: "push-failed", root: repo.root, on: repo.on ?? null, from: panel.bus.id, text: clip(said, panel.t), inConsole: inConsole(said) });
   return r;
 }
 
 // { one, other } in English: `n` picks.
 const countOf = (t, key, n) => t(key, { n });
 const FIRST_LOOK = 6000; // ms after the dialog opens: the plan or files still unread then are read again once
-// The app runtime's toLocaleString doesn't group digits.
-const grouped = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
 const stop = (_e, cx) => cx.stop_propagation();
 
 // The two columns' rows while they are read (ui.js skeleton), as the real rows lay them
@@ -251,7 +252,7 @@ export default class PushView {
       this.fileReads.end(turn);
       if (!used) return;
       this.files = r.ok ? r.files : [];
-      this.filesError = r.ok ? null : { err: r.err, msg: r.msg };
+      this.filesError = r.ok ? null : readFailure(this.t, r, "ui.gitFailed");
       this.collapsed = new Set();
       this.rebuild();
       cx.notify();
@@ -318,7 +319,7 @@ export default class PushView {
       if (r.ok) { close(this.overlay); return; }
       // The dialog stays for another try, showing the plan as it is now (it may have
       // moved, or the push may have gone partly). The commit is made either way.
-      this.error = sentence(this.t, r.msg, r.err) || this.t("dialogs.push.failed");
+      this.error = failureOf(this.t, r, "dialogs.push.failed");
       this.load(cx);
     });
   }
@@ -438,7 +439,7 @@ export default class PushView {
       .child(h_flex().h(28).flex_none().px(10).items_center().text_size(12).text_color(t.dim)
         .child(files.length && !filesError ? countOf(this.t, "dialogs.files", files.length) : ""))
       .child(div().flex_1().min_h(0).child(
-        filesError ? div().p(12).text_size(12).text_color(t.ansi1).child(sentence(this.t, filesError.msg, filesError.err))
+        filesError ? div().p(12).text_size(12).text_color(t.ansi1).child(filesError.shown)
           : !files.length ? notice(plan.ok && commits ? this.t("dialogs.push.noFiles") : "", t)
           : this.fileList.render(this.fileRows.length, (i) => this.fileRow(i, t), t)));
     return v_flex().size_full().min_h(0)

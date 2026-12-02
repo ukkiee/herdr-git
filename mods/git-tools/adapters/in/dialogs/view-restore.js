@@ -27,7 +27,7 @@ import { makeGit } from "../../out/git.js";
 import { listSnapshots, restore, wordRestore } from "../../../core/app/git-snapshot.js";
 import { formatTime } from "../../../core/i18n/i18n.js";
 import { buildRows, checkState, toggleIncluded } from "../../../core/domain/tree.js";
-import { openDialog, dialogFrame, button, checkbox, row, notice, skeleton, skeletonSize, errorStrip, scrollText, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, scriptedRepo, sentence, WindowedList, askOwner, serveRequest, writeBlock } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, checkbox, row, notice, skeleton, skeletonSize, errorStrip, scrollText, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, scriptedRepo, sentence, WindowedList, askOwner, serveRequest, writeBlock, failureOf, readFailure, shownOnce } from "../shared/ui.js";
 import { openDiff } from "../tabs/view-diff.js";
 import { spawnOrUndo } from "../logic/later.js";
 
@@ -97,7 +97,7 @@ export default class RestoreView {
     this.collapsed = new Set();
     this.fileRows = []; this.fileAt = -1;
     this.running = false;
-    this.result = null; // { msg, err }: what the last Restore did, in the words of `msg`
+    this.result = null; // what the last Restore did, as shownOnce made it
     this.error = null; // why the last Restore failed
     this.snapList = new WindowedList("restore-snapshots");
     this.fileList = new WindowedList("restore-files");
@@ -117,7 +117,7 @@ export default class RestoreView {
       try {
         const [list, opted] = await Promise.all([listSnapshots(this.git, this.root), this.scripted || scriptedRepo(this.git, this.root)]);
         this.scripted = opted === true;
-        this.listError = list.ok ? null : list.err || this.t("ui.gitFailed");
+        this.listError = list.ok ? null : readFailure(this.t, list, "ui.gitFailed");
         if (list.ok) this.takeList(list.snapshots);
       } finally {
         this.loading = false;
@@ -210,17 +210,17 @@ export default class RestoreView {
     if (snapshot.threeWay) {
       askOwner(this, "restore-3way", { root: this.root, on: this.on, snapshot: snapshot.hash }, "ui.commitPanel", cx, (r) => {
         this.running = false;
-        if (r.ok) this.result = { msg: { key: "restore.applied" }, err: "" };
-        else if (PARTLY.has(r.msg?.key)) this.result = { msg: r.msg, err: r.err };
-        else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+        if (r.ok) this.result = shownOnce(this.t("restore.applied"), this.t);
+        else if (PARTLY.has(r.msg?.key)) this.result = shownOnce(sentence(this.t, r.msg, r.err), this.t);
+        else this.error = failureOf(this.t, r, "ui.gitFailed");
       });
       return true;
     }
     askOwner(this, "restore", { root: this.root, on: this.on, snapshot: snapshot.hash, paths }, "ui.commitPanel", cx, (r) => {
       this.running = false;
-      if (r.ok) this.result = { msg: { key: "restore.restored", args: { n: paths.length } }, err: "" };
-      else if (PARTLY.has(r.msg?.key)) this.result = { msg: r.msg, err: r.err };
-      else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+      if (r.ok) this.result = shownOnce(this.t("restore.restored", { n: paths.length }), this.t);
+      else if (PARTLY.has(r.msg?.key)) this.result = shownOnce(sentence(this.t, r.msg, r.err), this.t);
+      else this.error = failureOf(this.t, r, "ui.gitFailed");
     });
     return true;
   }
@@ -299,7 +299,7 @@ export default class RestoreView {
     const snapshots = this.snapshots, all = this.allPaths();
     const left = v_flex().w(250).flex_none().min_h(0)
       .child(div().flex_1().min_h(0).child(
-        this.listError && !snapshots ? div().id("restore-list-error").p(12).text_color(t.ansi1).child(this.listError)
+        this.listError && !snapshots ? div().id("restore-list-error").p(12).text_color(t.ansi1).child(this.listError.shown)
           : !snapshots ? skeleton(t, SKELETON_SNAPSHOTS, this.waits.snapshots)
           : !snapshots.length ? notice(this.t("restore.none"), t)
           : this.snapList.render(snapshots.length, (i) => this.snapshotRow(i, t), t)));
@@ -317,7 +317,7 @@ export default class RestoreView {
     return v_flex().size_full().min_h(0)
       .child(h_flex().flex_1().min_h(0).items_start().child(left.h_full()).child(right.h_full()))
       .when(Boolean(result), (el) => el.child(h_flex().id("restore-result").w_full().flex_none().px(10).py(6).border_t(1).border_color(t.border).bg(t.raised)
-        .child(div().flex_1().min_w(0).child(scrollText("restore-result-text", sentence(this.t, result?.msg, result?.err), t, { maxHeight: 108, color: t.foreground })))))
+        .child(div().flex_1().min_w(0).child(scrollText("restore-result-text", result, t, { maxHeight: 108, color: t.foreground })))))
       .when(Boolean(this.error), (el) => el.child(
         errorStrip("restore-error", this.error ?? "", t, (_e, cx) => { this.error = null; cx.notify(); })));
   }

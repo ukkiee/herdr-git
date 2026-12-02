@@ -34,7 +34,7 @@ import { readGitDir, stateChanged } from "../../../core/app/git-log.js";
 import { readOperation } from "../../../core/app/git-operation.js";
 import { readLastCommit } from "../../../core/app/git-show.js";
 import { buildRows, checkState, toggleIncluded, keepIncluded, folderKeys, parentIndex } from "../../../core/domain/tree.js";
-import { tip, location, watchSettled, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, panelFrame, toolbar, spacer, iconButton, checkbox, row, notice, skeleton, skeletonSize, faded, notRepository, errorStrip, noteBar, WindowedList, logPanelShown, toggleLogPanel, gitButtonPlaced, openMenu, openDialog, takeWrite, releaseWrite, writeBlock, writeName, readBlocked, sentence, copyId, progressBar, activeSpaceId } from "../shared/ui.js";
+import { tip, location, watchSettled, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, panelFrame, toolbar, spacer, iconButton, checkbox, row, notice, skeleton, skeletonSize, faded, notRepository, errorStrip, noteBar, WindowedList, logPanelShown, toggleLogPanel, gitButtonPlaced, openMenu, openDialog, takeWrite, releaseWrite, writeBlock, writeName, readBlocked, copyId, progressBar, activeSpaceId, failure, readFailure, reworded } from "../shared/ui.js";
 import { sameRepo } from "../../out/lock.js";
 import CommitForm from "./commit-form.js";
 import { openRollback, serveRollback } from "../dialogs/view-rollback.js";
@@ -235,9 +235,14 @@ export default class CommitView {
   // run once it is released (render notices, see there).
   readBlocked() { return readBlocked(this, this.repo); }
 
-  // A write's failure. Kept apart from `error` (the last read's), which the next read
-  // clears; a failed write causes one, and its words would be gone at once.
-  writeFailed(text, cx) { this.writeError = text ? String(text) : null; cx.notify(); }
+  // A write's failure, prepared as it comes (ui.js failure). Kept apart from `error` (the
+  // last read's), which the next read clears; a failed write causes one, and its words
+  // would be gone at once.
+  writeFailed(said, cx) { this.writeError = failure(said, this.t); cx.notify(); }
+
+  // The language changed (main.js): a read failure the panel worded is worded again (ui.js
+  // reworded), and the Stash tab words its own again.
+  spoke() { this.error = reworded(this.error, this.t); this.stashTab.spoke(); }
 
   // A dialog this panel opened asks it to run the write (ui.js serveRequest), so the
   // write and its result outlive the dialog.
@@ -278,7 +283,7 @@ export default class CommitView {
     cx.notify();
   }
 
-  fail(text, cx) { this.error = text ? String(text) : null; cx.notify(); }
+  fail(said, cx) { this.error = failure(said, this.t); cx.notify(); }
 
   // ---- reading
 
@@ -316,7 +321,7 @@ export default class CommitView {
           if (!used) return;
           this.repo = null; this.unwatch();
           this.notRepo = top.notRepo; this.missing = Boolean(top.gone); this.folder = folder;
-          this.error = top.notRepo ? null : sentence(this.t, top.msg, top.err);
+          this.error = top.notRepo ? null : readFailure(this.t, top);
           if (top.notRepo) { this.op = null; this.apply({ hasHead: false, changes: [], unversioned: [] }); }
         };
         // The root is asked for once per folder, and again after a failed read (the
@@ -370,9 +375,9 @@ export default class CommitView {
           // the host refuses for it costs this read nothing: the next read tries again.
           each(() => settleSmartMark(this, repo, op, cx));
           this.apply(status);
-          this.error = last && !last.ok ? sentence(this.t, last.msg, last.err) : op && !op.ok ? sentence(this.t, op.msg, op.err) : null;
+          this.error = last && !last.ok ? readFailure(this.t, last) : op && !op.ok ? readFailure(this.t, op) : null;
         }
-        else this.error = sentence(this.t, status.msg, status.err);
+        else this.error = readFailure(this.t, status);
         this.watch(cx);
         this.stashTab.refresh(cx);
       } finally {
@@ -677,8 +682,9 @@ export default class CommitView {
     // cmd-k or another way of opening this panel in this window (ui.js openCommitPanel).
     if (e.type === "commit-focus" && e.space === activeSpaceId()) this.handle.focus();
     if (e.type === "changed" && (!e.root || e.root === this.repo?.root)) this.refresh(cx);
-    // A push another copy ran for a Push dialog failed (view-push.js): its words go here too.
-    if (e.type === "push-failed" && e.from !== this.bus.id && sameRepo({ root: e.root, on: e.on ?? null }, this.repo)) this.writeFailed(e.text, cx);
+    // A push another copy ran for a Push dialog failed (view-push.js): its words go here too,
+    // with the link to the console when that copy said the console has it.
+    if (e.type === "push-failed" && e.from !== this.bus.id && sameRepo({ root: e.root, on: e.on ?? null }, this.repo)) this.writeFailed(failure(e.text, this.t, e.inConsole === true), cx);
     // Fixup… or Squash Into… picked in the Log panel on this repository (view-extract.js).
     if (e.type === "rewrite-target" && sameRepo({ root: e.root, on: e.on ?? null }, this.repo)) this.form.aim(e, cx);
     // Another write on the noticed repository, whichever copy ran it, ends the notice; the

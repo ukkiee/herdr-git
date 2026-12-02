@@ -15,7 +15,7 @@ import { makeGit } from "../../out/git.js";
 import { readBranches } from "../../../core/app/git-branch.js";
 import { requestProblem } from "../../../core/app/git-operation.js";
 import { branchField, optionChips, modifyOptions } from "./view-merge.js";
-import { openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, failureOf } from "../shared/ui.js";
 
 // "--onto" and OTHER are the dialog's own: they add a field rather than a flag.
 const OTHER = "other-branch";
@@ -89,7 +89,7 @@ export default class RebaseView {
     askOwner(this, "rebase-start", { root: this.root, on: this.on, who: this.who, request: this.request() }, this.who, cx, (r) => {
       this.waiting = false;
       if (r.ok) close(this.overlay);
-      else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+      else this.error = failureOf(this.t, r, "ui.gitFailed");
     });
   }
 

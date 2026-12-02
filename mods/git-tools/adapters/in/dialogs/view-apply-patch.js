@@ -14,12 +14,12 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
-import { exec, theme, notify, readTextFile, pickFolder, appHome, home } from "herdr";
+import { exec, theme, readTextFile, pickFolder, appHome, home } from "herdr";
 import { readPatchFiles, applyPatch, readMayBeCut, homePath } from "../../../core/app/git-patch.js";
 import { stageText, dropStaged, isStaged } from "../../../core/app/git-conflict.js";
 import { openConflicts } from "./view-conflicts.js";
 import { CheckedFiles, CHECKED_SKELETON } from "./view-create-patch.js";
-import { openDialog, dialogFrame, button, iconButton, skeleton, skeletonSize, errorStrip, close, askOwner, writeBlock, sentence } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, iconButton, skeleton, skeletonSize, errorStrip, close, askOwner, writeBlock, sentence, notify, failureOf, failure } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 const strings = (value) => (Array.isArray(value) ? value.filter((v) => typeof v === "string" && v) : []);
@@ -46,7 +46,7 @@ export async function runPatchApply(git, root, args, panel) {
   try { r = await applyPatch(git, root, { file, paths: strings(args.paths) }); }
   finally { if (staged) await dropStaged(exec, on, file); }
   if (r.conflicts.length) openConflicts({ root, on, owner: panel.bus.id, lang: panel.lang, who: typeof args.who === "string" ? args.who : "ui.commitPanel" });
-  else if (r.ok && r.threeWay) notify({ title: panel.t("patch.appliedThreeWay"), level: "info" });
+  else if (r.ok && r.threeWay) notify({ title: panel.t("patch.appliedThreeWay"), level: "info" }, panel.t);
   return r;
 }
 
@@ -156,7 +156,7 @@ export default class ApplyPatchView {
     spawnOrUndo(cx, () => { this.running = false; }, async (cx) => {
       if (this.clipboard) {
         const staged = await stageText(exec, this.on, this.text, { dir: this.on ? null : `${appHome()}/${STAGE_DIR}` });
-        if (!staged.ok) { this.running = false; this.error = staged.err || this.t("ui.gitFailed"); cx.notify(); return; }
+        if (!staged.ok) { this.running = false; this.error = failure(staged.err || this.t("ui.gitFailed"), this.t); cx.notify(); return; }
         args.file = staged.file; args.staged = true;
       } else args.file = await this.path();
       askOwner(this, "patch-apply", args, this.who, cx, (r) => {
@@ -164,7 +164,7 @@ export default class ApplyPatchView {
         // Nobody took it: the staged file is this dialog's to remove.
         if (r.unheard && args.staged) cx.spawn(async () => { await dropStaged(exec, this.on, args.file); });
         if (r.ok) close(this.overlay);
-        else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+        else this.error = failureOf(this.t, r, "ui.gitFailed");
       });
       cx.notify();
     });

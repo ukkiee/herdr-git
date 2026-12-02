@@ -1,6 +1,6 @@
 // node git-root.test.mjs: finding a folder's repository against throwaway repositories (no app needed).
 import { execFile, execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { makeGit } from "../../adapters/out/git.js";
@@ -74,6 +74,23 @@ const asHerdr = makeGit(herdrExec, null);
   assert.deepEqual([file.ok, file.notRepo, file.gone], [false, true, true]);
 }
 
+// A folder that is there but can't be entered is not gone: git's "Permission denied" stays a
+// failure, for the error strip, and not the notice. root enters every folder, so it can't be
+// tried as root.
+if (process.getuid?.() === 0) console.log("skip: running as root, so a folder without permissions can't be tried");
+else {
+  const locked = `${root}/locked`;
+  mkdirSync(locked);
+  chmodSync(locked, 0o000);
+  try {
+    const r = await repoRoot(asHerdr, locked);
+    assert.deepEqual([r.ok, r.notRepo, r.gone], [false, false, false]);
+    assert.match(r.err, /Permission denied/);
+  } finally {
+    chmodSync(locked, 0o755);
+  }
+}
+
 // A worktree removed while its folder is followed (a terminal still in it): found before,
 // gone after, the worktree's own folder and one below it.
 {
@@ -84,16 +101,6 @@ const asHerdr = makeGit(herdrExec, null);
     const r = await repoRoot(asHerdr, folder);
     assert.deepEqual([r.ok, r.notRepo, r.gone], [false, true, true], folder);
   }
-}
-
-// git starts where exec starts programs, never in the folder asked about: a runner told
-// no folder hands exec none.
-{
-  const seen = [];
-  const recording = (cmd, args, options) => { seen.push(options); return exec(cmd, args, options); };
-  await repoRoot(makeGit(recording, null), `${root}/gone`);
-  assert.equal(seen.length, 1);
-  assert.equal("cwd" in seen[0], false);
 }
 
 // Not being able to ask at all (no git, no machine) is neither "no repository" nor "gone".

@@ -126,6 +126,41 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
   assert.ok(g.head.length + 1 + g.tail.length <= 4000 && g.omitted > 20000, String(g.omitted));
   const short = hideEnds("a://b@c ".repeat(500).trim(), 4000);
   assert.ok(short.head.length + (short.omitted ? 1 + short.tail.length : 0) <= 4000 && !/b@/.test(short.head + short.tail));
+  // A cut inside a scheme leaves the part after it a scheme that may not be the URL's:
+  // "foossh://…" cut to "ssh://…" has its whole user part hidden, as foossh's is.
+  const inScheme = `${"x".repeat(8000)} foossh://${"TOKEN".repeat(10)}@example.com/r ${"y".repeat(2000)}`;
+  let cutThere = 0;
+  for (let max = 4000; max < 4300; max++) {
+    const { head, tail } = hideEnds(inScheme, max);
+    if (tail.startsWith("ssh://")) cutThere++;
+    assert.equal((head + tail).includes("TOKEN"), false, `${max}: ${tail.slice(0, 30)}`);
+  }
+  assert.ok(cutThere > 0);
+}
+
+// hideCredentials finds a URL from its "://": it hides what this regex would, on random
+// lines of the pieces that decide it (where a scheme starts, where a user part ends).
+{
+  const CREDENTIALS = /(?<![A-Za-z])([A-Za-z][A-Za-z0-9+.-]*):\/\/([^\s/"]+)@/g;
+  const byRegex = (s) => s.replace(CREDENTIALS, (all, scheme, user) => {
+    if (!/(^|\+)ssh(\+|$)/i.test(scheme)) return `${scheme}://***@`;
+    const at = user.indexOf(":");
+    return at < 0 ? all : `${scheme}://${user.slice(0, at)}:***@`;
+  });
+  const pieces = ["a", "s", "h", "ssh", "https", "git+", "+", ".", "-", "1", "_", "://", ":", "/", "@", " ", "\n", '"', "\x1b[31m", "é", "😀", "\u00a0", "tok", "foossh", "SSH"];
+  let seed = 7, hidden = 0;
+  const next = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+  for (let i = 0; i < 30000; i++) {
+    let s = "";
+    for (let j = 1 + next(20); j > 0; j--) s += pieces[next(pieces.length)];
+    const want = byRegex(s);
+    if (want !== s) hidden++;
+    assert.equal(hideCredentials(s), want, JSON.stringify(s));
+  }
+  assert.ok(hidden > 100, String(hidden));
+  // A long hexadecimal word before a URL is read once.
+  const hex = Array.from({ length: 100000 }, (_, i) => "0123456789abcdef"[(i * 7 + 3) % 16]).join("");
+  assert.equal(hideCredentials(`key ${hex} https://bot:tok@example.com/r`), `key ${hex} https://***@example.com/r`);
 }
 
 // A command line of many paths is cut at 4,000 characters, its start kept: the command

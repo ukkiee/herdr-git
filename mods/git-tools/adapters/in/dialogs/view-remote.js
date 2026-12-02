@@ -52,7 +52,7 @@ export async function runRemoteAdd(git, root, args, panel) {
 function defined(r, name, panel) {
   if (r.fetchFailed) {
     const t = panel.t;
-    notify({ title: t("refs.fetchFailedAfter", { name }), body: remoteFailure(t, { ok: false, ...r.fetchFailed }, "fetch").err, level: "error" });
+    notify({ title: t("refs.fetchFailedAfter", { name }), body: remoteFailure(t, { ok: false, ...r.fetchFailed }, "fetch").err, level: "error" }, t);
   }
   return r;
 }

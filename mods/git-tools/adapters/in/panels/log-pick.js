@@ -42,9 +42,9 @@ function runHere(host, repo, work, write, then, cx) {
 // Smart dialog's request carries their subjects too, for the notification after it.
 function finishCommits(host, repo, request, commits, r, cx) {
   const at = where(host, repo);
-  for (const n of pickNotes(request.type, commits, r)) notify(noteText(host.t, n));
+  for (const n of pickNotes(request.type, commits, r)) notify(noteText(host.t, n), host.t);
   if (r.outcome === "stopped") {
-    if (!openConflictsIfStopped(r, at)) notify({ title: host.t("ops.stopped"), body: r.operation?.current?.subject ?? "", level: "warning" });
+    if (!openConflictsIfStopped(r, at)) notify({ title: host.t("ops.stopped"), body: r.operation?.current?.subject ?? "", level: "warning" }, host.t);
   } else if (r.outcome === "refused") {
     if (!offerSmart(r, { ...at, request: { ...request, subjects: commits.map((c) => c.subject ?? "") } })) host.failedOn(repo, sentence(host.t, r.msg, r.err) || host.t("ui.gitFailed"), cx);
   } else if (!r.ok) {
@@ -97,8 +97,8 @@ function changesHere(host, rows, type, cx) {
   const write = () => (revert ? revertChanges : cherryPickChanges)(repo.git, repo.root, { commit, paths });
   runHere(host, repo, work, write, (r, cx) => {
     if (r.outcome === "empty") {
-      if (revert) notify({ title: host.t("pick.nothingToRevert"), body: host.t("pick.nothingToRevertBody", { hash: short(commit) }), level: "info" });
-      else for (const n of pickNotes("cherry-pick", [], { skipped: [commit] })) notify(noteText(host.t, n));
+      if (revert) notify({ title: host.t("pick.nothingToRevert"), body: host.t("pick.nothingToRevertBody", { hash: short(commit) }), level: "info" }, host.t);
+      else for (const n of pickNotes("cherry-pick", [], { skipped: [commit] })) notify(noteText(host.t, n), host.t);
     } else if (r.outcome === "stopped") {
       openConflictsIfStopped(r, where(host, repo));
     } else if (!r.ok) {

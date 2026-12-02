@@ -204,7 +204,7 @@ export default class BranchNewView {
         .border_color(reason ? t.ansi1 : t.accent).bg(t.background).cursor_text()
         .on_mouse_down("left", (_e, cx) => { this.input.focus(); cx.stop_propagation(); })
         .child(Input.new(this.input).w_full().h_full().text_size(13).text_color(t.foreground)))
-      .child(div().id("branch-new-reason").w_full().h(32).overflow_y_scrollbar().text_size(12).text_color(t.ansi1).child(reason))
+      .child(div().w_full().h(32).child(scrollText("branch-new-reason", reason, t, { maxHeight: 32 })))
       .child(h_flex().id("branch-new-checkout-row").flex_none().gap(7).items_center().cursor_pointer()
         .on_click((_e, cx) => { this.switch = !this.switch; cx.notify(); })
         .child(checkbox("branch-new-checkout", this.switch, t, { onClick: (_e, cx) => { this.switch = !this.switch; cx.notify(); } }))

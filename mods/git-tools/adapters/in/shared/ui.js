@@ -363,6 +363,16 @@ export function failure(text, tr, has) {
 // inConsole is what the panel that ran git said (serveRequest), kept as it is.
 export const failureOf = (tr, r, key) => failure(sentence(tr, r?.msg, r?.err) || (key ? words(tr)(key) : ""), tr, typeof r?.inConsole === "boolean" ? r.inConsole : undefined);
 
+// shownOnce(text, tr) → words a screen keeps to draw, prepared as failure prepares git's (a
+// URL's credentials hidden, a long text cut), with no link: the Git console records no
+// reads, and a partial restore's list is not a failure. Made where the words come in, so
+// scrollText, errorStrip and notice draw them as they are, at no cost to a render.
+export const shownOnce = (text, tr) => failure(text, tr, false);
+
+// readFailure(tr, r, key?) → shownOnce for a read's result r: sentence(tr, r.msg, r.err), or
+// tr(key) when that has no words.
+export const readFailure = (tr, r, key) => shownOnce(sentence(tr, r?.msg, r?.err) || (key ? words(tr)(key) : ""), tr);
+
 // askOwner(screen, action, args, who, cx, done)
 //   From a dialog (screen.owner, screen.bus). done(r, cx) gets the panel's answer
 //   ({ ok, err, msg?, inConsole, … }: inConsole on a failure, see serveRequest), or { ok: false, err, unheard: true } when the panel didn't take
@@ -420,7 +430,7 @@ export function serveRequest(screen, e, label, work, cx) {
   const args = e.args ?? {}, repo = { root: args.root ?? null, on: args.on ?? null }, tr = words(screen.t);
   // Only what the dialog shows: git's whole output would sit in the saved shared value,
   // and the msg's words too (a reset's msg holds git's).
-  const answer = (r) => screen.bus.answer(e.key, { ok: Boolean(r.ok), ...shareAnswer(r.err, r.msg, tr, (n) => omittedText(n, tr)), ...(r.moved ? { moved: true } : {}), ...(r.ok ? {} : { inConsole: r.inConsole === true }) });
+  const answer = (r) => screen.bus.answer(e.key, { ok: Boolean(r.ok), ...shareAnswer(r.err, r.msg, (n) => omittedText(n, tr)), ...(r.moved ? { moved: true } : {}), ...(r.ok ? {} : { inConsole: r.inConsole === true }) });
   if (!repo.root) { answer({ ok: false, err: tr("ui.noRepository"), msg: { key: "ui.noRepository" } }); return; }
   if (!screen.setBusy(label, cx, repo)) {
     const why = writeBlock(screen, repo);
@@ -881,10 +891,12 @@ export function errorStrip(id, said, t, onDismiss) {
     .when(Boolean(onDismiss), (el) => el.child(iconButton(`${id}-close`, "x", t, { title: words()("ui.dismiss"), size: 20, onClick: onDismiss })));
 }
 
-// notify(n): Herdr's notification, its title and body as a screen shows git's words (a URL's
-// credentials hidden, shared-text.js shownNote). The mod's screens notify through here: the
-// lint stops an import of Herdr's notify anywhere else.
-export function notify(n) { herdrNotify(shownNote(n, (count) => omittedText(count, words()))); }
+// notify(n, tr): Herdr's notification, its title and body as a screen shows git's words (a
+// URL's credentials hidden, shared-text.js shownNote). tr: the t its words were made in, for
+// the gap's line: a notification after an await is made outside the screen's speakAs, where
+// words() is English. The mod's screens notify through here: the lint stops an import of
+// Herdr's notify anywhere else.
+export function notify(n, tr) { herdrNotify(shownNote(n, (count) => omittedText(count, tr))); }
 
 // noteBar(id, text, t, { action, onDismiss }): a one-line notice where the error strip
 // goes (under a panel's body), in the ordinary text color: something that went right

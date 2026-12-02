@@ -42,12 +42,12 @@ export function tellRewrite(r, where, done) {
   const { t } = where;
   if (r.outcome === "stopped") {
     if (openConflictsIfStopped(r, { root: where.root, on: where.on, owner: where.owner, lang: where.lang, who: "ui.logPanel" })) {
-      notify({ title: t("ops.stopped"), body: r.operation?.current?.subject ?? "", level: "warning" });
+      notify({ title: t("ops.stopped"), body: r.operation?.current?.subject ?? "", level: "warning" }, t);
     } else {
-      notify({ title: t("rewrite.stoppedTitle"), body: t("rewrite.stoppedBody"), level: "warning" });
+      notify({ title: t("rewrite.stoppedTitle"), body: t("rewrite.stoppedBody"), level: "warning" }, t);
     }
   } else if (r.outcome === "done" && done) {
-    notify({ title: t(done.key, done.args), body: "", level: "info" });
+    notify({ title: t(done.key, done.args), body: "", level: "info" }, t);
   }
 }
 

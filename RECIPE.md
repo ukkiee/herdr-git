@@ -1445,14 +1445,18 @@ The rules and their reasons are in `docs/design.md` (section 4); what a person s
 - **git's words show with a URL's credentials hidden** as in the Git console: every error
   strip and a dialog's error text (`ui.js` `scrollText`), centered words (`ui.js` `notice`,
   which some screens show a read's failure in), a notification's title and body (`ui.js`
-  `notify`; the lint stops an import of Herdr's `notify` elsewhere), and the few texts drawn
-  outside them (the Push dialog's file read error, the Log panel filters' read errors, the
-  Restore and Deleted Branches lists' read errors). A failure is made ready once, when it
-  comes in, and kept with the strip (`ui.js` `failure`, `shared-text.js` `prepared`): hidden
-  and within 100,000 characters (`SHOWN_CHARS`). A longer one keeps its start and its end
-  with a line counting what went between, and the Git console has it whole; it is cut
-  before it is hidden, and what a cut leaves of a URL's user part is hidden too. A screen
-  draws only what was made ready. Anything but a letter right before a URL (a terminal
+  `notify`, its omitted line in the language of the screen that made it; the lint stops an
+  import of Herdr's `notify` elsewhere), and the few texts drawn outside them (the Push
+  dialog's file read error, the Log panel filters' read errors, the Restore and Deleted
+  Branches lists' read errors). A failure is made ready once, when it comes in, and kept
+  with the strip (`ui.js` `failure`, `shared-text.js` `prepared`): hidden and within
+  100,000 characters (`SHOWN_CHARS`). A longer one keeps its start and its end with a line
+  counting what went between; the Git console keeps only the output's start and end too
+  (4,000 characters in all), so the middle is kept nowhere. It is cut before it is hidden,
+  and what a cut leaves of a URL's user part is hidden too, all of it when the cut falls
+  inside the URL's scheme. A read's failure and what a partial Restore left are made ready
+  once the same way, with no link (`readFailure`, `shownOnce`). A screen draws only what
+  was made ready, or its own short words. Anything but a letter right before a URL (a terminal
   code, a digit, an underscore) doesn't stop it from being hidden; after a color code that
   ends in a letter, an ssh URL's user is hidden too. The panel that ran git tells
   `View in Console` by git's words as they came, before they are hidden.
@@ -1616,7 +1620,7 @@ out adapters (`makeGit`, the locks, the bus) directly; an out adapter never impo
 screen. A file's name is unique across the folders, so the rest of this brief names files
 alone. Every `*.test.mjs` sits beside the module it tests; one that reads several
 files sits with them (`commit-move`, `commit-press`, `vcs-widget-start` in `adapters/in/panels/`;
-`first-reads`, `screen-fields`, `tab-storage`, `ui-ids` in `adapters/in/shared/`).
+`failure-fields`, `first-reads`, `screen-fields`, `tab-storage`, `ui-ids` in `adapters/in/shared/`).
 
 ```text
 mods/git-tools/
@@ -1874,9 +1878,12 @@ height; anything else is an error), `skeletonSize` (from `skeleton.js`), `notRep
 `failure(text, tr, has?)` (a failure as an error strip keeps it, made once where it comes in:
 `{ text, shown, inConsole }`, `shared-text.js` `prepared`; `has`, as the panel that ran git
 said, or else `inConsole(text)`), `failureOf(tr, r, key?)` (the same for an answer `r`, its
-`msg` worded in `tr` and its `inConsole` kept), `errorStrip`, `scrollText` (a prepared
-failure's shown words, or a string hidden and cut the same way), `notify` (Herdr's, title
-and body hidden the same way), `shownText(text, tr?)`, `dialogFrame`, `close`,
+`msg` worded in `tr` and its `inConsole` kept), `shownOnce(text, tr)` (words made ready
+the same way with no link: a read's failure, a partial Restore's list), `readFailure(tr, r,
+key?)` (`shownOnce` for a read's result), `errorStrip`, `scrollText` (a prepared
+failure's shown words, or a string hidden and cut the same way), `notify(n, tr)` (Herdr's,
+title and body hidden the same way, the omitted line in `tr`), `shownText(text, tr?)`,
+`dialogFrame`, `close`,
 `takeEscape(el, onEscape)` (answers Herdr's `overlay.close` on `el`, so Esc runs
 `onEscape(cx)` and the overlay stays; only while an inner menu, card or question is open), `textBox`,
 `strokePath`, and `WindowedList` (draws only the rows in view, its own wheel handling
@@ -2043,10 +2050,10 @@ repositories):
 | `git-remote.js`, `git-refs.js`, `git-heads.js` | pull, update, Update Project, the Update Info range; tags, branch names, remotes, Push Tag; what the VCS widget shows and keeps of a folder it left (`faceOf`), the popup's rows (`popupRows`), where ↑ ↓ go among them (`popupStep`) and the branch a row's menu is about (`popupTarget`) |
 | `git-compare.js`, `git-revision.js`, `git-worktree.js` | comparisons, patches, Get from, Show Changes to Parents (`parentDiffs`); a revision's files, history, child commits; new worktrees and Checkout Tag or Revision |
 | `git-patch.js` | `readPatchFiles(text)` (pure: a patch's files, statuses and names as `git apply -p1` takes them), `applyPatch(git, root, { file, paths })` (checked files only, always named with `--include`, in parts when there are many; a 3-way retry; conflicts from `ls-files -u`), `READ_LIMIT`, `readMayBeCut(text)` (the 1 MiB read limit in UTF-8 bytes), `homePath(typed, home)` (a leading `~` or `~/` as that machine's home), `changesCommit(git, root, { paths, message })` (a commit of the checked local changes on HEAD, no ref) |
-| `git-console.js`, `log-menus.js`, `log-select.js`, `log-options.js`, `branch-order.js`, `vcs-ops.js`, `ui-icons.js` | console records, with a URL's credentials hidden (`hideCredentials`), and a text cut to its two ends (`cutMiddle`, `keepEnds`, and `hideEnds`, which cuts first and hides what it keeps, what a cut leaves of a URL's user part too); the Log panel's menus; picking commits; graph and view options; branch order and favorites (the widget popup's favorites first) and the Branch tree's rows (`treeRows`, a tag's row made when asked for); the VCS Operations popup's items; UI icons |
+| `git-console.js`, `log-menus.js`, `log-select.js`, `log-options.js`, `branch-order.js`, `vcs-ops.js`, `ui-icons.js` | console records, with a URL's credentials hidden (`hideCredentials`, found from each "://" and its scheme read back once), and a text cut to its two ends (`cutMiddle`, `keepEnds`, and `hideEnds`, which cuts first and hides what it keeps, what a cut leaves of a URL's user part too); the Log panel's menus; picking commits; graph and view options; branch order and favorites (the widget popup's favorites first) and the Branch tree's rows (`treeRows`, a tag's row made when asked for); the VCS Operations popup's items; UI icons |
 | `ui-size.js`, `focus-repo.js` | `textWidth`, `menuWidth`, `menuChecks`, `menuStates`, `MENU_TEXT`, `HINT_TEXT`, `MENU_GAP`, `MENU_CHECK`, `belowSpot`, `pressSpot`, `sideOf`, `dialogFills`, `dialogRoom`, `ERROR_BOX`, `ERROR_ROOM`, `widgetBlockWidth`; `whereFocused`, `layoutLoading({ space, machines })` (whether a missing folder is only Herdr still reading a layout: the active space's machine `loading`, or with no active space any machine `loading` or none listed), `newPanes`, `rememberTab`, `noteOpened(record, { before, after, props })` → `{ added, record }` (the new panes' ids, and the record with the pane noted under `props.claim` when they hold exactly one), `isTabScreen`, `registerTab` (→ `{ pane, record }`, `record` null when nothing changes), `paneRename(added, name)` → `{ pane, name }` for `pane.rename` when the new panes' ids hold exactly one and the name isn't empty, else null, `ownPaneRename(props, pane, panes, tabs)` → the same for a screen naming the pane it found, only while `panes()` lists that pane with no name: a Diff kept beside (`props.beside`) after its file, any other after its tab when the tab is named, else null |
 | `recent.js` | `keepRecent(map, key, value, limit)` (the newest last; past `limit` the oldest go: what a panel keeps of the folders it left), `takeRecent(map, key)` (taken out as it is used), `moveRecent(map, from, kept, to, limit)` (a move: the folder come back to is taken out before the one left goes in, so `limit` folders are kept besides the one shown), `firstBatch({ commits, seen, through }, batch)` → the Commit list's first `batch` commits, or null under No Merges with merges left out past one batch (where they end in git's order is lost) |
-| `shared-text.js` | `SHARED_CHARS` (4000), `SHOWN_CHARS` (100000), `shareText(text, mark, max?)` (a failure's text for a shared value: a URL's credentials hidden and the text within `max`; a longer one cut to its two ends first, then hidden, `hideEnds`), `shareAnswer(err, msg, t, mark, max?)` → `{ err, msg? }` (a dialog's answer: the msg's key kept, its words hidden and cut with err so all of it fits in `max`), `shownText(text, mark)` and `shownNote(n, mark)` (git's words and a notification as a screen shows them: shareText within `SHOWN_CHARS`), `prepared(text, inConsole, mark)` → `{ text, shown, inConsole }` (an error strip's failure, made once where it comes in: the words whole, as shown, and whether the Git console has them, exactly as told) |
+| `shared-text.js` | `SHARED_CHARS` (4000), `SHOWN_CHARS` (100000), `shareText(text, mark, max?)` (a failure's text for a shared value: a URL's credentials hidden and the text within `max`; a longer one cut to its two ends first, then hidden, `hideEnds`), `shareAnswer(err, msg, mark, max?)` → `{ err, msg? }` (a dialog's answer: the msg's key kept, its words hidden and cut with err so all of it fits in `max`; err cut once, as it came), `shownText(text, mark)` and `shownNote(n, mark)` (git's words and a notification as a screen shows them: shareText within `SHOWN_CHARS`), `prepared(text, inConsole, mark)` → `{ text, shown, inConsole }` (an error strip's failure, made once where it comes in: the words whole, as shown, and whether the Git console has them, exactly as told) |
 | `diff-colors.js` | `DARK_ROW` (0.12: a row's lightness on a dark background), `LIGHT_ROW` (0.92: on a light one), `rowColor(color, dark)` → `#rrggbb` (a Diff tab row: `color`'s hue at full saturation and that lightness; a gray stays gray; null for what isn't `#rgb`, `#rrggbb`, `#rrggbbaa` or `rgb(…)`) |
 | `diff-popup.js` | `POPUP_SIZE` (0.8: the Diff popup's share of the window's width and height), `anchorPane({ focused, panes })` → the focused pane as `panes()` lists it, or null (the pane Keep Beside splits), `popupOverlay(view, props, { anchor, lang })` → the `openOverlay` spec (a dialog, not modal, `POPUP_SIZE` each way, the props with `view`, `anchor` and `lang`), `movedProps(props)` (the props without `overlay`, `anchor`, `lang`), `besideSplit(props, panes)` → `{ pane, direction: "right", mod, props }` with `beside` the anchor, or null once the anchor is gone, `diffName(props)` → the file's name (`""` without a path), `newTabOf(props)` → `{ view, props, name }` (`diffName`), `popupExits(host)` → `{ keepBeside, toTab, close }`, each returning whether it did anything (Keep Beside splits, passing `diffName` for the pane's name, then closes, or posts `dialogs.diff.besideFailed` and stays; Open in New Tab opens the tab then closes; once one has moved the diff or closed the popup, none does anything more) |
 | `diff-syntax.js` | `diffSyntax(path)` → a language's rules (by the file's `editorLanguage`; by the extension for a language that borrows another's editor syntax but reads differently, such as Swift or TOML), or null for a language without rules, `paintJob(syntax, rows)` → a Diff tab paint, or null without rules (each side of a hunk read on its own from the hunk's start; a context row gets the new side's colors), `paintSome(job, budget)` → true once every row has its colors (whole rows until `budget` characters are read), `KINDS` (`plain`, `keyword`, `string`, `comment`, `function`, `type`, `number`, `constant`), `pieceStart(n)`, `pieceKind(n)` (a row's colors: one number per piece, where it starts and its kind), `layers(text, colors, from, to)` → the columns `from`..`to` of a colored row as one text per kind (`{ kind, text }`), each from column `from` with the other kinds' characters as spaces, for drawing over each other; null when a character outside printable ASCII has another piece after it in view, `LONG_LINE` (4,000: a longer line stays one color and leaves its side as it was), `SLICE` (8,000: `paintSome`'s budget, one timer turn) |
@@ -3490,7 +3497,7 @@ Each line is one check: do what it says, see what follows.
 **Offline**
 
 1. Run `bun layout.test.mjs` and `bun install.test.mjs` at the root, `bun <file>` for
-   every `*.test.mjs` in `mods/git-tools` (78 files), `bun tools/gen-icon-theme.test.mjs`
+   every `*.test.mjs` in `mods/git-tools` (79 files), `bun tools/gen-icon-theme.test.mjs`
    and `bun tools/docs.test.mjs`: each exits 0 and prints `ok` (`docs: pass` for the last; the
    icon theme's after `skip: …` unless `ICON_THEME_SOURCE` is set). `node layout.test.mjs`
    and `node install.test.mjs` pass too: the install runs on node.

@@ -41,8 +41,8 @@ export async function startOperation(repo, request, { owner = null, lang, who = 
   if (offerSmart(r, { root: repo.root, on: repo.on ?? null, owner, lang, who, request })) return { ok: false, quiet: true, smart: true };
   if (r.outcome !== "stopped") return r;
   if (openConflictsIfStopped(r, { root: repo.root, on: repo.on ?? null, owner, lang, who })) {
-    if (r.operation?.kind === "merge") notify({ title: t("merge.mergedWithConflicts", { name: r.operation.target ?? str(request.target) }), body: "", level: "warning" });
-    else if (r.operation?.kind === "rebase") notify({ title: t("merge.rebaseStopped"), body: r.operation.current?.subject ?? "", level: "warning" });
+    if (r.operation?.kind === "merge") notify({ title: t("merge.mergedWithConflicts", { name: r.operation.target ?? str(request.target) }), body: "", level: "warning" }, t);
+    else if (r.operation?.kind === "rebase") notify({ title: t("merge.rebaseStopped"), body: r.operation.current?.subject ?? "", level: "warning" }, t);
   }
   return { ok: true, code: r.code, out: r.out, err: r.err, operation: r.operation };
 }

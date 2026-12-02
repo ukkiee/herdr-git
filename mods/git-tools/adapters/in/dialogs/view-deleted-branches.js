@@ -25,7 +25,7 @@ import { makeGit } from "../../out/git.js";
 import { readDeletedBranches, restoreBranches } from "../../../core/app/git-branch.js";
 import { formatTime } from "../../../core/i18n/i18n.js";
 import { checkState } from "../../../core/domain/tree.js";
-import { tip, openDialog, dialogFrame, button, checkbox, row, notice, skeleton, skeletonSize, errorStrip,scrollText, shownText, uiGlyph, darkLook, close, scriptedRepo, sentence, WindowedList, askOwner, serveRequest, writeBlock, failureOf } from "../shared/ui.js";
+import { tip, openDialog, dialogFrame, button, checkbox, row, notice, skeleton, skeletonSize, errorStrip, scrollText, uiGlyph, darkLook, close, scriptedRepo, sentence, WindowedList, askOwner, serveRequest, writeBlock, failureOf, readFailure, shownOnce } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 const SHORT = 7; // a hash as the Branch tree's HEAD row shows it
@@ -87,7 +87,7 @@ export default class DeletedBranchesView {
     this.picked = new Set(); // key() of the checked rows
     this.at = -1; // the keyboard's row
     this.running = false;
-    this.result = null; // { msg, err }: what the last Restore did
+    this.result = null; // what the last Restore did, as shownOnce made it
     this.error = null; // why the last Restore failed
     this.list = new WindowedList("deleted-branches-rows");
     this.handle = cx.focus_handle();
@@ -105,7 +105,7 @@ export default class DeletedBranchesView {
       try {
         const [list, opted] = await Promise.all([readDeletedBranches(this.git, this.root), this.scripted || scriptedRepo(this.git, this.root)]);
         this.scripted = opted === true;
-        this.listError = list.ok ? null : list.err || this.t("ui.gitFailed");
+        this.listError = list.ok ? null : readFailure(this.t, list, "ui.gitFailed");
         if (list.ok) this.takeList(list.branches);
       } finally {
         this.loading = false;
@@ -164,8 +164,8 @@ export default class DeletedBranchesView {
     askOwner(this, "branches-restore", args, "ui.logPanel", cx, (r, cx) => {
       this.running = false;
       // A success comes back without msg (serveRequest): every branch asked for came back.
-      if (r.ok) this.result = { msg: { key: "branches.restored", args: { n: branches.length } }, err: "" };
-      else if (["branches.notAllRestored", "branches.notAllUpstream", "branches.notAllRestoredUpstream"].includes(r.msg?.key)) this.result = { msg: r.msg, err: r.err };
+      if (r.ok) this.result = shownOnce(this.t("branches.restored", { n: branches.length }), this.t);
+      else if (["branches.notAllRestored", "branches.notAllUpstream", "branches.notAllRestoredUpstream"].includes(r.msg?.key)) this.result = shownOnce(sentence(this.t, r.msg, r.err), this.t);
       else this.error = failureOf(this.t, r, "ui.gitFailed");
       this.load(cx);
     });
@@ -212,7 +212,7 @@ export default class DeletedBranchesView {
 
   body(t) {
     if (!this.root) return notice(this.t("ui.noRepository"), t);
-    if (this.listError && !this.branches) return div().id("deleted-branches-list-error").p(12).text_color(t.ansi1).child(shownText(this.listError));
+    if (this.listError && !this.branches) return div().id("deleted-branches-list-error").p(12).text_color(t.ansi1).child(this.listError.shown);
     // The check-all line stands while the branches are read; only the list waits.
     const reading = !this.branches, all = this.open().map(key), checked = this.chosen().length;
     const listed = reading || this.branches.length
@@ -230,7 +230,7 @@ export default class DeletedBranchesView {
     return v_flex().size_full().min_h(0)
       .child(div().flex_1().min_h(0).child(listed))
       .when(Boolean(result), (el) => el.child(h_flex().id("deleted-branches-result").w_full().flex_none().px(10).py(6).border_t(1).border_color(t.border).bg(t.raised)
-        .child(div().flex_1().min_w(0).child(scrollText("deleted-branches-result-text", sentence(this.t, result?.msg, result?.err), t, { maxHeight: 108, color: t.foreground })))))
+        .child(div().flex_1().min_w(0).child(scrollText("deleted-branches-result-text", result, t, { maxHeight: 108, color: t.foreground })))))
       .when(Boolean(this.error), (el) => el.child(
         errorStrip("deleted-branches-error", this.error ?? "", t, (_e, cx) => { this.error = null; cx.notify(); })));
   }

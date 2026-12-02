@@ -228,7 +228,7 @@ export class VcsWidget {
     if (!repo) return;
     if (!host.setBusy(work, cx, repo)) {
       const why = writeBlock(host, repo);
-      if (why) notify({ title: why, level: "info" });
+      if (why) notify({ title: why, level: "info" }, host.t);
       return;
     }
     spawnOrUndo(cx, () => host.setBusy(null, cx), async (cx) => {
@@ -238,7 +238,7 @@ export class VcsWidget {
       broadcast({ type: "changed", root: repo.root });
       // Stopped on a conflict again: the Conflicts dialog opens, as after any request.
       if (r.ok) { if (!openConflictsIfStopped(r, this.conflictArgs(repo))) this.told(r); }
-      else if (!r.quiet) notify({ title: host.t("ui.gitFailed"), body: sentence(host.t, r.msg, r.err) || "", level: "error" });
+      else if (!r.quiet) notify({ title: host.t("ui.gitFailed"), body: sentence(host.t, r.msg, r.err) || "", level: "error" }, host.t);
       cx.notify();
     });
   }
@@ -246,8 +246,8 @@ export class VcsWidget {
   // An operation's request that stopped again on a conflict, or met a commit already in.
   told(r) {
     const t = this.host.t, name = operationName(r.operation);
-    if (r.outcome === "stopped" && name) notify({ title: t("ops.stopped"), body: t(name.key, name.args), level: "warning" });
-    else if (r.outcome === "empty") notify({ title: r.operation?.kind === "revert" ? t("ops.emptyRevertTitle") : t("ops.emptyTitle"), body: t("ops.emptyBody"), level: "info" });
+    if (r.outcome === "stopped" && name) notify({ title: t("ops.stopped"), body: t(name.key, name.args), level: "warning" }, t);
+    else if (r.outcome === "empty") notify({ title: r.operation?.kind === "revert" ? t("ops.emptyRevertTitle") : t("ops.emptyTitle"), body: t("ops.emptyBody"), level: "info" }, t);
   }
 
   abort(cx) {
@@ -426,7 +426,7 @@ export default class VcsWidgetBlock {
 
   // A dialog's write that failed (ui.js serveRequest): the block has no room for a strip.
   // A notification's title is cut to one line, so git's words go in its body.
-  writeFailed(said) { if (said) notify({ title: this.t("ui.gitFailed"), body: said.shown ?? String(said), level: "error" }); }
+  writeFailed(said) { if (said) notify({ title: this.t("ui.gitFailed"), body: said.shown ?? String(said), level: "error" }, this.t); }
 
   event(e, cx) { this.widget.event(e, cx); }
 

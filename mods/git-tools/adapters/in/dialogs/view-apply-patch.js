@@ -46,7 +46,7 @@ export async function runPatchApply(git, root, args, panel) {
   try { r = await applyPatch(git, root, { file, paths: strings(args.paths) }); }
   finally { if (staged) await dropStaged(exec, on, file); }
   if (r.conflicts.length) openConflicts({ root, on, owner: panel.bus.id, lang: panel.lang, who: typeof args.who === "string" ? args.who : "ui.commitPanel" });
-  else if (r.ok && r.threeWay) notify({ title: panel.t("patch.appliedThreeWay"), level: "info" });
+  else if (r.ok && r.threeWay) notify({ title: panel.t("patch.appliedThreeWay"), level: "info" }, panel.t);
   return r;
 }
 

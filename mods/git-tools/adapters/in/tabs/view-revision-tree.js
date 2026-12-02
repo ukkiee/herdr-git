@@ -9,7 +9,7 @@
 import { div } from "gpui-kit";
 import { v_flex, Editor, EditorState } from "gpui-base";
 import { exec, theme, settings } from "herdr";
-import { tip, ICON, uiGlyph, fileGlyph, folderGlyph, darkLook, row, toolbar, notice, skeleton, skeletonSize, errorStrip, WindowedList, panelFrame } from "../shared/ui.js";
+import { tip, ICON, uiGlyph, fileGlyph, folderGlyph, darkLook, row, toolbar, notice, skeleton, skeletonSize, errorStrip, WindowedList, panelFrame, readFailure } from "../shared/ui.js";
 import { makeGit } from "../../out/git.js";
 import { readTurns } from "../logic/read-turns.js";
 import { buildRows } from "../../../core/domain/tree.js";
@@ -74,7 +74,7 @@ export default class RevisionTree {
       const shown = this.files !== null && this.error === null;
       if (!shown && this.reads.use(turn)) {
         this.files = r.files;
-        this.error = r.ok ? null : r.err || this.t("ui.gitFailed");
+        this.error = r.ok ? null : readFailure(this.t, r, "ui.gitFailed");
         // Folded to the top level at first: a whole repository is too long a list to open on.
         this.collapsed = new Set(buildRows(r.files, { grouped: true }).filter((m) => m.folder).map((m) => m.key));
         this.build();

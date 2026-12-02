@@ -34,7 +34,7 @@ const size = (r) => r.err.length + words(r.msg).reduce((n, s) => n + s.length, 0
   // A token as the user of a scheme other than http(s) and ssh's: the whole user part.
   assert.equal(shareText("fatal: git+https://ghp_TOKEN@example.com/r.git not found", mark(en)), "fatal: git+https://***@example.com/r.git not found");
   assert.equal(shareText("git+ssh://git@example.com/r.git", mark(en)), "git+ssh://git@example.com/r.git");
-  const answer = shareAnswer("fatal: git+https://ghp_TOKEN@example.com/r.git", { key: "x", args: { err: "from git+https://ghp_TOKEN@example.com/r.git" } }, en, mark(en));
+  const answer = shareAnswer("fatal: git+https://ghp_TOKEN@example.com/r.git", { key: "x", args: { err: "from git+https://ghp_TOKEN@example.com/r.git" } }, mark(en));
   assert.ok(!JSON.stringify(answer).includes("ghp_TOKEN"), JSON.stringify(answer));
   // A URL right where the start is cut: hidden before the cut, so no part of it is left.
   for (let at = 1960; at < 2010; at += 7) {
@@ -45,17 +45,17 @@ const size = (r) => r.err.length + words(r.msg).reduce((n, s) => n + s.length, 0
 
 // shareAnswer without a msg: err as shareText leaves it.
 {
-  const r = shareAnswer(`${hook}\nhttps://me:s3cret@example.com\nerror: last`, undefined, en, mark(en));
+  const r = shareAnswer(`${hook}\nhttps://me:s3cret@example.com\nerror: last`, undefined, mark(en));
   assert.deepEqual(Object.keys(r), ["err"]);
   assert.ok(r.err.length <= SHARED_CHARS && r.err.endsWith("error: last") && !leaks(r));
-  assert.deepEqual(shareAnswer("", undefined, en, mark(en)), { err: "" });
+  assert.deepEqual(shareAnswer("", undefined, mark(en)), { err: "" });
 }
 
 // A short msg goes as it came, its strings hidden like err; values that aren't strings stay.
 {
   const msg = { key: "reset.notRecorded", args: { err: "fatal: https://me:s3cret@example.com/r.git", n: 3 } };
   const err = en(msg.key, msg.args);
-  const r = shareAnswer(err, msg, en, mark(en));
+  const r = shareAnswer(err, msg, mark(en));
   assert.equal(leaks(r), false);
   assert.equal(r.msg.key, "reset.notRecorded");
   assert.equal(r.msg.args.n, 3);
@@ -72,7 +72,7 @@ const size = (r) => r.err.length + words(r.msg).reduce((n, s) => n + s.length, 0
   const gitErr = `${hook}\nhttps://me:s3cret@example.com\nfatal: Unable to write new index file`;
   for (const cause of [undefined, { key: "restore.notRecorded", args: { err: gitErr } }]) {
     const msg = { key: "reset.notRecorded", args: { err: gitErr }, ...(cause ? { cause } : {}) };
-    const r = shareAnswer(en(msg.key, msg.args), msg, en, mark(en));
+    const r = shareAnswer(en(msg.key, msg.args), msg, mark(en));
     assert.ok(size(r) <= SHARED_CHARS, String(size(r)));
     assert.equal(leaks(r), false);
     assert.equal(r.msg.key, "reset.notRecorded");
@@ -83,12 +83,25 @@ const size = (r) => r.err.length + words(r.msg).reduce((n, s) => n + s.length, 0
   }
 }
 
+// err is cut once, from the words as they came: its one gap counts the characters of them
+// it leaves out, not those of a msg already cut and worded again.
+{
+  const msg = { key: "reset.notRecorded", args: { err: `${"x".repeat(6000)}\n${"y".repeat(6000)}` } };
+  const raw = en(msg.key, msg.args);
+  const r = shareAnswer(raw, msg, mark(en));
+  const gaps = [...r.err.matchAll(/\n(… \d+ characters left out …)\n/g)];
+  assert.equal(gaps.length, 1, r.err.slice(0, 200));
+  const [head, tail] = r.err.split(gaps[0][0]);
+  assert.equal(gaps[0][1], en("ui.omitted", { n: raw.length - head.length - tail.length }));
+  assert.ok(raw.startsWith(head) && raw.endsWith(tail));
+}
+
 // Shorter strings keep everything: a partial restore's short list stays whole beside a
 // long git output, and its key, which picks how the dialog shows it, stays.
 {
   const list = "a.txt: in the way\nb.txt: in the way";
   const msg = { key: "restore.failedNotAll", args: { err: `${hook}\nerror: last`, list } };
-  const r = shareAnswer(en(msg.key, msg.args), msg, en, mark(en));
+  const r = shareAnswer(en(msg.key, msg.args), msg, mark(en));
   assert.ok(size(r) <= SHARED_CHARS);
   assert.equal(r.msg.key, "restore.failedNotAll");
   assert.equal(r.msg.args.list, list);
@@ -98,7 +111,7 @@ const size = (r) => r.err.length + words(r.msg).reduce((n, s) => n + s.length, 0
 // and the key stays, all within the limit.
 {
   const args = Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`a${i}`, "z".repeat(100)]));
-  const r = shareAnswer("x".repeat(50000), { key: "ui.gitFailed", args }, en, mark(en));
+  const r = shareAnswer("x".repeat(50000), { key: "ui.gitFailed", args }, mark(en));
   assert.equal(r.msg.key, "ui.gitFailed");
   assert.equal(r.msg.args.a0, "zz…zz");
   assert.ok(size(r) <= SHARED_CHARS, String(size(r)));
@@ -108,8 +121,8 @@ const size = (r) => r.err.length + words(r.msg).reduce((n, s) => n + s.length, 0
 {
   for (let max = 0; max <= 40; max++) {
     assert.ok(shareText("x".repeat(100), mark(en), max).length <= max, String(max));
-    assert.ok(shareAnswer("x".repeat(100), undefined, en, mark(en), max).err.length <= max, String(max));
-    const r = shareAnswer("x".repeat(100), { key: "reset.notRecorded", args: { err: "y".repeat(100) } }, en, mark(en), max);
+    assert.ok(shareAnswer("x".repeat(100), undefined, mark(en), max).err.length <= max, String(max));
+    const r = shareAnswer("x".repeat(100), { key: "reset.notRecorded", args: { err: "y".repeat(100) } }, mark(en), max);
     assert.ok(size(r) <= max, `${max}: ${size(r)}`);
   }
 }
@@ -143,7 +156,7 @@ const size = (r) => r.err.length + words(r.msg).reduce((n, s) => n + s.length, 0
   const served = rollbackAnswer(en, { ok: false, err: `Not rolled back:\n${list}`, msg: { key: "dialogs.rollback.notRolledBack", args: { list } }, skipped });
   assert.equal(served.msg.args.list, list, "the panel serves the list whole");
   assert.equal(served.changed, true);
-  const r = shareAnswer(served.err, served.msg, en, mark(en));
+  const r = shareAnswer(served.err, served.msg, mark(en));
   const kept = r.msg.args.list.split("\n");
   assert.ok(size(r) <= SHARED_CHARS);
   assert.equal(kept[0], `${paths[0]}: local changes would be overwritten`);

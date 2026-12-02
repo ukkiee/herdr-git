@@ -77,7 +77,8 @@ export function newTabOf(props) {
 // second click of a double-click (a hand that opened it with one), which would otherwise
 // open a second tab.
 //   host: { props: the popup's props(), panes() (Herdr's), split(args, name) (ui.js splitPane),
-//   openTab(view, props, name) (ui.js), notify(n) (Herdr's), close() (closes the popup),
+//   openTab(view, props, name) (ui.js), notify(n) (ui.js notify, in the popup's language),
+//   close() (closes the popup),
 //   t: the popup's t(key, args) }
 // Each returns whether it did anything.
 export function popupExits(host) {

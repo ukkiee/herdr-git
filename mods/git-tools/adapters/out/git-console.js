@@ -96,18 +96,44 @@ const quote = (arg) => (SAFE.test(arg) ? arg : `'${arg.replace(/'/g, "'\\''")}'`
 // output, ESC[31m, or saves the cursor, ESC 7) may come right before it, with no word
 // boundary there. A code that ends in a letter is taken as the scheme's start ("mhttps"),
 // and the scheme is given back as it was, so the text reads the same (over ssh such a
-// scheme hides the user too). The lookbehind keeps the regex from starting again at every
-// letter of a word. A text cut in its middle goes through hideEnds, which hides what a cut
-// leaves of a URL.
-const CREDENTIALS = /(?<![A-Za-z])([A-Za-z][A-Za-z0-9+.-]*):\/\/([^\s/"]+)@/g;
+// scheme hides the user too). A text cut in its middle goes through hideEnds, which hides
+// what a cut leaves of a URL.
 const SSH = /(^|\+)ssh(\+|$)/i;
-function hideOne(all, scheme, user) {
-  // https first, without a regex: a call per URL, and a hook may print thousands.
-  if (scheme === "https" || !SSH.test(scheme)) return `${scheme}://***@`;
-  const at = user.indexOf(":");
-  return at < 0 ? all : `${scheme}://${user.slice(0, at)}:***@`;
+// A scheme's characters: letters, digits, + . and -.
+const isLetter = (c) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+const isSchemeChar = (c) => isLetter(c) || (c >= 48 && c <= 57) || c === 43 || c === 45 || c === 46;
+// A user part: up to a space, a slash or a double quote. Sticky, so its lastIndex says where
+// the run from "://" ends.
+const USER_RUN = /[^\s/"]*/y;
+
+// Each URL with credentials in text hidden. Found from its "://", not by a regex: one that
+// tries a scheme at every letter after a digit reads a long hexadecimal word (a hash, a key)
+// once for each of its letters, and the app's engine has no JIT. The scheme is read back from
+// the "://" once, over the scheme's characters before it: it starts at their first letter,
+// which has no letter before it (the run would go on), and a URL found before ends in its @.
+// https is told without a regex: a hook may print thousands of URLs.
+function hideIn(text) {
+  let out = "", from = 0, at = text.indexOf("://");
+  while (at >= 0) {
+    USER_RUN.lastIndex = at + 3;
+    USER_RUN.test(text);
+    const sign = text.lastIndexOf("@", USER_RUN.lastIndex - 1);
+    let start = -1;
+    if (sign > at + 3) {
+      for (let i = at - 1, c = text.charCodeAt(i); isSchemeChar(c); c = text.charCodeAt(--i)) if (isLetter(c)) start = i;
+    }
+    if (start < 0) { at = text.indexOf("://", at + 1); continue; }
+    const scheme = text.slice(start, at);
+    if (scheme === "https" || !SSH.test(scheme)) { out += `${text.slice(from, at)}://***@`; from = sign + 1; }
+    else {
+      // Over ssh the user is a login name: only a password after it is hidden.
+      const colon = text.indexOf(":", at + 3);
+      if (colon > 0 && colon < sign) { out += `${text.slice(from, colon)}:***@`; from = sign + 1; }
+    }
+    at = text.indexOf("://", sign + 1);
+  }
+  return from === 0 ? text : out + text.slice(from);
 }
-const hideIn = (text) => text.replace(CREDENTIALS, hideOne);
 
 // Lines put through the regex one at a time cost more than one pass over the text when they
 // come close together (a hook that prints a URL with an @ on each line): past LINE_PASSES
@@ -146,11 +172,19 @@ export function hideCredentials(text) {
 
 // What a cut inside a line leaves of a URL with credentials: the start of its user part at
 // the end of the part before the cut ("https://bot:to"), or the rest of it, up to its @, at
-// the start of the part after ("ken@example.com"). The regex sees neither as a URL, so each
-// is hidden as a whole user part is; a cut through a plain URL or a mail address hides a
-// little more than it needs to.
+// the start of the part after ("ken@example.com"). hideCredentials sees neither as a URL, so
+// each is hidden as a whole user part is; a cut through a plain URL or a mail address hides
+// a little more than it needs to. A cut inside a scheme leaves the part after it a scheme
+// that may not be the URL's ("foossh" cut to "ssh", which would keep its user): when a
+// scheme's character comes right before the cut, the URL's whole user part is hidden.
 const CUT_USER_END = /:\/\/[^\s/"]+$/;
 const CUT_USER_START = /^(:?\/{0,2})[^\s/"]+@/;
+const CUT_SCHEME = /^([A-Za-z0-9+.-]*:\/\/)[^\s/"]+@/;
+function cutTail(s, start, tail) {
+  if (s.charAt(start - 1) === "\n") return tail;
+  const hidden = tail.replace(CUT_USER_START, "$1***@");
+  return hidden === tail && isSchemeChar(s.charCodeAt(start - 1)) ? tail.replace(CUT_SCHEME, "$1***@") : hidden;
+}
 
 // s without its last n UTF-16 units (dropEnd) or its first n (dropStart), never half of a
 // pair, and the characters that went.
@@ -180,7 +214,7 @@ export function hideEnds(text, max) {
   }
   const start = s.length - kept.tail.length;
   let head = hideCredentials(s.charAt(kept.head.length) === "\n" ? kept.head : kept.head.replace(CUT_USER_END, "://***"));
-  let tail = hideCredentials(s.charAt(start - 1) === "\n" ? kept.tail : kept.tail.replace(CUT_USER_START, "$1***@"));
+  let tail = hideCredentials(cutTail(s, start, kept.tail));
   let omitted = kept.omitted;
   if (head.length > kept.head.length) { const [rest, n] = dropEnd(head, head.length - kept.head.length); head = rest; omitted += n; }
   if (tail.length > kept.tail.length) { const [rest, n] = dropStart(tail, tail.length - kept.tail.length); tail = rest; omitted += n; }

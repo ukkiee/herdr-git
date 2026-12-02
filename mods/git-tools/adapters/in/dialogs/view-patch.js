@@ -74,7 +74,7 @@ export default class PatchView {
     cx.notify();
     askOwner(this, "patch-create", { root: this.root, on: this.on, ...this.options(), file }, "ui.logPanel", cx, (r) => {
       this.waiting = false;
-      if (r.ok) { notify({ title: this.t("revision.saved", { file }), level: "info" }); close(this.overlay); return; }
+      if (r.ok) { notify({ title: this.t("revision.saved", { file }), level: "info" }, this.t); close(this.overlay); return; }
       this.error = failureOf(this.t, r);
     });
   }
@@ -89,7 +89,7 @@ export default class PatchView {
       this.waiting = false;
       if (r.ok) {
         cx.write_to_clipboard(r.text);
-        notify({ title: this.t("revision.copied"), level: "info" });
+        notify({ title: this.t("revision.copied"), level: "info" }, this.t);
         close(this.overlay);
       } else this.error = failureOf(this.t, r, "ui.gitFailed");
       cx.notify();

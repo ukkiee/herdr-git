@@ -11,7 +11,7 @@
 
 import { div } from "gpui-kit";
 import { theme, settings, spaces, panes, run } from "herdr";
-import { panelFrame, toolbar, spacer, button, notice, skeleton, skeletonSize, WindowedList, MOD, CONSOLE_END, omittedText } from "../shared/ui.js";
+import { panelFrame, toolbar, spacer, button, notice, skeleton, skeletonSize, WindowedList, MOD, CONSOLE_END, omittedText, shownOnce } from "../shared/ui.js";
 import { readConsole, CONSOLE_EVENT } from "../../out/app-files.js";
 import { consoleRows } from "../../out/git-console.js";
 import { en, ko } from "../../../core/i18n/messages-console.js";
@@ -59,7 +59,7 @@ export default class Console {
       const follow = this.atEnd() || this.toEndNext;
       this.toEndNext = false;
       if (r.ok) { this.rows = consoleRows(r.entries); this.error = null; }
-      else this.error = r.err;
+      else this.error = shownOnce(this.t("console.readFailed", { err: r.err }), this.t);
       this.loaded = true;
       if (follow) this.list.scrollTo(this.rows.length, this.rows.length);
       if (this.again) { this.again = false; this.load(cx); }
@@ -102,7 +102,7 @@ export default class Console {
   render() {
     const t = theme(), now = new Date();
     const body = !this.loaded ? skeleton(t, undefined, this.listSize ??= skeletonSize("console-wait"))
-      : this.error ? notice(this.t("console.readFailed", { err: this.error }), t)
+      : this.error ? notice(this.error, t)
       : !this.rows.length ? notice(this.t("console.empty"), t)
       : div().flex_1().min_h(0).w_full().font_family(settings().font_family ?? "JetBrains Mono").text_size(12)
         .child(this.list.render(this.rows.length, (i) => this.drawRow(this.rows[i], i, t, now), t));

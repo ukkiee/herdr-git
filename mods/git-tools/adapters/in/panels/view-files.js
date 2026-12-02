@@ -28,7 +28,7 @@ import { h_flex, v_flex, Editor, EditorState, InputState, Input } from "gpui-bas
 import { exec, theme, settings, readTextFile, window as hostWindow } from "herdr";
 import { readFolder, readMarks, readSearchList, roomFor, PER_FOLDER, TOTAL, SEARCH_LIMIT } from "../../out/files-data.js";
 import { markLookup, visibleRows, keepPressed, pressLands, stripFailure, pressFailure, failureKey, rankSearch, moveKey, SEARCH_SHOWN } from "../logic/files-tree.js";
-import { tip, location, watchSettled, ICON, icon, uiGlyph, fileGlyph, folderGlyph, darkLook, panelFrame, toolbar, iconButton, row, notice, skeleton, skeletonSize, errorStrip, WindowedList, openMenu } from "../shared/ui.js";
+import { tip, location, watchSettled, ICON, icon, uiGlyph, fileGlyph, folderGlyph, darkLook, panelFrame, toolbar, iconButton, row, notice, skeleton, skeletonSize, errorStrip, WindowedList, openMenu, readFailure } from "../shared/ui.js";
 import { oneTimer, dwell, each, spawnOrUndo } from "../logic/later.js";
 import { openDiff } from "../tabs/view-diff.js";
 import { moveRecent } from "../logic/recent.js";
@@ -319,6 +319,7 @@ export default class FilesView {
         this.listedAt = Date.now();
         if (!r.ok && this.listed?.ok) return;
         this.listed = r;
+        this.listedError = r.ok ? null : readFailure(this.t, r);
         this.rank();
       } finally {
         if (this.context === context) this.listing = false;
@@ -586,7 +587,7 @@ export default class FilesView {
   }
 
   renderFound(t) {
-    if (this.listed && !this.listed.ok) return notice(this.listed.err || "?", t);
+    if (this.listed && !this.listed.ok) return notice(this.listedError ?? "?", t);
     if (!this.ranked) return skeleton(t, undefined, this.waits.found);
     const n = this.ranked.items.length;
     if (!n) return notice(this.t("files.noMatches"), t);

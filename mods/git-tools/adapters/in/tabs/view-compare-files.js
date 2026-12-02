@@ -22,7 +22,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, Editor, EditorState } from "gpui-base";
 import { exec, theme, settings, readTextFile } from "herdr";
-import { tip, ROW, ICON, uiGlyph, fileGlyph, folderGlyph, darkLook, row, toolbar,spacer, iconButton, notice, skeleton, skeletonSize, errorStrip, openMenu, openTab, openDiffPopup, broadcast, takeWrite, releaseWrite, writeBlock, appCopyId, sentence, WindowedList, panelFrame } from "../shared/ui.js";
+import { tip, ROW, ICON, uiGlyph, fileGlyph, folderGlyph, darkLook, row, toolbar, spacer, iconButton, notice, skeleton, skeletonSize, errorStrip, openMenu, openTab, openDiffPopup, broadcast, takeWrite, releaseWrite, writeBlock, appCopyId, sentence, failureOf, WindowedList, panelFrame, readFailure, shownOnce } from "../shared/ui.js";
 import { makeGit } from "../../out/git.js";
 import { readTurns } from "../logic/read-turns.js";
 import { buildRows } from "../../../core/domain/tree.js";
@@ -231,9 +231,9 @@ export default class CompareFiles {
           if (this.mode === "working" && r.head) this.current = r.head.branch ?? (r.head.hash ? short(r.head.hash) : this.current);
           this.build();
         }
-        else { this.files ??= []; this.error = r.err || this.t("ui.gitFailed"); }
+        else { this.files ??= []; this.error = readFailure(this.t, r, "ui.gitFailed"); }
       } catch (error) {
-        if (this.reads.use(turn)) { this.files ??= []; this.error = String(error?.message ?? error); }
+        if (this.reads.use(turn)) { this.files ??= []; this.error = shownOnce(String(error?.message ?? error), this.t); }
       } finally {
         this.reads.end(turn);
         cx.notify();
@@ -276,7 +276,7 @@ export default class CompareFiles {
       try { r = await getFromRevision(this.git(), repo.root, { rev: this.ref, paths, copy: appCopyId() }); }
       catch (error) { r = { ok: false, err: String(error?.message ?? error) }; }
       releaseWrite(this);
-      this.error = r.ok ? null : sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+      this.error = r.ok ? null : failureOf(this.t, r, "ui.gitFailed");
       if (r.ok || r.snapshot) broadcast({ type: "changed", root: repo.root });
       this.load(cx);
       cx.notify();
@@ -397,16 +397,16 @@ export class FileDiff extends DiffView {
   load(cx) {
     if (this.closed) return;
     if (this.loading) { this.again = true; return; }
-    if (!this.root || !this.path || !this.from) { this.result = { ok: false }; this.error = { err: "This tab has no file to show.", msg: { key: "dialogs.diff.noFileTab", args: {} } }; return; }
+    if (!this.root || !this.path || !this.from) { this.result = { ok: false }; this.error = this.t("dialogs.diff.noFileTab"); return; }
     this.loading = true; this.again = false;
     spawnOrUndo(cx, () => { this.loading = false; }, async (cx) => {
       try {
         const r = await readFileDiff(makeGit(exec, this.on, { wait: this.wait }), this.root, { from: this.from, to: this.commit, path: this.path, oldPath: this.oldPath, reverse: this.reverse });
         if (this.closed) return;
         if (r.ok || !this.result?.ok) this.apply(r);
-        this.error = r.ok || !r.err ? null : { err: r.err };
+        this.error = r.ok || !r.err ? null : readFailure(this.t, { err: r.err });
       } catch (error) {
-        this.error = { err: String(error?.message ?? error) };
+        this.error = shownOnce(String(error?.message ?? error), this.t);
         this.result ??= { ok: false };
       } finally {
         this.loading = false;

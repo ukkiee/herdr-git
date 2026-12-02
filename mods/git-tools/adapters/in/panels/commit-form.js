@@ -415,8 +415,8 @@ export default class CommitForm {
   // kind: the operation the request was made on.
   told(r, kind) {
     const t = this.host.t, op = r.operation;
-    if (r.outcome === "stopped" && op?.kind) notify({ title: t("ops.stopped"), body: this.label(op), level: "warning" });
-    else if (r.outcome === "empty") notify({ title: kind === "revert" ? t("ops.emptyRevertTitle") : t("ops.emptyTitle"), body: t("ops.emptyBody"), level: "info" });
+    if (r.outcome === "stopped" && op?.kind) notify({ title: t("ops.stopped"), body: this.label(op), level: "warning" }, t);
+    else if (r.outcome === "empty") notify({ title: kind === "revert" ? t("ops.emptyRevertTitle") : t("ops.emptyTitle"), body: t("ops.emptyBody"), level: "info" }, t);
   }
 
   // Where the Conflicts dialog opens from the panel: its writes go to this panel.

@@ -97,7 +97,7 @@ export async function smartCheckoutRevision(repo, revision, { owner = null, lang
 // (git-smart.js `unstaged`) says so; the person would otherwise find their staged
 // changes unstaged with no word why.
 export function tellUnstaged(r, t) {
-  if (r?.unstaged) notify({ title: t("smart.unstaged"), body: t("smart.unstagedBody"), level: "warning" });
+  if (r?.unstaged) notify({ title: t("smart.unstaged"), body: t("smart.unstagedBody"), level: "warning" }, t);
 }
 
 // What came of a Smart run, said where the person sees it: the Conflicts dialog for files
@@ -114,11 +114,11 @@ function tell(r, { root, on, panel, who, type, request = null }) {
   // Stopped with nothing in progress: the request went through, only the changes came back
   // in conflict.
   const ran = { ...r, outcome: r.outcome === "stopped" && !stopped ? "done" : r.outcome };
-  if (request) for (const n of pickNotes(type, commitsOf(request), ran)) notify(noteText(t, n));
-  if (ran.outcome === "done" && typeof request?.done?.key === "string") notify({ title: t(request.done.key, request.done.args ?? {}), body: "", level: "info" });
-  if (stopped) notify({ title: t("smart.kept"), body: t("smart.keptBody", { ref, op: words.op }), level: "warning" });
-  else if (r.outcome === "stopped" && r.kept) notify({ title: t("smart.backConflict"), body: t("smart.backConflictBody", { ref }), level: "warning" });
-  else if (r.kept) notify({ title: t("smart.backFailed"), body: t("smart.backFailedBody", { ref }), level: "error" });
+  if (request) for (const n of pickNotes(type, commitsOf(request), ran)) notify(noteText(t, n), t);
+  if (ran.outcome === "done" && typeof request?.done?.key === "string") notify({ title: t(request.done.key, request.done.args ?? {}), body: "", level: "info" }, t);
+  if (stopped) notify({ title: t("smart.kept"), body: t("smart.keptBody", { ref, op: words.op }), level: "warning" }, t);
+  else if (r.outcome === "stopped" && r.kept) notify({ title: t("smart.backConflict"), body: t("smart.backConflictBody", { ref }), level: "warning" }, t);
+  else if (r.kept) notify({ title: t("smart.backFailed"), body: t("smart.backFailedBody", { ref }), level: "error" }, t);
   if (conflicts) openConflicts({ root, on, owner: panel?.bus?.id ?? null, lang: panel?.lang, who, stash: stopped ? null : r.stash?.ref ?? null });
 }
 
@@ -162,7 +162,7 @@ export function settleSmartMark(panel, repo, op, cx) {
       if (r.changed) broadcast({ type: "changed", root: repo.root });
       if (r.outcome === "done") tellUnstaged(r, panel.t);
       if (r.outcome === "stopped" || (r.outcome === "failed" && r.stash)) tell({ ...r, kept: true }, { root: repo.root, on: repo.on ?? null, panel, who: "ui.commitPanel", type: "checkout" });
-      else if (!r.ok && r.err) notify({ title: panel.t("smart.backFailed"), body: sentence(panel.t, r.msg, r.err), level: "error" });
+      else if (!r.ok && r.err) notify({ title: panel.t("smart.backFailed"), body: sentence(panel.t, r.msg, r.err), level: "error" }, panel.t);
     } finally {
       panel.smartSettling = false;
       cx.notify();

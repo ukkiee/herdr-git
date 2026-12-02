@@ -8,7 +8,6 @@
 // Pure: no herdr import (shared-text.test.mjs).
 
 import { cutMiddle, hideCredentials, hideEnds } from "../../out/git-console.js";
-import { sentence } from "../../../core/i18n/i18n.js";
 
 // The most UTF-16 units of words one answer or event carries, the gap's line included.
 export const SHARED_CHARS = 4000;
@@ -87,15 +86,16 @@ function evenCap(lengths, budget) {
   return Infinity;
 }
 
-// shareAnswer(err, msg, t, mark, max?) → { err, msg? }: a failure's words for a shared
-// value, `max` UTF-16 units in all. err comes worded in t, from msg when there is one
-// (serveRequest words it so), and is the answer's text when the dialog has no msg to word.
+// shareAnswer(err, msg, mark, max?) → { err, msg? }: a failure's words for a shared value,
+// `max` UTF-16 units in all. err comes worded from msg when there is one (serveRequest
+// words it so), and is the answer's text when the dialog has no msg to word.
 // The dialog words msg in its own language and some keys pick how it shows (a partial
 // restore lists what was left), so msg keeps its keys and only its strings change: hidden
 // like err, and when err and they come to more than `max`, the longest cut to share half
-// of it, then err worded again from them and cut to what is left. Each string is cut once,
-// before it is hidden (shareText): a Rollback's skipped list keeps its first and last path.
-export function shareAnswer(err, msg, t, mark, max = SHARED_CHARS) {
+// of it, and err cut to what is left. Each string, err too, is cut once, from the words as
+// they came and before it is hidden (shareText), so its gap counts what it leaves out: a
+// Rollback's skipped list keeps its first and last path.
+export function shareAnswer(err, msg, mark, max = SHARED_CHARS) {
   if (!isMsg(msg)) return { err: shareText(err, mark, max) };
   const raw = String(err ?? "");
   const lengths = argTexts(msg).map((s) => s.length);
@@ -105,6 +105,5 @@ export function shareAnswer(err, msg, t, mark, max = SHARED_CHARS) {
   }
   const cap = evenCap(lengths, Math.floor(max / 2));
   const kept = mapArgs(msg, (s) => (s.length > cap ? shareText(s, mark, cap) : hideCredentials(s)));
-  const said = cap === Infinity ? raw : sentence(t, kept, raw);
-  return { err: shareText(said, mark, Math.max(0, max - charsOf(kept))), msg: kept };
+  return { err: shareText(raw, mark, Math.max(0, max - charsOf(kept))), msg: kept };
 }

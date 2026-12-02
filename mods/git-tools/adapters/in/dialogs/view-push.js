@@ -37,7 +37,7 @@ import { PROTECTED, readPushPlan, readPushFiles, push } from "../../../core/app/
 import { remoteFailure } from "../../../core/app/git-remote.js";
 import { formatTime } from "../../../core/i18n/i18n.js";
 import { buildRows } from "../../../core/domain/tree.js";
-import { tip, openDialog, openMenu, dialogFrame, button, notice, skeleton, skeletonSize, errorStrip, row,icon, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, scriptedRepo, WindowedList, askOwner, serveRequest, writeBlock, sentence, broadcast, clip, grouped, shownText, failureOf } from "../shared/ui.js";
+import { tip, openDialog, openMenu, dialogFrame, button, notice, skeleton, skeletonSize, errorStrip, row, icon, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, scriptedRepo, WindowedList, askOwner, serveRequest, writeBlock, sentence, broadcast, clip, grouped, failureOf, readFailure } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 // openPush({ root, on, owner, lang })
@@ -252,7 +252,7 @@ export default class PushView {
       this.fileReads.end(turn);
       if (!used) return;
       this.files = r.ok ? r.files : [];
-      this.filesError = r.ok ? null : { err: r.err, msg: r.msg };
+      this.filesError = r.ok ? null : readFailure(this.t, r, "ui.gitFailed");
       this.collapsed = new Set();
       this.rebuild();
       cx.notify();
@@ -439,7 +439,7 @@ export default class PushView {
       .child(h_flex().h(28).flex_none().px(10).items_center().text_size(12).text_color(t.dim)
         .child(files.length && !filesError ? countOf(this.t, "dialogs.files", files.length) : ""))
       .child(div().flex_1().min_h(0).child(
-        filesError ? div().p(12).text_size(12).text_color(t.ansi1).child(shownText(sentence(this.t, filesError.msg, filesError.err)))
+        filesError ? div().p(12).text_size(12).text_color(t.ansi1).child(filesError.shown)
           : !files.length ? notice(plan.ok && commits ? this.t("dialogs.push.noFiles") : "", t)
           : this.fileList.render(this.fileRows.length, (i) => this.fileRow(i, t), t)));
     return v_flex().size_full().min_h(0)

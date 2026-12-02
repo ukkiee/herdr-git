@@ -1,7 +1,7 @@
 // node focus-repo.test.mjs: which folder the Log and Commit panels follow, from Herdr's
 // live data (no app, no git).
 import assert from "node:assert/strict";
-import { whereFocused, rememberTab, newPanes, noteOpened, registerTab, isTabScreen, paneRename, ownPaneRename } from "./focus-repo.js";
+import { whereFocused, layoutLoading, rememberTab, newPanes, noteOpened, registerTab, isTabScreen, paneRename, ownPaneRename } from "./focus-repo.js";
 
 const space = { id: "s1", active: true, folder: "/home/me/practice", machine: null };
 const term = (pane, cwd, extra = {}) => ({ pane, terminal: `t-${pane}`, tab: "tab1", cwd, ...extra });
@@ -37,6 +37,25 @@ const tab = (pane) => ({ pane, terminal: null, mod: "git-tools", tab: `tab-${pan
 {
   assert.deepEqual(whereFocused({ space, focused: { pane: null, terminal: "box/t7", cwd: "/srv/b" }, panes: [], tabs: {} }), { folder: "/srv/b", on: "box", space: "s1" });
   assert.deepEqual(whereFocused({ space: { ...space, machine: "m2" }, focused: { pane: "p1" }, panes: [term("p1", "/w")], tabs: {} }), { folder: "/w", on: "m2", space: "s1" });
+}
+
+// When the app starts, spaces() is empty until this computer's layout is read: no folder
+// then is Herdr still loading, not a place without one.
+{
+  const here = (layout) => ({ name: null, layout }), box = (layout) => ({ name: "box", layout });
+  assert.equal(whereFocused({ space: undefined, focused: null, panes: [], tabs: {} }).folder, null);
+  assert.equal(layoutLoading({ space: undefined, machines: [here("loading")] }), true);
+  assert.equal(layoutLoading({ space: undefined, machines: [] }), true);
+  assert.equal(layoutLoading({ space: undefined, machines: undefined }), true);
+  // No space yet and another machine still loading: the window may land on its space.
+  assert.equal(layoutLoading({ space: undefined, machines: [here("ready"), box("loading")] }), true);
+  // Every layout read (or out of reach) and still no space: nothing is coming.
+  assert.equal(layoutLoading({ space: undefined, machines: [here("ready"), box("unavailable")] }), false);
+  // With an active space only its own machine counts.
+  assert.equal(layoutLoading({ space, machines: [here("ready"), box("loading")] }), false);
+  assert.equal(layoutLoading({ space: { ...space, machine: "box" }, machines: [here("ready"), box("loading")] }), true);
+  assert.equal(layoutLoading({ space: { ...space, machine: "box" }, machines: [here("loading"), box("ready")] }), false);
+  assert.equal(layoutLoading({ space: { ...space, machine: "box" }, machines: [here("ready")] }), false);
 }
 
 // The record: the panes a tab.new added, and the map kept to the panes still there.

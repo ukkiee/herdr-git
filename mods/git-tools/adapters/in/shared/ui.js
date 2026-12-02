@@ -6,7 +6,7 @@
 
 import { div, svg, image, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, Textarea, Scrollbar } from "gpui-base";
-import { spaces, panes, focused, layout, openOverlay, closeOverlay, run, shared, setShared, exec, settings, theme, watchFolder, window as hostWindow } from "herdr";
+import { spaces, panes, focused, machines, layout, openOverlay, closeOverlay, run, shared, setShared, exec, settings, theme, watchFolder, window as hostWindow } from "herdr";
 import { makeCopy, post } from "../../out/bus.js";
 import { makeLocks, BEAT, sameRepo, repoName } from "../../out/lock.js";
 import { LANGS, translator, systemLang, sentence } from "../../../core/i18n/i18n.js";
@@ -14,7 +14,7 @@ import { fileIcon, folderIcon, darkColor } from "../logic/icon-theme.js";
 import { iconShape, iconDraw } from "../logic/ui-icons.js";
 import { menuWidth, dialogFills, dialogRoom, MENU_CHECK, MENU_GAP } from "../logic/ui-size.js";
 import { skeletonRows, skeletonCount, skeletonFills, skeletonSize, checkSize, HEIGHT as SKELETON_HEIGHT } from "../logic/skeleton.js";
-import { whereFocused, noteOpened, registerTab, paneRename, ownPaneRename } from "../logic/focus-repo.js";
+import { whereFocused, layoutLoading, noteOpened, registerTab, paneRename, ownPaneRename } from "../logic/focus-repo.js";
 import { anchorPane, popupOverlay } from "../logic/diff-popup.js";
 import { watchSettled as watchFolderSettled } from "../../out/folder-watch.js";
 import { spawnOrUndo } from "../logic/later.js";
@@ -101,9 +101,13 @@ export { sentence };
 
 // The focused pane's folder, else the space's (the order the shipped Changes panel uses),
 // and the machine to run git on (null: this computer). A tab this mod opened stands for
-// the repository it was opened on (focus-repo.js).
+// the repository it was opened on (focus-repo.js). `loading`: no folder yet, because Herdr
+// is still reading the layout one would come from (focus-repo.js layoutLoading): no folder
+// is not an answer then.
 export function location() {
-  return whereFocused({ space: spaces().find((s) => s.active), focused: focused(), panes: panes(), tabs: shared(TABS) ?? {} });
+  const space = spaces().find((s) => s.active);
+  const at = whereFocused({ space, focused: focused(), panes: panes(), tabs: shared(TABS) ?? {} });
+  return { ...at, loading: !at.folder && layoutLoading({ space, machines: machines() }) };
 }
 
 // ---- watching a folder (this computer only)

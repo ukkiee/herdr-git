@@ -18,10 +18,12 @@ const firstHalf = (code) => code >= 0xd800 && code <= 0xdbff;
 const secondHalf = (code) => code >= 0xdc00 && code <= 0xdfff;
 
 // The characters (code points) of s from `from` to `to`: a pair of UTF-16 halves is one.
+// Native search and match, not a loop over each unit: the app's engine has no JIT, and the
+// gap of a long output can be megabytes (a JS loop over 5 MB runs past a view's init limit).
+const PAIRS = /[\ud800-\udbff][\udc00-\udfff]/g;
 function charsBetween(s, from, to) {
-  let n = to - from;
-  for (let i = from; i < to - 1; i++) if (firstHalf(s.charCodeAt(i)) && secondHalf(s.charCodeAt(i + 1))) { n--; i++; }
-  return n;
+  const part = s.slice(from, to);
+  return part.search(/[\ud800-\udbff]/) < 0 ? part.length : part.length - (part.match(PAIRS)?.length ?? 0);
 }
 
 // keepEnds(text, max) → { head, tail, omitted }: a text over `max` UTF-16 units (String
@@ -50,11 +52,19 @@ export function keepEnds(text, max) {
 
 // cutMiddle(text, max, mark) → `text`, or when it is over `max` characters its start and
 // end (keepEnds) with the line mark(omitted) between them, all within `max`. mark words
-// the gap in the caller's language; a longer count never makes it shorter.
+// the gap in the caller's language; a longer count never makes it shorter. Where `max`
+// has no room for that line and something on each side of it, a "…" joins the start
+// and the end instead.
 export function cutMiddle(text, max, mark) {
   const s = String(text ?? "");
   if (s.length <= max) return s;
-  const { head, tail, omitted } = keepEnds(s, max - String(mark(s.length)).length - 1);
+  if (!(max > 0)) return "";
+  const room = max - String(mark(s.length)).length - 1;
+  if (room < 3) {
+    const { head, tail } = keepEnds(s, max);
+    return `${head}…${tail}`;
+  }
+  const { head, tail, omitted } = keepEnds(s, room);
   return `${head}\n${mark(omitted)}\n${tail}`;
 }
 
@@ -62,23 +72,32 @@ export function cutMiddle(text, max, mark) {
 const SAFE = /^[A-Za-z0-9_@%+=:,./-]+$/;
 const quote = (arg) => (SAFE.test(arg) ? arg : `'${arg.replace(/'/g, "'\\''")}'`);
 
-// The line cutMiddle leaves in a text's gap is mark(n), and every caller's mark is
-// ui.omitted, which in each language starts with "… " and ends with " …"
-// (git-console.test.mjs holds every language to it).
-const GAP_LINE = /(?:^|\n)… [^\n]* …(?:\n|$)/;
-
-// wasCut(text) → whether `text` holds that line: its middle was left out.
-export const wasCut = (text) => GAP_LINE.test(String(text ?? ""));
-
 // hideCredentials(text) → `text` with a URL's credentials as "***": over http(s) the whole
 // user part (a token often stands as the user), elsewhere only the password (ssh://git@…
-// keeps its user). Before any cut: a URL cut in two is no longer seen as one.
-const CREDENTIALS = /\b([A-Za-z][A-Za-z0-9+.-]*):\/\/([^\s/@'"]+)@/g;
-export const hideCredentials = (text) => String(text ?? "").replace(CREDENTIALS, (all, scheme, user) => {
+// keeps its user). The user part runs to the last @ before a space, a slash or a double
+// quote: a password may hold a ' or an @ (a hook prints what it was given), and hiding a
+// little more is safer than leaving the rest. Before any cut: a URL cut in two is no
+// longer seen as one.
+const CREDENTIALS = /\b([A-Za-z][A-Za-z0-9+.-]*):\/\/([^\s/"]+)@/g;
+function hideOne(all, scheme, user) {
   if (/^https?$/i.test(scheme)) return `${scheme}://***@`;
   const at = user.indexOf(":");
   return at < 0 ? all : `${scheme}://${user.slice(0, at)}:***@`;
-});
+}
+export function hideCredentials(text) {
+  const s = String(text ?? "");
+  // A URL never spans lines, so only the lines holding "://" go through the regex: found
+  // natively, they spare a long output (a first commit's "create mode" lines) a regex
+  // pass over megabytes in an engine without a JIT.
+  let out = "", from = 0, at = s.indexOf("://");
+  while (at >= 0) {
+    const start = s.lastIndexOf("\n", at) + 1, end = s.indexOf("\n", at) < 0 ? s.length : s.indexOf("\n", at);
+    out += s.slice(from, start) + s.slice(start, end).replace(CREDENTIALS, hideOne);
+    from = end;
+    at = s.indexOf("://", end);
+  }
+  return from === 0 ? s : out + s.slice(from);
+}
 
 function shortened(arg) {
   const s = hideCredentials(arg), first = s.split("\n")[0];

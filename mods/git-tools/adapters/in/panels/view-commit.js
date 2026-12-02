@@ -24,7 +24,7 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { exec, theme } from "herdr";
-import { makeGit } from "../../out/git.js";
+import { makeGit, vouchInConsole } from "../../out/git.js";
 import { repoRoot } from "../../../core/app/git-root.js";
 import { readTurns } from "../logic/read-turns.js";
 import { oneTimer, dwell, each } from "../logic/later.js";
@@ -674,8 +674,12 @@ export default class CommitView {
     // cmd-k or another way of opening this panel in this window (ui.js openCommitPanel).
     if (e.type === "commit-focus" && e.space === activeSpaceId()) this.handle.focus();
     if (e.type === "changed" && (!e.root || e.root === this.repo?.root)) this.refresh(cx);
-    // A push another copy ran for a Push dialog failed (view-push.js): its words go here too.
-    if (e.type === "push-failed" && e.from !== this.bus.id && sameRepo({ root: e.root, on: e.on ?? null }, this.repo)) this.writeFailed(e.text, cx);
+    // A push another copy ran for a Push dialog failed (view-push.js): its words go here too,
+    // with the link to the console when that copy said the console has it.
+    if (e.type === "push-failed" && e.from !== this.bus.id && sameRepo({ root: e.root, on: e.on ?? null }, this.repo)) {
+      if (e.inConsole) vouchInConsole(e.text);
+      this.writeFailed(e.text, cx);
+    }
     // Fixup… or Squash Into… picked in the Log panel on this repository (view-extract.js).
     if (e.type === "rewrite-target" && sameRepo({ root: e.root, on: e.on ?? null }, this.repo)) this.form.aim(e, cx);
     // Another write on the noticed repository, whichever copy ran it, ends the notice; the

@@ -18,7 +18,8 @@ export const shareText = (text, mark, max = SHARED_CHARS) => cutMiddle(hideCrede
 
 const isMsg = (msg) => Boolean(msg) && typeof msg === "object" && !Array.isArray(msg);
 
-// msg with each string in its args, and in its cause's (i18n.js sentence), through fn.
+// msg with each string in its args, and in its cause's, through fn. A cause holds git's
+// words too (a Rollback's or a Restore's msg) and travels with the msg in the shared value.
 function mapArgs(msg, fn) {
   const out = { ...msg };
   if (isMsg(msg.args)) {
@@ -58,8 +59,7 @@ function evenCap(lengths, budget) {
 // The dialog words msg in its own language and some keys pick how it shows (a partial
 // restore lists what was left), so msg keeps its keys and only its strings change: hidden
 // like err, and when err and they come to more than `max`, the longest cut to share half
-// of it, then err worded again from them and cut to what is left. A msg whose strings
-// can't be cut that far (too many of them) is left out: the answer is err alone.
+// of it, then err worded again from them and cut to what is left.
 export function shareAnswer(err, msg, t, mark, max = SHARED_CHARS) {
   const text = hideCredentials(err);
   if (!isMsg(msg)) return { err: cutMiddle(text, max, mark) };
@@ -68,7 +68,5 @@ export function shareAnswer(err, msg, t, mark, max = SHARED_CHARS) {
   const cap = evenCap(argTexts(hidden).map((s) => s.length), Math.floor(max / 2));
   const kept = cap === Infinity ? hidden : mapArgs(hidden, (s) => (s.length > cap ? cutMiddle(s, cap, mark) : s));
   const said = cap === Infinity ? text : hideCredentials(sentence(t, kept, text));
-  const shown = cutMiddle(said, max - charsOf(kept), mark);
-  if (shown.length + charsOf(kept) > max) return { err: cutMiddle(text, max, mark) };
-  return { err: shown, msg: kept };
+  return { err: cutMiddle(said, max - charsOf(kept), mark), msg: kept };
 }

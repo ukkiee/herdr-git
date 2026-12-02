@@ -18,7 +18,7 @@ import { whereFocused, noteOpened, registerTab, paneRename, ownPaneRename } from
 import { anchorPane, popupOverlay } from "../logic/diff-popup.js";
 import { watchSettled as watchFolderSettled } from "../../out/folder-watch.js";
 import { spawnOrUndo } from "../logic/later.js";
-import { inConsole } from "../../out/git.js";
+import { inConsole, vouchInConsole } from "../../out/git.js";
 import { shareText, shareAnswer } from "../logic/shared-text.js";
 import { en as consoleEn, ko as consoleKo } from "../../../core/i18n/messages-console.js";
 
@@ -343,7 +343,7 @@ export const clip = (text, tr) => shareText(text, (n) => omittedText(n, tr));
 
 // askOwner(screen, action, args, who, cx, done)
 //   From a dialog (screen.owner, screen.bus). done(r, cx) gets the panel's answer
-//   ({ ok, err, … }), or { ok: false, err, unheard: true } when the panel didn't take
+//   ({ ok, err, msg?, inConsole?, … }), or { ok: false, err, unheard: true } when the panel didn't take
 //   the request in time, or { ok: false, err } when the answer got lost on the way or the
 //   panel closed while it ran the write (the result is unknown then: it is never said
 //   that nothing started, and nothing is run again).
@@ -372,6 +372,10 @@ export function askOwner(screen, action, args, who, cx, done) {
   } catch (error) { lost(); throw error; }
   spawnOrUndo(cx, lost, async (cx) => {
     const r = await reply;
+    // The panel told by git's whole words whether the console has the failure; the words
+    // come hidden and cut, so the dialog's strip is told too, for the text it shows of
+    // them: sentence(screen.t, r.msg, r.err), as every dialog words its answer.
+    if (r?.inConsole) vouchInConsole(sentence(tr, r.msg, r.err));
     if (r?.unknown) done({ ok: false, err: gone }, cx);
     else done(r ?? (gaveUp ? { ok: false, err: notTaken, unheard: true } : { ok: false, err: tr("ui.lostShownThere", { who: panel }) }), cx);
     cx.notify();
@@ -390,12 +394,14 @@ export function askOwner(screen, action, args, who, cx, done) {
 //   for its strip and the answer's err; the answer carries the msg on too, its words hidden
 //   and cut with err's so the whole answer stays within SHARED_CHARS (shared-text.js
 //   shareAnswer). The strip is this copy's own, not shared: it keeps git's words whole.
+//   inConsole: true in the answer when the console has the failure, told here by those
+//   whole words (git.js inConsole): the dialog's hidden and cut ones can't tell (askOwner).
 //   screen: setBusy(label, cx, repo) → bool, writeFailed(text | null, cx), repo, bus, t.
 export function serveRequest(screen, e, label, work, cx) {
   const args = e.args ?? {}, repo = { root: args.root ?? null, on: args.on ?? null }, tr = words(screen.t);
   // Only what the dialog shows: git's whole output would sit in the saved shared value,
   // and the msg's words too (a reset's msg holds git's).
-  const answer = (r) => screen.bus.answer(e.key, { ok: Boolean(r.ok), ...shareAnswer(r.err, r.msg, tr, (n) => omittedText(n, tr)), ...(r.moved ? { moved: true } : {}) });
+  const answer = (r) => screen.bus.answer(e.key, { ok: Boolean(r.ok), ...shareAnswer(r.err, r.msg, tr, (n) => omittedText(n, tr)), ...(r.moved ? { moved: true } : {}), ...(r.inConsole ? { inConsole: true } : {}) });
   if (!repo.root) { answer({ ok: false, err: tr("ui.noRepository"), msg: { key: "ui.noRepository" } }); return; }
   if (!screen.setBusy(label, cx, repo)) {
     const why = writeBlock(screen, repo);
@@ -416,7 +422,7 @@ export function serveRequest(screen, e, label, work, cx) {
     const err = r.ok ? null : sentence(tr, r.msg, r.err) || tr("ui.gitFailed");
     if (sameRepo(repo, screen.repo)) screen.writeFailed(err, cx);
     else if (err) screen.writeFailed(fromRepo(screen, repo, err), cx);
-    answer({ ok: r.ok, moved: r.moved, err: r.ok ? "" : err, msg: r.ok ? undefined : r.msg });
+    answer({ ok: r.ok, moved: r.moved, err: r.ok ? "" : err, msg: r.ok ? undefined : r.msg, inConsole: !r.ok && inConsole(err) });
     cx.notify();
   });
 }
@@ -828,7 +834,8 @@ function showConsole() {
 // git's own words under a panel or inside a dialog, with a way to dismiss them.
 // What was read before stays on screen above it. "View in Console" opens the Git
 // console, where a failed write's whole command and output are kept, and shows only
-// when the console has the failure the text holds (git.js inConsole): it records no
+// when the console has the failure the text holds (git.js inConsole; a shared value's
+// text, hidden and cut, by what the copy that ran git said of it): it records no
 // READ reads, so such a read's failure, a check made before git ran or the Files
 // panel's own error would open it on older, unrelated lines.
 export function errorStrip(id, text, t, onDismiss) {

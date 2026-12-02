@@ -25,6 +25,9 @@ const size = (r) => r.err.length + words(r.msg).reduce((n, s) => n + s.length, 0
   assert.ok(s.endsWith("\nerror: failed to push some refs to 'origin'"));
   assert.equal(shareText("fatal: https://me:s3cret@example.com/r.git not found", mark(en)), "fatal: https://***@example.com/r.git not found");
   assert.equal(shareText("ssh://git:s3cret@example.com/r.git", mark(en)), "ssh://git:***@example.com/r.git");
+  // A password with a ' in it, at the end of a long output: hidden to its @.
+  const quoted = shareText(`${hook}\npushing to https://user:ex'ample@example.invalid/repo\nerror: failed`, mark(en));
+  assert.ok(quoted.length <= SHARED_CHARS && quoted.endsWith("\npushing to https://***@example.invalid/repo\nerror: failed") && !quoted.includes("ample@"));
   // A URL right where the start is cut: hidden before the cut, so no part of it is left.
   for (let at = 1960; at < 2010; at += 7) {
     const across = `${"x".repeat(at)}https://me:ghp_SECRET999@example.com/r.git${"y".repeat(5000)}`;
@@ -83,12 +86,24 @@ const size = (r) => r.err.length + words(r.msg).reduce((n, s) => n + s.length, 0
   assert.equal(r.msg.args.list, list);
 }
 
-// A msg with too many strings to cut that far is left out: err alone, within the limit.
+// Many strings, each cut below the gap's words: each keeps its start and end joined by "…",
+// and the key stays, all within the limit.
 {
   const args = Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`a${i}`, "z".repeat(100)]));
   const r = shareAnswer("x".repeat(50000), { key: "ui.gitFailed", args }, en, mark(en));
-  assert.deepEqual(Object.keys(r), ["err"]);
-  assert.ok(r.err.length <= SHARED_CHARS);
+  assert.equal(r.msg.key, "ui.gitFailed");
+  assert.equal(r.msg.args.a0, "zz…zz");
+  assert.ok(size(r) <= SHARED_CHARS, String(size(r)));
+}
+
+// A limit smaller than the gap's words is kept all the same, with a msg or without.
+{
+  for (let max = 0; max <= 40; max++) {
+    assert.ok(shareText("x".repeat(100), mark(en), max).length <= max, String(max));
+    assert.ok(shareAnswer("x".repeat(100), undefined, en, mark(en), max).err.length <= max, String(max));
+    const r = shareAnswer("x".repeat(100), { key: "reset.notRecorded", args: { err: "y".repeat(100) } }, en, mark(en), max);
+    assert.ok(size(r) <= max, `${max}: ${size(r)}`);
+  }
 }
 
 console.log("shared-text: ok");

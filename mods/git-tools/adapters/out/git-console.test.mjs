@@ -4,7 +4,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
-import { consoleEntry, readEntries, appendEntries, consoleRows, updateText, keepEnds, cutMiddle, wasCut, OUTPUT_CHARS, LOG_BYTES } from "./git-console.js";
+import { consoleEntry, readEntries, appendEntries, consoleRows, updateText, keepEnds, cutMiddle, OUTPUT_CHARS, LOG_BYTES } from "./git-console.js";
 import { makeGit, inConsole } from "./git.js";
 import { push } from "../../core/app/git-push.js";
 import { remoteFailure } from "../../core/app/git-remote.js";
@@ -57,6 +57,23 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
   assert.equal(consoleEntry(call({ args: ["remote", "add", "o", "ssh://git:pw@example.com/r.git"] })).command, "git remote add o 'ssh://git:***@example.com/r.git'");
   assert.equal(consoleEntry(call({ args: ["remote", "add", "o", "ssh://git@example.com/r.git"] })).command, "git remote add o ssh://git@example.com/r.git");
   assert.equal(consoleEntry(call({ args: ["remote", "add", "o", "git@example.com:r.git"] })).command, "git remote add o git@example.com:r.git");
+  // The user part runs to the last @: a password may hold a ' or an @.
+  const said = (stderr) => consoleEntry(call({ stderr })).output;
+  assert.equal(said("https://user:ex'ample@example.invalid/repo"), "https://***@example.invalid/repo");
+  assert.equal(said("https://u:p@ss@example.com/r.git"), "https://***@example.com/r.git");
+  assert.equal(said("ssh://git:pa'ss@example.com/r.git"), "ssh://git:***@example.com/r.git");
+  assert.equal(said("fatal: unable to access 'https://example.com/r.git/': error"), "fatal: unable to access 'https://example.com/r.git/': error");
+  assert.equal(said("'https://a:b@one.example' and 'https://c:d@two.example'"), "'https://***@one.example' and 'https://***@two.example'");
+  // Only the lines holding "://" go through the regex: a URL on the first, a middle and the
+  // last line is hidden, the lines between stay as they were.
+  assert.equal(said("https://a:b@one.example/r\r\nplain: line\nmid ssh://git:pw@two.example/r\nlast https://t@three.example"),
+    "https://***@one.example/r\r\nplain: line\nmid ssh://git:***@two.example/r\nlast https://***@three.example");
+  // At the end of a long output, the part a record keeps whole.
+  const hook = Array.from({ length: 120 }, (_, n) => `hook line ${n} still printing its slow output`).join("\n");
+  const cut = consoleEntry(call({ stderr: `${hook}\npushing to https://user:ex'ample@example.invalid/repo\nerror: failed` }));
+  assert.ok(cut.omitted, "cut");
+  const long = cut.output;
+  assert.ok(long.endsWith("\npushing to https://***@example.invalid/repo\nerror: failed") && !long.includes("ample@"), long.slice(-80));
 }
 
 // A command line of many paths is cut at 4,000 characters, its start kept: the command
@@ -156,15 +173,15 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
   }
   assert.equal(cutMiddle(text.slice(0, 4000), 4000, () => "gap"), text.slice(0, 4000));
   assert.equal(cutMiddle(null, 4000, () => "gap"), "");
-  // wasCut tells a cut text by its gap's line, in every language (git.js inConsole reads
-  // a failure's last line only there).
+  // A limit with no room for the gap's line keeps within it all the same: its start and
+  // end joined by "…", in every language.
   for (const lang of LANGS) {
-    const t = translator(lang);
-    assert.equal(wasCut(cutMiddle(text, 4000, (n) => t("ui.omitted", { n }))), true, lang);
+    const t = translator(lang), mark = (n) => t("ui.omitted", { n });
+    for (let max = 0; max <= 60; max++) assert.ok(cutMiddle("x".repeat(100), max, mark).length <= max, `${lang} ${max}`);
   }
-  assert.equal(wasCut(text), false);
-  assert.equal(wasCut(`${text.slice(0, 4000)}…`), false, "an end cut with …");
-  assert.equal(wasCut("one\n… two\nthree …"), false, "not one line");
+  assert.equal(cutMiddle("x".repeat(100), 10, (n) => en("ui.omitted", { n })), "xxxx…xxxx");
+  assert.equal(cutMiddle("x".repeat(100), 1, () => "gap"), "…");
+  assert.equal(cutMiddle("x".repeat(100), 0, () => "gap"), "");
 }
 
 // A record an older version of the mod wrote (output cut at its end with "…", no omitted)

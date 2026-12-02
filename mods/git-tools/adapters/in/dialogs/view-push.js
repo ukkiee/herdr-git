@@ -31,7 +31,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { exec, theme } from "herdr";
-import { makeGit } from "../../out/git.js";
+import { makeGit, inConsole } from "../../out/git.js";
 import { readTurns } from "../logic/read-turns.js";
 import { PROTECTED, readPushPlan, readPushFiles, push } from "../../../core/app/git-push.js";
 import { remoteFailure } from "../../../core/app/git-remote.js";
@@ -95,9 +95,12 @@ export function servePush(panel, e, cx) {
 // failedAt(panel, repo, r) → r. A failed push also goes to every Commit panel on the
 // repository (view-commit.js, "push-failed"): the dialog may have closed, and the copy
 // that ran the push may be the Log panel or the VCS widget, which show it elsewhere or
-// only for a moment. `from` keeps the running copy from showing it twice.
+// only for a moment. `from` keeps the running copy from showing it twice. inConsole: the
+// console has the failure, told here by git's whole words; the text goes hidden and cut.
 function failedAt(panel, repo, r) {
-  if (!r.ok) broadcast({ type: "push-failed", root: repo.root, on: repo.on ?? null, from: panel.bus.id, text: clip(sentence(panel.t, r.msg, r.err) || panel.t("ui.gitFailed"), panel.t) });
+  if (r.ok) return r;
+  const said = sentence(panel.t, r.msg, r.err) || panel.t("ui.gitFailed");
+  broadcast({ type: "push-failed", root: repo.root, on: repo.on ?? null, from: panel.bus.id, text: clip(said, panel.t), ...(inConsole(said) ? { inConsole: true } : {}) });
   return r;
 }
 

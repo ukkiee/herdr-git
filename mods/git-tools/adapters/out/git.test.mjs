@@ -3,11 +3,11 @@ import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, realpathSync, statSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
-import { makeGit, recordWith, inConsole, PARALLEL } from "./git.js";
+import { makeGit, recordWith, inConsole, vouchInConsole, PARALLEL } from "./git.js";
 import { READ } from "../../core/ports/git-port.js";
 import { remoteFailure } from "../../core/app/git-remote.js";
 import { translator } from "../../core/i18n/i18n.js";
-import { cutMiddle } from "./git-console.js";
+import { cutMiddle, hideCredentials } from "./git-console.js";
 
 const root = realpathSync(mkdtempSync(`${tmpdir()}/git-tools-`));
 // Same shape as herdr's exec: resolves with { code, stdout, stderr }, rejects when it can't start.
@@ -152,8 +152,8 @@ const git = makeGit(exec, null);
 }
 
 // An error strip offers the Git console only for a failure the console has (inConsole):
-// the first line of a failed write's stderr or stdout, or its stderr's last line, that the
-// recorder took, found anywhere in the strip's text (after the repository's name, inside a
+// the first line of a failed write's stderr or stdout that the recorder took, found
+// anywhere in the strip's text (after the repository's name, inside a
 // sentence of ours). A failed READ read, a write that worked and a record the recorder
 // refused leave nothing to find.
 {
@@ -203,22 +203,28 @@ const git = makeGit(exec, null);
 
   // A hook whose first line is too short to keep ("lint:"), with stdout and stderr both
   // long: the dialog's text keeps the start of stdout and the end of stderr, and stderr's
-  // first line goes with the middle. stderr's last line (git's "error: failed to push some
-  // refs") is kept too and finds it in a text cut like this one. Lengths are stdout /
-  // stderr; in the last, stderr fits in the end the text keeps.
+  // first line goes with the middle. The copy that ran the push tells by git's whole words
+  // and says so with the shared value; the copy showing the cut text is told
+  // (vouchInConsole), as no kept line is left in it. Lengths are stdout / stderr; in the
+  // last, stderr fits in the end the text keeps.
   const policy = (p, n) => Array.from({ length: n }, (_, i) => `${p} ${i} ${"x".repeat(40)}`).join("\n");
   for (const [outN, errN, url, sizes] of [[50, 60, "a", [2645, 3568]], [70, 60, "b", [3705, 3568]], [40, 80, "c", [2115, 4748]], [90, 10, "d", [4765, 618]]]) {
     const stdout = `lint:\n${policy("hook out", outN)}`, stderr = `${policy("remote: policy", errN)}\nerror: failed to push some refs to '${url}'`;
     assert.deepEqual([stdout.length, stderr.length], sizes);
     const pushedLong = await makeGit(() => Promise.resolve({ code: 1, stdout, stderr }), null, { record: () => {} })(repo, ["push"]);
-    const text = cutMiddle(remoteFailure(en, pushedLong, "push").err, 4000, (n) => en("ui.omitted", { n }));
+    const whole = remoteFailure(en, pushedLong, "push").err;
+    const text = cutMiddle(whole, 4000, (n) => en("ui.omitted", { n }));
     assert.equal(text.includes(stderr.split("\n")[0]), url === "d", `stderr's first line in the text: ${sizes.join(" / ")}`);
-    assert.equal(inConsole(text), true, sizes.join(" / "));
+    assert.equal(inConsole(whole), true, `told by the whole words: ${sizes.join(" / ")}`);
+    assert.equal(inConsole(text), url === "d", `the cut text alone: ${sizes.join(" / ")}`);
+    vouchInConsole(text);
+    assert.equal(inConsole(text), true, `the cut text, told: ${sizes.join(" / ")}`);
   }
 
   // Many git errors end with the same advice. A failed write that ends so finds its own
   // words by their first line, while a read's failure (not in the console) that ends the
-  // same way, whole and uncut, gets no link from that last line.
+  // same way gets no link, also cut for a dialog after a long output: a cut says nothing
+  // of which command the words are from.
   const usageWrite = await kept(repo, ["reset", "-q", "no-such-ref-for-usage"]);
   const usageRead = await kept.read(repo, ["log", "no-such-other-ref-for-usage"]);
   const lastOf = (text) => text.trim().split("\n").pop();
@@ -226,6 +232,21 @@ const git = makeGit(exec, null);
   assert.ok(lastOf(usageWrite.err).includes("git <") && lastOf(usageWrite.err) === lastOf(usageRead.err), lastOf(usageRead.err));
   assert.equal(inConsole(usageWrite.err), true);
   assert.equal(inConsole(usageRead.err), false, "the advice alone");
+  const longRead = cutMiddle(`${"read output ".repeat(400)}\n${usageRead.err}`, 4000, (n) => en("ui.omitted", { n }));
+  assert.ok(longRead.length <= 4000 && lastOf(longRead) === lastOf(usageWrite.err));
+  assert.equal(inConsole(longRead), false, "the advice alone, after a gap");
+
+  // A URL's credentials are hidden in a shared value: a failure whose only kept line holds
+  // one is no longer found in it by matching, and is found once told.
+  const tokened = makeGit(() => Promise.resolve({ code: 128, stdout: "", stderr: "fatal: could not read from https://bot:tok123@example.invalid/r.git for console" }), null, { record: () => {} });
+  const tokenFailure = await tokened(repo, ["push"]);
+  const hidden = hideCredentials(tokenFailure.err);
+  assert.ok(!hidden.includes("tok123"));
+  assert.equal(inConsole(tokenFailure.err), true);
+  assert.equal(inConsole(hidden), false);
+  vouchInConsole(hidden);
+  assert.equal(inConsole(hidden), true, "told");
+  assert.equal(inConsole(`repo: ${hidden}`), false, "a text told of counts only as it is");
 
   // Exec's own failure (the program couldn't start) counts: it is recorded with code -1.
   const down = makeGit(() => Promise.reject(new Error("cannot run env for console")), null, { record: () => {} });
@@ -244,9 +265,8 @@ const git = makeGit(exec, null);
   await ten(repo, ["update-ref", "-d", "refs/x"]);
   assert.equal(inConsole("repo: error: ten"), true, "ten characters");
 
-  // Each line is trimmed and the first and last with words count; a long one keeps 200
-  // characters, its start as a first line and its end as a last, the parts a cut text keeps.
-  // (A last line counts only in a cut text: one with a gap's line, git-console.js wasCut.)
+  // Each line is trimmed and the first with words counts; a long one keeps its first 200
+  // characters.
   const padded = makeGit(() => Promise.resolve({ code: 1, stdout: "", stderr: "   \n   error: indented failure for console   \nmore" }), null, { record: () => {} });
   await padded(repo, ["update-ref", "-d", "refs/x"]);
   assert.equal(inConsole("repo: error: indented failure for console"), true, "trimmed");
@@ -255,7 +275,6 @@ const git = makeGit(exec, null);
   await long(repo, ["update-ref", "-d", "refs/x"]);
   assert.ok(longLine.length > 300, String(longLine.length));
   assert.equal(inConsole(`${longLine.slice(0, 200)}…`), true, "the first 200 characters");
-  assert.equal(inConsole(`start\n… 99 characters left out …\n${longLine.trimEnd().slice(-200)}`), true, "as the last line, its last 200");
 
   // The newest 20 are kept: the oldest goes first, one seen again moves to the end and
   // takes one place, however often it is seen.
@@ -271,8 +290,18 @@ const git = makeGit(exec, null);
   assert.equal(inConsole("error: failure number 0 for console"), true, "seen again, it stays");
   assert.equal(inConsole("error: failure number 1 for console"), false);
   assert.equal(inConsole("hint: more"), false, "not a middle line");
-  assert.equal(inConsole("hint: end of failure 20"), false, "the last line, in a text not cut");
-  assert.equal(inConsole("lint:\n… 1,234 characters left out …\nhint: end of failure 20"), true, "the last line, in a cut text");
+  assert.equal(inConsole("lint:\n… 1,234 characters left out …\nhint: end of failure 20"), false, "nor the last line");
+
+  // Texts told of: the newest 20, one place for one seen again.
+  for (let n = 0; n < 20; n++) vouchInConsole(`told failure ${n}`);
+  assert.equal(inConsole("told failure 0"), true);
+  assert.equal(inConsole(hidden), false, "pushed out by twenty newer");
+  vouchInConsole("told failure 0");
+  vouchInConsole("told failure 20");
+  assert.equal(inConsole("told failure 0"), true, "told again, it stays");
+  assert.equal(inConsole("told failure 1"), false);
+  vouchInConsole("");
+  assert.equal(inConsole(""), false, "an empty text is never told");
 }
 
 // An exec that takes a while and counts how many run at once, for everyone (`all`) and the

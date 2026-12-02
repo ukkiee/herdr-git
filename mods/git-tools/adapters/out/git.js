@@ -2,7 +2,6 @@
 // of importing "herdr", so node can test the git modules against real repositories.
 
 import { READ } from "../../core/ports/git-port.js";
-import { wasCut } from "./git-console.js";
 
 // The recorder every runner without its own hands its writes to (main.js installs the Git
 // console's, app-files.js). One value for all copies, never a copy's state: every copy
@@ -13,57 +12,62 @@ let installed = null;
 export function recordWith(fn) { installed = typeof fn === "function" ? fn : null; }
 
 // For each of the newest KEPT_FAILURES failed commands a recorder took, the first line of
-// its stderr and of its stdout, and the last line of its stderr: what an error strip looks
-// for in its text before it offers the Git console (inConsole). Both first lines, as a
-// strip may hold only one: most show the runner's `err` (stderr alone when there is any).
-// The last line counts only in a text whose middle was left out (git-console.js wasCut):
-// a long text a dialog gets keeps only its start and its end (ui.js clip), so a long
-// stdout before a long stderr leaves stdout's first line and stderr's last, git's own words
-// ("error: failed to push some refs"). Anywhere else it would match other failures, as
-// many git errors end with the same advice ("'git <command> [<revision>...] -- [<file>...]'").
-// A line under SHORTEST characters ("error", "FAILED", a hook's "lint:") would be found in
-// most strips, so it isn't kept. A READ read's failure, a check made before git ran and a
-// record the recorder refused are not in the console, so their words are not here.
-// Module state, though a copy's state otherwise lives on its instance: the copy that ran a
-// write records its failure, and the strip showing it may be another copy's (a dialog
-// whose write the panel ran, another Commit panel told of a failed push). Where copies
-// don't share module code, each sees only the failures it ran: those strips go without
-// the link, and no strip gets a wrong one.
+// its stderr and of its stdout: what an error strip looks for in its text before it offers
+// the Git console (inConsole). Both, as a strip may hold only one: most show the runner's
+// `err` (stderr alone when there is any). A line under SHORTEST characters ("error",
+// "FAILED") would be found in most strips, so it isn't kept. A READ read's failure, a check
+// made before git ran and a record the recorder refused are not in the console, so their
+// words are not here.
+// The lines are matched only against git's words as the runner gave them, in the copy
+// that ran git: for its own strips, and for a shared value it sends (a dialog's answer, a
+// failed push's text for other Commit panels: ui.js serveRequest, view-push.js), which
+// says whether the console has the failure.
+// A shared value's words are hidden and cut on the way (shared-text.js), so the copy that
+// shows them can't tell by matching: the shared value says so, and that copy keeps the text
+// it shows (vouchInConsole).
+// Module state, though a copy's state otherwise lives on its instance: a copy makes many
+// runners (one per folder, some reads one each), and a strip shows the words of any of
+// them. Where copies share module code, a strip may find another copy's failure: the
+// console holds every copy's records, so its link still leads to it.
 const KEPT_FAILURES = 20;
 const FAILURE_CHARS = 200;
 const SHORTEST = 10;
-// { key, first: [lines], last: line or "" }, oldest first.
 const failures = [];
+// The texts shared values said are in the console, the newest KEPT_FAILURES.
+const vouched = [];
 
-// The first line of `text` with words in it, trimmed, its first FAILURE_CHARS.
+// The first line of `text` with words in it, trimmed and cut at FAILURE_CHARS.
 const firstLine = (text) => String(text ?? "").split("\n").map((line) => line.trim()).find(Boolean)?.slice(0, FAILURE_CHARS) ?? "";
-// The last line of `text` with words in it, trimmed, its last FAILURE_CHARS: a cut text
-// keeps its end.
-const lastLine = (text) => {
-  const s = String(text ?? "").trimEnd();
-  return s.slice(s.lastIndexOf("\n") + 1).trim().slice(-FAILURE_CHARS);
-};
 
-function keepFailure(call) {
-  const found = [firstLine(call.stderr), firstLine(call.stdout)];
-  const first = found.filter((line, at) => line.length >= SHORTEST && found.indexOf(line) === at);
-  const end = lastLine(call.stderr);
-  const last = end.length >= SHORTEST && !first.includes(end) ? end : "";
-  if (!first.length && !last) return;
-  const key = [...first, last].join("\n");
-  const at = failures.findIndex((kept) => kept.key === key);
-  if (at >= 0) failures.splice(at, 1);
-  failures.push({ key, first, last });
-  if (failures.length > KEPT_FAILURES) failures.shift();
+// One place for one text, the newest last, at most KEPT_FAILURES.
+function keep(list, item, same) {
+  const at = list.findIndex(same);
+  if (at >= 0) list.splice(at, 1);
+  list.push(item);
+  if (list.length > KEPT_FAILURES) list.shift();
 }
 
-// inConsole(text) → whether `text` holds a line kept for a failed command a recorder took:
-// an error strip showing it has a record in the Git console to point at.
+function keepFailure(call) {
+  const lines = [firstLine(call.stderr), firstLine(call.stdout)].filter((line) => line.length >= SHORTEST);
+  if (!lines.length) return;
+  const key = lines.join("\n");
+  keep(failures, lines, (kept) => kept.join("\n") === key);
+}
+
+// vouchInConsole(text): `text`, exactly as a strip shows it, is a failure the console has:
+// the shared value it came in said so (ui.js askOwner for a dialog's answer, view-commit.js
+// for a failed push's text).
+export function vouchInConsole(text) {
+  const s = String(text ?? "");
+  if (s !== "") keep(vouched, s, (kept) => kept === s);
+}
+
+// inConsole(text) → whether `text` holds a line kept for a failed command a recorder took,
+// or is a text vouched for: an error strip showing it has a record in the Git console to
+// point at.
 export function inConsole(text) {
   const s = String(text ?? "");
-  if (s === "") return false;
-  const cut = wasCut(s);
-  return failures.some((kept) => kept.first.some((line) => s.includes(line)) || (cut && kept.last !== "" && s.includes(kept.last)));
+  return s !== "" && (vouched.includes(s) || failures.some((lines) => lines.some((line) => s.includes(line))));
 }
 
 // A command that only looks starts with the READ flags (git.read): the console leaves it out.

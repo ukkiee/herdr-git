@@ -264,13 +264,15 @@ settings change meanwhile included, and Collapse All folds that tree's branch fo
 When that search can't reach git the columns stay empty under the error strip.
 A move to a folder outside the repository shown, or on another machine, shows this at
 once, with none of the folder left's commits. A `cd` inside the repository shown (its
-root or a folder below it) leaves the panel without a repository too, so nothing writes
-until the search answers, but unless the panel remembers that folder it isn't drawn at
-once: the window keeps its last frame, and a frame drawn before the answer has the
-columns' skeletons. Into a submodule's folder that last frame is the outer repository's,
-until the search finds the submodule. With a commit picked the move lets go of it, and the
-columns' skeletons show at once. On Windows,
-`\` and `/` are the same there and case doesn't count.
+root or a folder below it) leaves the panel without a repository too, so the panel writes
+nothing until the search answers, but unless the panel remembers that folder it isn't
+drawn at once: the window keeps its last frame, and a frame drawn before the answer has
+the columns' skeletons. Into a submodule's folder that last frame is the outer
+repository's, until the search finds the submodule. With a commit picked the move lets go
+of it, and unless the panel remembers that folder the columns' skeletons show at once. On
+Windows, `\` and `/` are the same there and case doesn't count. The VCS widget in the
+toolbar finds and remembers a repository of its own, and its writes go to the one it
+shows.
 
 **Branch tree** (12.5px text):
 
@@ -309,9 +311,9 @@ columns' skeletons show at once. On Windows,
 **Commit list** (the middle column):
 
 - **Toolbar**, 34px, holding the **filter row** (below), then Refresh, Fetch (`fetch`),
-  and Hide (`x`). The buttons keep their width in a narrow column: the VCS widget, where
-  the toolbar has it, takes at most 260px of what they leave, and the filter row keeps
-  420px of the rest, all of it when that is less.
+  and Hide (`x`). The buttons keep their width in a narrow column, and the search box its
+  least (96px): the VCS widget, where the toolbar has it, takes at most 260px of what
+  those leave, and the filter row keeps 420px of the rest, all of it when that is less.
 - **Progress bar**, at the Log panel's bottom while a write runs on this repository: the
   write's label, the panel's own (`Fetching…`, `Checking out…`, `Creating branch…`,
   `Deleting…`) or another screen's (`Committing…`, `Pushing…`), over a bar sliding back

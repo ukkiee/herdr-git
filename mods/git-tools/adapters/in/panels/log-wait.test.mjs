@@ -1,7 +1,7 @@
 // bun log-wait.test.mjs: the Log panel draws its columns while it looks for the repository
 // (log-frame.js), and none of its parts throws while drawing without one. The panel imports
 // Herdr's modules, which only the app has: here bun's module plugin puts stand-ins in their
-// place, elements that take any call and note the ids they are given, and the panel is
+// place, elements that take any call and note what they are given, and the panel is
 // drawn as it is before its first search answers, after one that couldn't reach git, and
 // outside a repository; at a zoom; in a narrow column. And which moves are drawn at once,
 // what a folder left keeps, how Collapse All holds while the panel looks, and how often a
@@ -26,28 +26,29 @@ const ANY = new Proxy(function () {}, {
   construct: () => ANY,
 });
 
-// Since the last draw: the ids given to elements; the min_w and max_w given to an element
-// after its id, and its size handler; the ids of elements given a click handler, and of those
-// given a left press handler (a cover stopping presses has one), each without the "~…" a
-// tooltip adds (ui.js tip); the texts drawn; the input states drawn as Inputs (the ones that
-// take the keyboard).
-let ids = [], mins = new Map(), maxes = new Map(), sized = new Map(), clicked = new Set(), pressed = new Set(), texts = [], inputs = [];
+// Each element keeps what the checks read: the ids it is given, its min_w and max_w, its
+// size handler, whether it takes a click or a left press (a cover stopping presses takes
+// one), its texts, the input state it draws as an Input, and the elements put in it.
+const nodes = new WeakMap();
 function element() {
-  let name = null;
+  const node = { ids: [], min: undefined, max: undefined, size: null, click: false, press: false, texts: [], input: null, kids: [] };
+  const put = (c) => { if (typeof c === "string") node.texts.push(c); else if (nodes.has(c)) node.kids.push(nodes.get(c)); };
   const self = new Proxy({}, {
     get(_t, k) {
       if (k === "then" || typeof k === "symbol") return undefined;
       if (k === "when") return (on, fn) => (on ? fn(self) : self);
-      if (k === "id") return (id) => { name = String(id); ids.push(name); return self; };
-      if (k === "min_w") return (w) => { if (name) mins.set(name, w); return self; };
-      if (k === "max_w") return (w) => { if (name) maxes.set(name, w); return self; };
-      if (k === "on_size_change") return (fn) => { if (name) sized.set(name, fn); return self; };
-      if (k === "on_click") return () => { if (name) clicked.add(name.split("~")[0]); return self; };
-      if (k === "on_mouse_down") return (button) => { if (name && button === "left") pressed.add(name.split("~")[0]); return self; };
-      if (k === "child") return (c) => { if (typeof c === "string") texts.push(c); return self; };
+      if (k === "id") return (id) => { node.ids.push(String(id)); return self; };
+      if (k === "min_w") return (w) => { node.min = w; return self; };
+      if (k === "max_w") return (w) => { node.max = w; return self; };
+      if (k === "on_size_change") return (fn) => { node.size = fn; return self; };
+      if (k === "on_click") return () => { node.click = true; return self; };
+      if (k === "on_mouse_down") return (button) => { if (button === "left") node.press = true; return self; };
+      if (k === "child") return (c) => { put(c); return self; };
+      if (k === "children") return (list) => { for (const c of list ?? []) put(c); return self; };
       return () => self;
     },
   });
+  nodes.set(self, node);
   return self;
 }
 // An input state: its value, and its handlers, which fire() calls as a key would.
@@ -61,7 +62,7 @@ let SETTINGS = {}; // what herdr's settings() gives: a test sets the zoom
 let looked = 0; // calls to herdr's spaces(): each location() reads it
 const FAKES = {
   "gpui-kit": { div: element, svg: element, image: element, list: element, View: class {} },
-  "gpui-base": { h_flex: element, v_flex: element, InputState: { new: inputState }, Input: { new: (state) => { inputs.push(state); return element(); } } },
+  "gpui-base": { h_flex: element, v_flex: element, InputState: { new: inputState }, Input: { new: (state) => { const el = element(); nodes.get(el).input = state; return el; } } },
   herdr: {
     theme: () => new Proxy({}, { get: () => "#808080" }),
     props: () => ({ view: "log" }), settings: () => SETTINGS, shared: () => null,
@@ -103,9 +104,29 @@ function panel(props) {
   log.init(props, cx);
   return log;
 }
+// Draws the panel and reads only the elements its render returns reaches, so a part built
+// but left out of the tree counts as not drawn: the ids; the min_w, max_w and size handler by
+// id; the ids that take a click or a left press, without the "~…" a tooltip adds (ui.js
+// tip); the texts; the input states drawn as Inputs (the ones that take the keyboard).
+let ids = [], mins = new Map(), maxes = new Map(), sized = new Map(), clicked = new Set(), pressed = new Set(), texts = [], inputs = [];
 function draw(log) {
+  const root = log.render(cx);
+  assert.ok(nodes.has(root), "the panel's render returns an element");
   ids = []; mins = new Map(); maxes = new Map(); sized = new Map(); clicked = new Set(); pressed = new Set(); texts = []; inputs = [];
-  log.render(cx);
+  const walk = (node) => {
+    for (const id of node.ids) {
+      ids.push(id);
+      if (node.min !== undefined) mins.set(id, node.min);
+      if (node.max !== undefined) maxes.set(id, node.max);
+      if (node.size) sized.set(id, node.size);
+      if (node.click) clicked.add(id.split("~")[0]);
+      if (node.press) pressed.add(id.split("~")[0]);
+    }
+    texts.push(...node.texts);
+    if (node.input) inputs.push(node.input);
+    node.kids.forEach(walk);
+  };
+  walk(nodes.get(root));
   return new Set(ids);
 }
 // The panel on repository `root`, found for the folder shown, its folder taken up.
@@ -177,8 +198,8 @@ for (const props of [{ view: "log" }, { view: "log", folder: "/somewhere" }]) {
   assert.ok(looked <= 2, `one frame reads where the panel is at most twice (the VCS widget's own look included), not ${looked} times`);
 }
 
-// Every move leaves the panel with no repository until the search answers, so nothing
-// writes to the one left. A move to another repository, to none or to another machine is
+// Every move leaves the panel with no repository until the search answers, so the panel
+// writes nothing to the one left. A move to another repository, to none or to another machine is
 // drawn at once: the folder left's commits would stay up through the DWELL ms the move
 // waits, and the search after it. A cd inside the repository shown with nothing picked is
 // drawn only when remembered: until the search answers the window keeps that repository's
@@ -199,7 +220,8 @@ for (const [from, to, on, drawn] of [
 }
 
 // Any move lets go of the picked commit, and Commit details redraws as it does: a cd inside
-// the repository shown with a commit picked shows the columns' skeletons at once.
+// the repository shown, to a folder not remembered, with a commit picked shows the columns'
+// skeletons at once.
 {
   const log = panel({ view: "log" });
   log.fixed = { folder: "/a", on: null };
@@ -264,9 +286,10 @@ for (const [from, to, on, drawn] of [
   SETTINGS = {};
 }
 
-// A narrow column: the toolbar's buttons keep their room, the VCS widget takes at most what
-// they leave, the filter row the rest. 600px inside the card with the Branch tree shown
-// leaves the Commit list 375px. Found, the widget shows a long branch name.
+// A narrow column: the toolbar's buttons keep their room and the search box its least, the
+// VCS widget takes at most what those leave, the filter row the rest. 600px inside the card
+// with the Branch tree shown leaves the Commit list 375px. Found, the widget shows a long
+// branch name.
 for (const state of ["waiting", "found"]) {
   const log = panel({ view: "log" });
   if (state === "found") { found(log, "/a"); widgetOn(log, log.context, "feature/a-branch-name-much-wider-than-the-column-has-room-for"); }
@@ -277,6 +300,7 @@ for (const state of ["waiting", "found"]) {
   assert.ok(seen.has("log-vcs-widget") && (state === "waiting" || seen.has("vcs-widget")), `narrow, ${state}: the widget's slot, and once found its face`);
   const need = 6 * 2 + maxes.get("log-vcs-widget") + 2 + mins.get("log-filter-box") + buttons.length * (24 + 2);
   assert.ok(need <= c.list, `narrow, ${state}: the widget's widest, the filter row's least width and ${buttons.length} buttons need ${need}px of ${c.list}`);
+  assert.ok(mins.get("log-filter-box") >= mins.get("log-search"), `narrow, ${state}: the filter row keeps the search box's least width, ${mins.get("log-search")}px, not ${mins.get("log-filter-box")}px`);
 }
 
 // Collapse All pressed while the panel looks for the repository holds on the first tree,

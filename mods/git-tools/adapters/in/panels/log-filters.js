@@ -32,6 +32,8 @@ import { oneTimer } from "../logic/later.js";
 
 const EMPTY = { text: "", regex: false, matchCase: false, users: [], since: "", until: "", dateLabel: "", path: "" };
 const POPUP_W = 260, ITEM = 26, BRANCH_ROWS = 10, USER_ROWS = 10;
+// The search box's least width, which the Log toolbar keeps free before the VCS widget's.
+export const SEARCH_MIN = 96;
 // How many repositories the User popup keeps the last author list of, to show at once
 // on the next opening while it reads them again.
 const AUTHORS_SEEN = 8;
@@ -676,7 +678,7 @@ export default class LogFilters {
     if (this.inputsLang !== host.lang) this.relabeling.after(cx, 1, (cx) => { if (this.inputsLang !== this.host.lang) { this.makeInputs(); cx.notify(); } });
     const narrow = (host.listWidth ?? 9999) < 760;
     const row = h_flex().id("log-filters").size_full().min_w(0).gap(4).items_center().overflow_hidden()
-      .child(h_flex().id("log-search").flex_1().min_w(96).max_w(300).h(24).pl(6).pr(2).gap(4).items_center().rounded(5).border_1()
+      .child(h_flex().id("log-search").flex_1().min_w(SEARCH_MIN).max_w(300).h(24).pl(6).pr(2).gap(4).items_center().rounded(5).border_1()
         .border_color(this.focused === "search" && !waiting ? t.accent : t.input).bg(t.background)
         .when(!waiting, (el) => el.cursor_text()).on_mouse_down("left", stop)
         .child(uiGlyph("search").text_color(t.dim))

@@ -32,7 +32,7 @@ import { openReset } from "../dialogs/view-reset.js";
 import { servePush } from "../dialogs/view-push.js";
 import { VcsWidget } from "./view-vcs-widget.js";
 import LogBranches, { TOOLS_WIDTH } from "./log-branches.js";
-import LogFilters from "./log-filters.js";
+import LogFilters, { SEARCH_MIN } from "./log-filters.js";
 import LogList from "./log-list.js";
 import LogDetails, { copyRevision, checkoutCommit, newBranchAt, DETAILS_EVENT } from "./log-details.js";
 import { menuItems } from "../logic/log-menus.js";
@@ -606,12 +606,13 @@ export default class LogView {
   // once it has stayed DWELL ms (later.js): switching spaces quickly reads none of the
   // folders passed through.
   // Any move leaves the panel with no repository until the search below answers (or until
-  // recall), so nothing writes to the one left. A folder in another repository, or in none,
-  // shows at once: its remembered view, or the columns with their skeletons. A cd inside
-  // the repository shown (log-frame.js inRepo) asks for a redraw only when it is
-  // remembered: with nothing picked the window keeps its last frame, that repository's,
-  // until the search answers, and any frame drawn before then has the columns' skeletons.
-  // A picked commit is let go of in setRepo, whose Commit details redraws at once.
+  // recall), so the panel writes nothing to the one left (the VCS widget in its toolbar
+  // follows a repository of its own). A folder in another repository, or in none, shows at
+  // once: its remembered view, or the columns with their skeletons. A cd inside the
+  // repository shown (log-frame.js inRepo) asks for a redraw only when it is remembered:
+  // with nothing picked the window keeps its last frame, that repository's, until the
+  // search answers, and any frame drawn before then has the columns' skeletons. A picked
+  // commit is let go of in setRepo, whose Commit details redraws at once.
   refresh(cx) {
     const { folder, on } = this.where(), context = this.contextKey();
     if (context !== this.context) {
@@ -889,11 +890,12 @@ export default class LogView {
     const c = this.columns(), loading = this.list.loading || this.finding.busy(), writing = this.writeBlock();
     this.listWidth = c.list;
     const tools = this.items("logTools", { writing, picked: this.picks.picked.size, repo: Boolean(this.repo) }), widget = this.drawsWidget();
-    // The buttons keep their room first. The widget takes at most WIDGET_MAX of what they
-    // leave, and the filter row keeps FILTERS_MIN of the rest, so the search box stays wide
-    // enough to read, or all of it in a narrow column.
+    // The buttons keep their room first, then the search box its least (SEARCH_MIN). The
+    // widget takes at most WIDGET_MAX of what those leave, and the filter row keeps
+    // FILTERS_MIN of the rest, so the search box stays wide enough to read, or all of it in a
+    // narrow column.
     const left = c.list - TOOLBAR_PAD * 2 - tools.length * (ICON_BUTTON + TOOLBAR_GAP);
-    const widest = widget ? Math.max(0, Math.min(WIDGET_MAX, left - TOOLBAR_GAP)) : 0;
+    const widest = widget ? Math.max(0, Math.min(WIDGET_MAX, left - TOOLBAR_GAP - SEARCH_MIN)) : 0;
     const room = left - (widget ? widest + TOOLBAR_GAP : 0);
     // A plain flex row: its children stretch to the panel's height.
     return div().id("log-columns").flex().flex_1().min_h(0).w_full()

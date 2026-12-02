@@ -38,6 +38,7 @@
 - 레이아웃 파일이 거절되면 `layouts/<이름>.error` 파일은 생기지 않았고, `herdr-app status`의 `errors`에 `layouts/<이름>.json was not applied: …`가 남았다. 그 레이아웃으로의 `layout.switch`는 `ok: true`였다. [실험: herdr-app 0.1.18]
 - **레이아웃 파일을 다시 쓴 직후 시작한 사본의 `init`에서 `layout()`이 바로 전 트리일 수 있다.** 판단은 `init`에서 읽어 두지 않고 쓸 때마다 읽는다. [실험]
 - macOS 화면이 잠겨 있어도 창은 새로 그려지고 `herdr-app shot`이 새 그림을 준다. [실험]
+- **stack의 뒤 자식이 앞으로 와도 그 사본의 그리기가 그것을 알아채지 못했다.** Log panel이 render에서 `layout()`으로 앞에 왔는지 보고 밀린 읽기를 하게 두었더니, `layout.select`로 앞으로 온 뒤 읽기는 다음 10초 타이머 때에야 돌았다(세 번 재어 7~12초 안에 읽기 없음, 또는 10초 뒤). render가 불리지 않는 것인지, 불릴 때 `layout()`이 아직 옛 값인지는 [미확인]. 그래서 뒤에 있는 사본은 밀린 것이 있을 때 타이머로 `layout()`을 본다. [실험: herdr-app 0.1.18, macOS]
 - 사본 여럿이 함께 시작하는 동안 `cx.timer.after`가 예정보다 0.4~2.8초 늦게 불렸다. 화면 잠금 탓인지는 가르지 않았다. [관측]
 
 ## UI 부품

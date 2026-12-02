@@ -1071,7 +1071,8 @@ Diff popup changes nothing: they follow what had the focus under it.
   or HEAD moved: the panel watches the repository's git folder (this computer; a change
   is checked at once and again 1 s later) and checks every 10 s (one `for-each-ref`). While the panel is hidden, or behind
   the Git console in the Git panel, it doesn't check, and a watch or another screen's change
-  only marks it behind; it catches up with one check when it is in front again. After a commit, checkout, branch, delete, fetch or push it reads
+  only marks it behind. Then one timer looks at the layout every second, and the panel
+  catches up with one check within a second of being in front again. After a commit, checkout, branch, delete, fetch or push it reads
   again without Refresh. While any screen writes to the repository it doesn't check; it
   catches up once the write lets go. Refresh and a move to another folder look for the
   repository again, also while a search is still going (on any space: the
@@ -4559,7 +4560,7 @@ and `b.txt` and a new file `c.txt`)
      at once as it was (no skeleton, the same commit picked and the list where it was).
 276. With `Console` in front, commit from a terminal in the repository the Log panel
      shows and wait 15 s: the Log panel reads nothing meanwhile (no `for-each-ref` in a
-     `ps` loop); press `Log`: the new commit shows after one check.
+     `ps` loop); press `Log`: the new commit shows within a second, after one check.
 277. Hide the panel with its Hide, `cmd-shift-g` and the Git button: each hides and shows
      it whole, with the tab in front as it was. Show Git Log (`cmd-shift-v`) shows it with
      `Log` in front; Git Console there and View in Console on a failure with `Console` in

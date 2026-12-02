@@ -72,6 +72,7 @@ const FILTERS_MIN = 420, WIDGET_MAX = 260;
 const SHORT = 7; // a hash as Commit details and the Branch tree's HEAD row show it
 const FIRST_LOOK = 6000; // ms after the panel starts: what is still unread then is read again once
 const FIRST_DRAW = 100; // ms between the looks of the panel's own timer at what landed (redraw)
+const FRONT_LOOK = 1000; // ms between looks at the layout while behind with something unread (lookForFront)
 // How many folders besides the one shown the panel keeps the last view of (see remember).
 // Fewer than the Commit panel: a big repository's first 1,000 commits, branches and tags
 // are about 2 MB a folder, and every mod shares one heap.
@@ -772,7 +773,12 @@ export default class LogView {
     // no folder among them): a hold there whose timer the host refused would leave late()
     // on, and refresh, which returns before hold with no folder, would never take it off.
     if ((repo || lost) && this.stay.hold(cx, (cx) => this.refresh(cx))) return;
-    if (this.readBlocked() || !this.shown()) { this.stale = Boolean(repo) || lost; return; }
+    const blocked = this.readBlocked(), front = blocked || this.shown();
+    if (blocked || !front) {
+      this.stale = Boolean(repo) || lost;
+      if (this.stale && !front) this.lookForFront(cx);
+      return;
+    }
     // Not beside a search still going: on a slow machine the checks would pile them up.
     if (lost) { this.stale = false; if (!this.finding.busy()) this.refresh(cx); return; }
     if (!repo) { this.stale = false; return; }
@@ -949,6 +955,23 @@ export default class LogView {
       if (this.contextKey() !== this.context || this.finding.stuck() || this.stay.late()) this.refresh(cx);
       else if (this.stale && this.shown()) this.poll(cx);
     });
+  }
+
+  // Coming back to the front (the Git panel's Log tab picked, the panel shown) has been seen
+  // to draw the panel without its render's catchUp taking up what came meanwhile: that
+  // waited for the next 10 s poll (docs/herdr-mod-platform.md). So while hidden or behind
+  // the console with something unread, one timer looks at the layout every FRONT_LOOK and
+  // takes it up once the panel is in front.
+  lookForFront(cx) {
+    if (this.fronting) return;
+    try {
+      this.fronting = cx.timer.every(FRONT_LOOK, (cx) => {
+        if (this.stale && !this.shown()) return;
+        this.fronting?.cancel();
+        this.fronting = null;
+        if (this.stale) this.catchUp(cx);
+      });
+    } catch { this.fronting = null; }
   }
 
   render(cx) {

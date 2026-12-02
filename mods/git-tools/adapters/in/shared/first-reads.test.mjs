@@ -6,8 +6,8 @@
 // that layout is switched back to.
 //
 // Each screen openSpaceTab opens
-// - starts no read straight from init: every `this.load(` in init sits inside a
-//   `cx.timer.after(…)` call,
+// - starts no read straight from init: every `this.load(` in init sits inside the callback
+//   of a `cx.timer.after(…)` call (one in the call's arguments runs at once),
 // - starts its first read from `cx.timer.after(0, …)`: without it the tab shows its
 //   skeleton until the FIRST_LOOK read, every time,
 // - reads once more after FIRST_LOOK when nothing was read yet,
@@ -31,17 +31,18 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 // Every .js of the mod by file name, from all its folders but icons/: a name is unique in the mod.
 const mod = join(here, "../../..");
-const modPaths = readdirSync(mod, { recursive: true }).filter((p) => p.endsWith(".js") && !p.startsWith("icons/"));
+// With "/" between folders on every system (Windows lists them with "\\").
+const modPaths = readdirSync(mod, { recursive: true }).map((p) => p.replaceAll("\\", "/")).filter((p) => p.endsWith(".js") && !p.startsWith("icons/"));
 const modFiles = new Map(modPaths.map((p) => [basename(p), join(mod, p)]));
 assert.ok(modFiles.size > 0 && modFiles.size === modPaths.length, `${modPaths.length} files, ${modFiles.size} names`);
 const lines = (text) => text.split("\n").filter((line) => !/^\s*\/\//.test(line));
 
 // The default-exported class's text, up to the first `}` at the start of a line.
 export function screenClass(text) {
-  const start = text.indexOf("\nexport default class ");
+  const start = text.search(/^export default class /m);
   if (start < 0) return "";
   const end = text.indexOf("\n}", start + 1);
-  return text.slice(start + 1, end < 0 ? text.length : end + 2);
+  return text.slice(start, end < 0 ? text.length : end + 2);
 }
 
 // The body of the class's init(…, cx), up to the next `  }` at the method's indent.
@@ -54,15 +55,18 @@ export function initBody(classText) {
 }
 
 // Each `cx.timer.after(…)` or `cx.timer.every(…)` call in text: where it is, its delay's
-// text and the whole call, up to the `)` that closes it (parens counted, so a callback over
-// several lines is whole).
+// text, the whole call, up to the `)` that closes it (parens counted, so a callback over
+// several lines is whole), and its callback's body: what follows the call's first `=>`
+// (from `bodyFrom`), empty when it has none. Only that body runs later.
 export function timerCalls(text) {
   const out = [];
   const re = /\bcx\.timer\.(after|every)\(/g;
   for (let m; (m = re.exec(text));) {
     let depth = 1, i = re.lastIndex;
     for (; i < text.length && depth > 0; i++) depth += text[i] === "(" ? 1 : text[i] === ")" ? -1 : 0;
-    out.push({ from: m.index, to: i, kind: m[1], delay: text.slice(re.lastIndex).match(/^\s*([\w.]*)/)[1], call: text.slice(m.index, i) });
+    const call = text.slice(m.index, i), arrow = call.indexOf("=>");
+    const bodyFrom = arrow < 0 ? i : m.index + arrow + 2;
+    out.push({ from: m.index, to: i, bodyFrom, kind: m[1], delay: text.slice(re.lastIndex).match(/^\s*([\w.]*)/)[1], call, body: text.slice(bodyFrom, i) });
     re.lastIndex = i;
   }
   return out;
@@ -70,15 +74,18 @@ export function timerCalls(text) {
 
 const reads = (text) => /\bthis\.load\(/.test(text);
 
+// init without the timers' callback bodies: what runs as init runs.
+const atOnce = (init, timers) => timers.reduceRight((text, t) => text.slice(0, t.bodyFrom) + text.slice(t.to), init);
+
 // What a screen class does wrong, as short reasons.
 export function readProblems(classText) {
   const init = lines(initBody(classText)).join("\n");
   const timers = timerCalls(init);
-  const outside = timers.reduceRight((text, t) => text.slice(0, t.from) + text.slice(t.to), init);
+  const outside = atOnce(init, timers);
   const out = [];
   if (!init.trim()) out.push("no init");
   if (reads(outside)) out.push("init reads directly");
-  const once = (delay) => timers.some((t) => t.kind === "after" && t.delay === delay && reads(t.call));
+  const once = (delay) => timers.some((t) => t.kind === "after" && t.delay === delay && reads(t.body));
   if (!once("0")) out.push("no first read at timer 0");
   if (!once("FIRST_LOOK")) out.push("no FIRST_LOOK read");
   if (!/\bthis\.reads\s*=\s*readTurns\(/.test(classText) || !/\bthis\.reads\.start\(/.test(classText)) out.push("no readTurns");
@@ -116,6 +123,12 @@ export function readProblems(classText) {
   // A timer 0 that reads nothing does not count.
   const idle = good.replace("{ this.load(cx); cx.notify(); }", "{ cx.notify(); }");
   assert.deepEqual(readProblems(screenClass(`\n${idle}\n`)), ["no first read at timer 0"]);
+  // A read in the timer's arguments, not in a callback, reads at once.
+  const eager = good.replace("cx.timer.after(0, (cx) => { this.load(cx); cx.notify(); });", "cx.timer.after(0, this.load(cx));");
+  assert.notEqual(eager, good);
+  assert.deepEqual(readProblems(screenClass(`\n${eager}\n`)), ["init reads directly", "no first read at timer 0"]);
+  // The class on the file's first line is found too.
+  assert.deepEqual(readProblems(screenClass(late)), ["no first read at timer 0"]);
   const bad = [
     "export default class A {",
     "  init(p, cx) {",
@@ -148,10 +161,10 @@ export function panelProblems(classText) {
   const refreshes = panelReads;
   if (!refreshes(init)) return [];
   const timers = timerCalls(init);
-  const outside = timers.reduceRight((text, t) => text.slice(0, t.from) + text.slice(t.to), init);
+  const outside = atOnce(init, timers);
   const out = [];
   if (refreshes(outside)) out.push("init reads directly");
-  if (!timers.some((t) => t.kind === "after" && t.delay === "0" && refreshes(t.call))) out.push("no first read at timer 0");
+  if (!timers.some((t) => t.kind === "after" && t.delay === "0" && refreshes(t.body))) out.push("no first read at timer 0");
   return out;
 }
 
@@ -179,6 +192,9 @@ export function panelProblems(classText) {
   const loads = good.replace("    this.widget.init(this);\n", "    this.widget.init(this);\n    this.load(cx);\n");
   assert.notEqual(loads, good);
   assert.deepEqual(panelProblems(screenClass(`\n${loads}\n`)), ["init reads directly"]);
+  const eager = good.replace("cx.timer.after(0, (cx) => this.widget.refresh(cx));", "cx.timer.after(0, this.widget.refresh(cx));");
+  assert.notEqual(eager, good);
+  assert.deepEqual(panelProblems(screenClass(`\n${eager}\n`)), ["init reads directly", "no first read at timer 0"]);
   assert.deepEqual(panelProblems(screenClass("\nexport default class B {\n  init() {}\n}\n")), []);
 }
 

@@ -162,7 +162,7 @@ mods/git-tools/
   `sentence(t, …)`. 문구 표와 `i18n.js`는 herdr를 모르는 순수 코드라 core에 있어도 의존 방향이 깨지지 않는다.
 - **테스트는 모듈 옆에 있다.** `x.test.mjs`는 `x.js`와 같은 폴더다. 여러 파일을 보는 테스트는 그것이 보는
   쪽에 둔다: 패널 소스를 읽는 `commit-move.test.mjs`·`commit-press.test.mjs`는 `adapters/in/panels`,
-  화면 전체를 훑는 `screen-fields.test.mjs`·`space-tab-reads.test.mjs`·`tab-storage.test.mjs`·`ui-ids.test.mjs`는
+  화면 전체를 훑는 `first-reads.test.mjs`·`screen-fields.test.mjs`·`tab-storage.test.mjs`·`ui-ids.test.mjs`는
   `adapters/in/shared`, `git-operation-*.test.mjs`·`git-rewrite-fixup.test.mjs`는 `core/app`. 설치는
   테스트를 복사하지 않는다(아래 "설치와 레이아웃").
 
@@ -1565,8 +1565,19 @@ mods/git-tools`가 통과한다(그 명령이 없으면 skip으로 적는다). `
   돌리는 작업은 시계를 건네고, Files panel의 읽기(`files-data.js`, 화면 밖 모듈 함수)만 건네지 않아 그런
   호출을 끝없이 기다린다. 답이 왜 사라지는지(약속이 안 풀리는지, 기다리던 작업이 버려지는지)는 가르지 않았다.
   다른 레이아웃에서 돌아온 사본이 첫 그리기 전에 부른 호출은 시계도 울리지 않아 이 상한이 닿지 않는다
-  ([플랫폼](herdr-mod-platform.md)). 열리자마자 읽는 Log panel, Commit panel, VCS widget 블록은 6초(`FIRST_LOOK`)
-  뒤에도 끝나지 않은 첫 읽기를 한 번 다시 하므로, 그런 왕복 뒤 6초쯤 비어 있다. 한 누름이 다른 팝업을
+  ([플랫폼](herdr-mod-platform.md)). 그래서 열리자마자 읽는 패널(Log panel, Commit panel, VCS widget 블록,
+  Files panel)은 첫 읽기를 타이머(`cx.timer.after(0)`)에서 시작해 그 틈을 피한다. Log panel, Commit panel,
+  VCS widget 블록은 6초(`FIRST_LOOK`) 뒤에도 끝나지 않은 첫 읽기를
+  한 번 다시 하는 안전망을 두어, 타이머에서 시작한 읽기마저 답을 잃는 다른 계기가 있으면 그때 6초쯤 빈다.
+  시계도 `FIRST_LOOK`도 없는 Files panel은 그런 계기에 답이 올 때까지 스켈레톤이다. Log panel과 VCS widget
+  블록은 `init`의 첫 읽기 타이머와 `render`의 `catchUp`이 둘 다 0 ms 타이머를 걸고, 같은 지연의 두 타이머가
+  어느 순서로 울릴지는 정해져 있지 않다. 그래서 둘 다 울릴 때 폴더를 이미 맡았는지 다시 보아, 어느 쪽이 먼저
+  울려도 두 번 읽지 않는다. Commit panel의 `render`는 첫 이동에서 읽지 않는다. Files panel은 `init`에서 폴더를
+  맡아, 첫 그리기 전에 포커스가 옮겨 가지 않았으면 `render`가 타이머를 걸지 않는다. 옮겨 갔으면 첫 읽기 타이머가
+  그 이동을 먼저 맡을 수 있고 그때 `render`의 타이머는 할 일이 없으므로, 첫 읽기 타이머가 다시 그린다.
+  `first-reads.test.mjs`가 소스에서 `init`에서 읽는(`refresh`나 `this.load`를 부르는) 패널이 타이머의 콜백
+  안에서만 읽고 그중 하나가 0 ms인지 본다(타이머 호출의 인자 자리에서 부른 읽기는 곧바로 읽는 것으로 친다). 다른
+  이름의 읽기와 부품이 자기 `init`에서 띄우는 읽기는 보지 않는다. 한 누름이 다른 팝업을
   닫으며 VCS widget 팝업을 여는 경우도 같은 틈이라, 이 팝업은 첫 읽기를 타이머(`cx.timer.after(0)`)에서
   시작하고 6초 뒤에도 한 번도 읽지 못했으면 한 번 다시 읽는다. 자기 팝업이 열린 채 위젯을 누르면 팝업을
   닫기만 하고 새로 열지 않는다(`popup-press.js`). 팝업의 답이 그 누름보다 먼저 위젯에 닿을 수 있어, 답이
@@ -1576,7 +1587,7 @@ mods/git-tools`가 통과한다(그 명령이 없으면 skip으로 적는다). `
   화면들은 첫 읽기를 타이머(`cx.timer.after(0)`)에서 시작하고, 6초 뒤에도 한 번도 읽지 못했으면 한 번 다시
   읽는다(`FIRST_LOOK`). 읽는 중 표시는 `readTurns`라 답 없는 읽기가 새로고침을 막지 않고, 늦게 온 옛 답은
   먼저 보인 새 답을 덮지 않는다. 새로고침이 없는 리비전의 저장소 탭은 트리를 한 번 보이면 뒤에 온 답을
-  버려, 사람이 연 폴더를 다시 접지 않는다. `space-tab-reads.test.mjs`가 소스에서 `init`의 `this.load(`가 모두
+  버려, 사람이 연 폴더를 다시 접지 않는다. `first-reads.test.mjs`가 소스에서 `init`의 `this.load(`가 모두
   타이머 안에 있는지, `cx.timer.after(0)`과 `FIRST_LOOK` 타이머가 읽는지, `readTurns`로 읽기 순번을 받는지
   본다. 동작 자체는 node로 잡을
   이음매가 없어 실제 창에서 확인한다. 타이머에서 시작한 첫 읽기마저 답을 잃는 다른 계기가 있으면 그 탭은

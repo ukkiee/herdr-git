@@ -1573,7 +1573,7 @@ out adapters (`makeGit`, the locks, the bus) directly; an out adapter never impo
 screen. A file's name is unique across the folders, so the rest of this brief names files
 alone. Every `*.test.mjs` sits beside the module it tests; one that reads several
 files sits with them (`commit-move`, `commit-press` in `adapters/in/panels/`;
-`screen-fields`, `space-tab-reads`, `tab-storage`, `ui-ids` in `adapters/in/shared/`).
+`first-reads`, `screen-fields`, `tab-storage`, `ui-ids` in `adapters/in/shared/`).
 
 ```text
 mods/git-tools/
@@ -4380,3 +4380,8 @@ and `b.txt` and a new file `c.txt`)
 272. In Commit details of an older commit, stage a change to one of its files and pick
      Revert Selected Changes on it: the error strip says `Staged changes to <file> would go
      into the revert commit: unstage or commit them first.`, and nothing changes.
+273. With a repository's terminal focused, switch to another layout and back
+     (`herdr-app do layout.switch '{"name":"main"}'`, then `'{"name":"git-tools"}'`): the Log
+     panel, the Commit panel and the VCS widget fill in within about 2 s, three times in a row.
+     With Files picked in the right panel, do the same round trip: the focused repository's
+     tree fills in without another click.

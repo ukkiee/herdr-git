@@ -331,6 +331,9 @@ git update-ref -d refs/git-tools/deleted-branches
   않습니다.
 - **git-tools 탭의 저장소**는 그 탭이 자기를 기록한 뒤에야(열릴 때나 포커스를 받을 때) 패널이
   따릅니다. 그 전에는 space의 폴더를 따릅니다.
+- **git-tools 탭이 보이거나 옆에 둔 Diff pane에 포커스가 있으면 Herdr 상태 바에서 브랜치가
+  빠집니다.** Herdr는 포커스된 pane의 터미널에서 브랜치를 읽는데, 이 pane들에는 터미널이
+  없습니다. VCS 위젯은 그 화면이 보이는 저장소의 브랜치를 계속 보여 줍니다.
 - **다른 레이아웃에서 돌아오면** Log panel, Commit panel, VCS 위젯이 6초쯤 비어 있을 수
   있습니다.
 - **메뉴 막대 메뉴가 없습니다.** Git 메뉴는 VCS 작업 팝업(`cmd-shift-v`)이고, **Commit panel이나

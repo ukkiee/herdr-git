@@ -9,7 +9,7 @@ Git tools for the Herdr desktop app, built as a Herdr mod.
 - `docs/adr/`: decisions that are hard to reverse.
 - `docs/herdr-mod-platform.md`: observed limits of the Herdr mod platform that the design relies on.
 - `RECIPE.md`: what the build does, screen by screen.
-- `README.md`, `README.ko.md`: install and use, in English and Korean. Change them together: `tools/docs.test.mjs` fails when their sections, or the numbers in a section, differ.
+- `README.md`, `README.ko.md`: install and use, in English and Korean. Change them together: `tools/docs.test.mjs` fails when they have a different number of sections, or when a section holds other numbers than the one in the same place in the other file.
 - `CONTRIBUTING.md`: read before committing. The docs a behavior change updates with it, commit titles, the pull request template.
 
 ## Working here

@@ -783,8 +783,9 @@ function skeletonPiece(p, t) {
   return cell.child(shape.h(s.height).rounded(round).bg(t.muted));
 }
 
-// tr: a t (i18n.js), for a call outside the screen's own (see speakAs).
-export const notRepository = (folder, tr) => words(tr)("ui.notRepository", { folder: folder || words(tr)("ui.thisFolder") });
+// tr: a t (i18n.js), for a call outside the screen's own (see speakAs). gone: the folder
+// itself isn't there (git-root.js repoRoot's gone).
+export const notRepository = (folder, tr, { gone = false } = {}) => words(tr)(gone ? "ui.folderGone" : "ui.notRepository", { folder: folder || words(tr)("ui.thisFolder") });
 
 // Text that is as tall as it needs, up to maxHeight, and scrolls past that. The area
 // that scrolls is a plain overflow_y_scroll() with its bar laid over it:

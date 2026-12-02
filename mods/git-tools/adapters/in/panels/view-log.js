@@ -233,6 +233,7 @@ export default class LogView {
     // The commit menus' edit facts kept per commits picked and refs' state (facts-cache.js).
     this.facts = factsCache();
     this.lost = false; // finding the repository failed (not "not a repository"): the poll asks again
+    this.missing = false; // with notRepo: the folder itself isn't there (the notice's words)
     this.finding = readTurns(); // the searches for the shown folder's repository (refresh)
     this.polls = readTurns(); // the poll's look at the refs
     this.catching = oneTimer(); // render's catchUp, one timer at a time
@@ -600,7 +601,7 @@ export default class LogView {
     const { folder, on } = this.where(), context = this.contextKey();
     if (context !== this.context) {
       const left = this.context, kept = this.remember();
-      this.context = context; this.error = null; this.writeError = null; this.notRepo = false; this.read = false;
+      this.context = context; this.error = null; this.writeError = null; this.notRepo = false; this.missing = false; this.read = false;
       this.lost = false; this.lostMark = null; this.jumpTurn++;
       this.finding.drop();
       this.setRepo(null, cx);
@@ -625,7 +626,7 @@ export default class LogView {
         }
         if (this.lost && this.lostMark != null && this.errorMark === this.lostMark) this.error = null;
         this.lost = false; this.lostMark = null;
-        this.notRepo = !top.ok;
+        this.notRepo = !top.ok; this.missing = Boolean(top.gone);
         if (!top.ok) { this.setRepo(null, cx); this.error = null; this.deleted = null; return; }
         if (top.root !== this.repo?.root || on !== this.repo?.on) this.setRepo({ git, root: top.root, on, folder }, cx);
         // The same repository (recalled, or found again): its watch, if none goes yet.
@@ -734,6 +735,9 @@ export default class LogView {
   // call and nothing is redrawn. A repository that couldn't be found, or whose search
   // never answered, is looked for again; a details read or a next batch of the list that
   // failed is read again, and so are branches or a list whose first read never answered.
+  // A failed look at the refs asks for the repository once more before it says anything:
+  // one gone from under the panel (a worktree removed) shows its notice (refresh), not the
+  // failed read's words, which for a folder that isn't there only say git "cannot run".
   poll(cx) {
     // The widget's read is its own: one the host refuses costs this poll nothing.
     if (this.drawsWidget() && this.shown()) each(() => this.widget.refresh(cx));
@@ -754,9 +758,11 @@ export default class LogView {
     this.stale = false;
     cx.spawn(async (cx) => {
       const r = await readRefsState(repo.git, repo.root);
+      const top = r.ok ? null : await repoRoot(repo.git, repo.root);
       const used = this.polls.use(turn), last = this.polls.end(turn);
       if (repo !== this.repo || !used) return;
-      if (!r.ok) {
+      if (top?.notRepo) { if (!this.finding.busy()) this.refresh(cx); }
+      else if (!r.ok) {
         // git or the machine can't be reached: say so, try again on the next poll. Set even
         // when the strip has these words already (from a failed Restore, say), so its mark
         // moves on and the strip is this read's now.
@@ -929,7 +935,7 @@ export default class LogView {
           .child(spacer())
           .child(iconButton("log-refresh", "refresh", t, { title: this.t("log.refresh"), busy: this.finding.busy() && this.read, onClick: (_e, cx) => this.refresh(cx) }))
           .when(!this.fixed, (el) => el.child(iconButton("log-hide", "x", t, { title: this.t("log.hide"), onClick: () => toggleLogPanel() }))))
-        .child(div().flex_1().min_h(0).child(this.notRepo ? notice(notRepository(this.folder, this.t), t) : !this.read ? skeleton(t, undefined, this.listSize ??= skeletonSize("log-panel-wait")) : notice("", t)));
+        .child(div().flex_1().min_h(0).child(this.notRepo ? notice(notRepository(this.folder, this.t, { gone: this.missing }), t) : !this.read ? skeleton(t, undefined, this.listSize ??= skeletonSize("log-panel-wait")) : notice("", t)));
     const gone = this.deleted && sameRepo(this.deleted.repo, this.repo) ? this.deleted : null;
     // Any write on this repository (or this panel's elsewhere): its name over a moving bar.
     const writing = this.repo ? this.writeBlock() : null;

@@ -674,8 +674,8 @@ dialog's own (`openDialog` in its file).
   the layout kept, with no icon or ▾, and the block isn't resized; outside a repository,
   or where there is no folder, it then shrinks to 4px. When the app starts there is no
   folder until Herdr has read its spaces: while the layout a folder would come from is
-  still loading (`machines()`: the active space's machine, or any machine before a space
-  is active), no folder is not taken as an answer and the bar stays at its width until
+  still loading (`machines()`: the active space's machine; before a space is active, any
+  machine, or none listed yet), no folder is not taken as an answer and the bar stays at its width until
   the folder comes. Moving to another folder does the same until that folder's
   first answer (read once the folder has stayed the focused one 500 ms), except for the 8
   folders it last left: those show what they showed
@@ -1576,7 +1576,7 @@ The files sit in folders by role, ports and adapters. Imports go `adapters/in` �
 out adapters (`makeGit`, the locks, the bus) directly; an out adapter never imports a
 screen. A file's name is unique across the folders, so the rest of this brief names files
 alone. Every `*.test.mjs` sits beside the module it tests; one that reads several
-files sits with them (`commit-move`, `commit-press` in `adapters/in/panels/`;
+files sits with them (`commit-move`, `commit-press`, `vcs-widget-start` in `adapters/in/panels/`;
 `first-reads`, `screen-fields`, `tab-storage`, `ui-ids` in `adapters/in/shared/`).
 
 ```text
@@ -3436,7 +3436,7 @@ Each line is one check: do what it says, see what follows.
 **Offline**
 
 1. Run `bun layout.test.mjs` and `bun install.test.mjs` at the root, `bun <file>` for
-   every `*.test.mjs` in `mods/git-tools` (76 files), `bun tools/gen-icon-theme.test.mjs`
+   every `*.test.mjs` in `mods/git-tools` (77 files), `bun tools/gen-icon-theme.test.mjs`
    and `bun tools/docs.test.mjs`: each exits 0 and prints `ok` (`docs: pass` for the last; the
    icon theme's after `skip: …` unless `ICON_THEME_SOURCE` is set). `node layout.test.mjs`
    and `node install.test.mjs` pass too: the install runs on node.

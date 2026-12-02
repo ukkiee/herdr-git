@@ -8,7 +8,8 @@
 // Git button (layout.mjs, props.view "vcs-widget"): the default export below. Elsewhere
 // the Log panel draws it at the left end of the Commit list's toolbar (view-log.js).
 // Both make a VcsWidget part with a host:
-//   where() → { folder, on }      the folder it follows (ui.js location)
+//   where() → { folder, on, loading? }  the folder it follows (ui.js location); loading: none
+//                                 yet because Herdr is still reading the layout it would come from
 //   bus, lang, t, locks           as main.js sets them on a screen
 //   setBusy(work, cx, repo)       the write lock (ui.js takeWrite), as the panels have it
 //   noteDeleted(repo, deleted)?   a branch deleted from the popup (the Log panel's Restore notice)

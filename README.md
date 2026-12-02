@@ -48,9 +48,14 @@ and `mods/git-tools/` into the app home. `install.mjs` doesn't run, so:
 - **The layout is the same on every OS.** It is built from the `main` layout of the Herdr
   version named in its `cloned_from`.
 - **There is no Git button.** The VCS widget sits in the Log panel's toolbar, and
-  `cmd-shift-g` or the Commit panel's toolbar shows the Log panel.
+  `cmd-shift-g` or the Commit panel's toolbar shows the Git panel.
 - **The keys aren't added.** Add the `layout:git-tools` section of this repository's
   `keys.json` to yours.
+- **Adding it again doesn't replace what you have.** Herdr keeps your `git-tools` layout
+  and mod and puts the new ones beside them under other names. A copy from before the Git
+  panel keeps the Log panel alone, with the Git console as a space tab; to get the Git
+  panel, run `node install.mjs`, or replace your `layouts/git-tools.json` and
+  `mods/git-tools/` with this repository's.
 
 Running `node install.mjs` later rebuilds the layout from your own `main`.
 
@@ -59,7 +64,7 @@ Running `node install.mjs` later rebuilds the layout from your own `main`.
 | key | does |
 |---|---|
 | `cmd-k` | opens the Commit panel, with the keys going to its list |
-| `cmd-shift-g` | shows or hides the Log panel |
+| `cmd-shift-g` | shows or hides the Git panel |
 | `cmd-shift-v` | opens the VCS Operations popup (while the Commit panel or the Log panel shows) |
 
 All three work only in the `git-tools` layout. A key you already use for something else is
@@ -117,7 +122,10 @@ git update-ref -d refs/git-tools/deleted-branches
   - A search box finds files by part of their path. Press a file for a read-only preview.
   - Right-click a row for Copy Path and Copy Relative Path, plus Show Diff on a changed
     file and Reveal in Finder on macOS for a space on this computer.
-- **Log panel** (under the work area; the Git button beside Changes, `cmd-shift-g`)
+- **Git panel** (under the work area; the Git button beside Changes, `cmd-shift-g`): a
+  **Log** tab and a **Console** tab, and Hide. The tab behind keeps its place, and the Log
+  tab reads nothing while Console is in front.
+- **Log panel** (the Git panel's Log tab)
   - Branch tree: current branch, then favorites, then by name. Checkout, new branch,
     merge, rebase, update, rename, compare, delete, deleted branches, fetch, favorites,
     My Branches.
@@ -224,10 +232,12 @@ the system language, restart Herdr. git's own messages are shown as git writes t
   repository at a revision, history up to a commit, Get from Revision or Branch. While
   one of these tabs has the focus, the panels show the repository it was opened on.
 - **New Worktree** from a branch, opened as a new space.
-- **Git console**: a tab with every git command git-tools ran that may change the
-  repository and its output (the start and the end of a long one), under a row for each
-  day, with passwords and tokens in URLs shown as `***`. An error strip has View in
-  Console when the console has that failure.
+- **Git console**: the Git panel's Console tab (a space tab in other layouts) with every
+  git command git-tools ran that may change the repository and its output (the start and
+  the end of a long one), under a row for each day, with passwords and tokens in URLs
+  shown as `***`. An error strip has View in Console when the console has that failure.
+  Clear All empties that console only: the log stays for the others and for View in
+  Console.
 
 ### Undo a rollback or a branch delete
 
@@ -447,7 +457,7 @@ the system language, restart Herdr. git's own messages are shown as git writes t
 
 - **In a space on another machine nothing watches the files**: a working file's diff
   reads again every 10 seconds while it is on screen.
-- **The Git button is on macOS only.** On Windows and Linux, show the Log panel with
+- **The Git button is on macOS only.** On Windows and Linux, show the Git panel with
   `cmd-shift-g` or the Commit panel's Git Log button; the VCS widget is at the left end of
   its toolbar.
 - **English and Korean only**, picked from the system with no switch.

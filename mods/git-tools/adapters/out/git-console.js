@@ -379,6 +379,14 @@ export function consoleRows(entries) {
   return rows;
 }
 
+// afterClear(entries, at) → the records a console shows after its Clear All: those newer than
+// `at` (the newest record's time when it was pressed, ms), in their order. Clear All hides
+// lines on that console only and leaves the log as it is: every console and View in Console
+// read it. at null: all of them.
+export function afterClear(entries, at) {
+  return at == null ? entries : entries.filter((e) => e.at > at);
+}
+
 // updateText(io, change, { tries? }) → { ok: true, text } | { ok: false, err }: writes
 // change(text) over the file's text. io: { read() → text | null, write(text, expected) }
 // where write refuses (rejects) when the file no longer holds `expected` (Herdr's

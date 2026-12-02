@@ -25,6 +25,7 @@
 //   toolbars:      { loaded, name, upstream (the cursor's local branch tracks one),
 //                  favoritable (the cursor is on a local or remote branch), writing,
 //                  deleteBlock, fixed (a Log tab on a chosen folder),
+//                  inPanel (the Log toolbar: the Log panel is a tab of the Git panel),
 //                  picked (the Log toolbar: how many commits the Commit list has picked),
 //                  repo (false while the panel has no repository yet: log-frame.js) }
 
@@ -172,7 +173,8 @@ const ITEMS = {
   "log.cherryPick": { key: "log.cherryPick", write: true, work: "pick.picking", when: (ctx) => (ctx.picked === 0 ? { text: "" } : null) },
   "log.displayOptions": { key: "log.displayOptions" },
   "log.goToHash": { key: "log.goToHash", when: noRepo },
-  "log.hide": { key: "log.hide", shown: (ctx) => !ctx.fixed },
+  // Not in a Log tab, nor in the Git panel, whose tab line has its own (view-panel-tabs.js).
+  "log.hide": { key: "log.hide", shown: (ctx) => !ctx.fixed && !ctx.inPanel },
 };
 
 // Order and separators. A branch row's menu depends on the row: a local branch, the

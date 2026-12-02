@@ -26,7 +26,10 @@
   표시, 바뀐 파일이 든 폴더의 점, 이름의 일부로 찾는 찾기 칸, 화살표·Enter·Esc 키, 줄의 우클릭
   메뉴(Show Diff, 경로 복사, Finder에서 보기)가 있다. 읽기는 `files-data.js`, 판단은
   `files-tree.js`가 한다.
-- **Log panel** (`view-log.js`): 작업 영역 아래 블록 `git-log`. 세 열은 각자의 파일이 그린다.
+- **Git panel**: 작업 영역 아래 stack `git-log`. Log panel과 Git console을 탭 두 개로 두고, stack 머리의
+  탭 줄(`view-panel-tabs.js`)이 둘 가운데 하나를 앞에 낸다. 어디로 열지, 어느 탭이 앞인지는
+  `git-panel.js`가 Herdr의 `layout()`으로 판단한다.
+- **Log panel** (`view-log.js`): Git panel의 첫 탭, 블록 `git-log-panel`. 세 열은 각자의 파일이 그린다.
   - **Branch tree** (`log-branches.js`): HEAD, Local, Remote, Tags. 각 단계마다 현재 → Favorite
     branch → 폴더 → 나머지 이름순으로 놓고, 세로 툴바와 우클릭 메뉴가 브랜치 동작을 연다.
   - **Commit list** (`log-list.js`, 위의 검색과 필터는 `log-filters.js`, 그래프·표시 옵션은
@@ -34,8 +37,8 @@
   - **Commit details** (`log-details.js`): 고른 커밋(여럿이면 합친 변경)의 파일 트리, 전체 메시지,
     그 커밋을 담은 브랜치, 커밋 줄과 파일 줄의 우클릭 메뉴.
   - 세 열의 메뉴와 툴바 항목은 모두 `log-menus.js`의 표에서 나온다.
-- **Git 버튼** (`view-log-button.js`): 탭 바의 Changes 버튼 오른쪽 블록 `git-log-button`. Log
-  panel을 보이고 숨긴다. macOS에서만 놓인다.
+- **Git 버튼** (`view-log-button.js`): 탭 바의 Changes 버튼 오른쪽 블록 `git-log-button`. Git
+  panel을 통째로 보이고 숨긴다(앞에 있던 탭은 그대로). macOS에서만 놓인다.
 - **VCS widget** (`view-vcs-widget.js`, 팝업은 `view-vcs-popup.js`): 현재 브랜치와 받을·보낼 커밋 수,
   분리된 HEAD의 해시, Operation in progress를 보인다. macOS에서는 Git 버튼 왼쪽 블록
   `git-vcs-widget`, 다른 OS에서는 Commit list 툴바 왼쪽 끝에 그린다. 누르면 위젯 바로 아래에
@@ -115,8 +118,8 @@
 - **space 탭**: 비교 탭 (`view-compare-files.js`의 작업 트리·로컬·버전 세 모드,
   `view-compare-branches.js`), 비교 탭이 여는 파일 diff와 읽기 전용 파일 (`compare-diff`,
   `compare-file`), 리비전의 저장소 (`view-revision-tree.js`), 여기까지의 기록 (`view-history-tab.js`),
-  Update Info tab (`view-update-info.js`), Git console (`view-console.js`). 같은 종류의 탭이
-  있으면 새로 열지 않고 바꾼다(`space-tabs.js`).
+  Update Info tab (`view-update-info.js`), Git panel이 없는 레이아웃의 Git console (`view-console.js`).
+  같은 종류의 탭이 있으면 새로 열지 않고 바꾼다(`space-tabs.js`).
 - **Diff tab** (`view-diff.js`): 파일 하나의 통합 diff를 줄마다 그리는 space의 탭. 작업 파일의
   탭은 파일을 따라간다.
 - **창**: Rollback dialog (`view-rollback.js`), Restore dialog (`view-restore.js`), Push dialog
@@ -162,11 +165,11 @@ mods/git-tools/
 | `core/app` | `git-operation.js`, `git-conflict.js`, `git-blocked.js`, `git-smart-stash.js`, `git-smart.js`, `git-stash.js`, `git-reset.js`, `git-rewrite.js`, `git-changes.js`, `git-remote.js`, `git-refs.js`, `git-compare.js`, `git-revision.js`, `git-worktree.js`, `git-heads.js`, `git-patch.js` | Operation in progress 읽기와 merge·rebase·cherry-pick·revert의 실행·판정, 충돌 파일 쓰기, Smart operation(길을 막는 파일과 막힘을 알리는 checkout, 변경을 넣어 두는 stash와 멈춘 요청의 표식, 강제 checkout과 종류별 요청), stash, reset과 하드 전 기록, 히스토리 다시 쓰기, 파일 단위 되돌리기·체리픽, pull·업데이트, 태그·이름 변경·원격, 비교·패치·가져오기, 리비전의 파일과 하위 커밋, 새 워크트리, VCS widget이 보일 브랜치, 로컬 변경의 패치와 패치 적용 |
 | `core/i18n` | `i18n.js`, `messages-*.js` | 언어 판정과 문장(`translator`, `sentence`, `formatTime`, `formatDay`), 영역마다 하나인 문구 표 |
 | `adapters/out` | `git.js`, `git-console.js`, `clock.js`, `folder-watch.js`, `app-files.js`, `bus.js`, `lock.js`, `files-data.js` | git 실행기(`makeGit`, `PARALLEL`, `recordWith`, `inConsole`), 콘솔 기록의 꼴과 자격 증명 가림, 사본의 git 시계, 폴더 감시와 그 취소, 앱 홈 `git-tools` 폴더의 기록·설정 파일, 버스와 잠금 값, Files panel의 폴더 읽기(`sh`, Windows는 PowerShell)와 git 표시 |
-| `adapters/in/panels` | `view-commit.js`, `commit-form.js`, `commit-stash-tab.js`, `view-log.js`, `log-branches.js`, `log-list.js`, `log-details.js`, `log-filters.js`, `log-pick.js`, `log-rewrite.js`, `view-files.js`, `view-vcs-widget.js`, `view-log-button.js` | 레이아웃 블록의 화면: Commit panel(양식, Stash 탭), Log panel(Branch tree, Commit list, Commit details, 필터, Cherry-Pick·Revert와 히스토리 편집 처리), Files panel, VCS widget, Git button |
-| `adapters/in/tabs` | `view-diff.js`, `view-console.js`, `view-compare-files.js`, `view-compare-branches.js`, `view-revision-tree.js`, `view-history-tab.js`, `view-update-info.js`, `view-icon-sheet.js` | 탭 화면: Diff tab, Git console, 비교 탭, 리비전의 저장소 보기, 기록, Update Info tab, Icon sheet |
+| `adapters/in/panels` | `view-commit.js`, `commit-form.js`, `commit-stash-tab.js`, `view-log.js`, `log-branches.js`, `log-list.js`, `log-details.js`, `log-filters.js`, `log-pick.js`, `log-rewrite.js`, `view-files.js`, `view-vcs-widget.js`, `view-log-button.js`, `view-panel-tabs.js` | 레이아웃 블록의 화면: Commit panel(양식, Stash 탭), Log panel(Branch tree, Commit list, Commit details, 필터, Cherry-Pick·Revert와 히스토리 편집 처리), Files panel, VCS widget, Git button, Git panel의 탭 줄 |
+| `adapters/in/tabs` | `view-diff.js`, `view-console.js`, `view-compare-files.js`, `view-compare-branches.js`, `view-revision-tree.js`, `view-history-tab.js`, `view-update-info.js`, `view-icon-sheet.js` | 탭 화면: Diff tab, Git console(Git panel의 탭 블록이기도 하다), 비교 탭, 리비전의 저장소 보기, 기록, Update Info tab, Icon sheet |
 | `adapters/in/dialogs` | 나머지 `view-*.js`(34개) | 대화상자와 팝업. 팝업은 `view-menu.js`, `view-vcs-popup.js`, `view-vcs-ops.js`, `view-go-to-hash.js`, `view-checkout-ref.js` |
 | `adapters/in/shared` | `ui.js`, `serve-actions.js`, `space-tabs.js` | `ui.js`: 저장소 찾기, 행·버튼·체크박스, 보이는 행만 그리는 `WindowedList`, 창과 메뉴 열기, 툴팁(`tip`), Progress bar, 로딩 스켈레톤(`skeleton`), `uiGlyph`·`iconButton`, 쓰기 잠금과 창 요청의 화면 쪽, git-tools 탭의 저장소 기록, 실패 띠의 "콘솔에서 보기". 창이 패널에 요청하는 쓰기의 표(`SERVE_ACTIONS`), 종류마다 하나인 space 탭 |
-| `adapters/in/logic` | `graph.js`, `read-turns.js`, `later.js`, `one-at-a-time.js`, `icon-theme.js`, `icon-theme-data.js`, `files-tree.js`, `editor-language.js`, `conflicts-model.js`, `merge-revisions-model.js`, `log-menus.js`, `log-frame.js`, `log-select.js`, `log-options.js`, `vcs-ops.js`, `ui-icons.js`, `pick-notes.js`, `ui-size.js`, `focus-repo.js`, `let-go.js`, `skeleton.js`, `recent.js`, `popup-press.js`, `hand-over.js`, `diff-colors.js`, `diff-syntax.js`, `facts-cache.js`, `diff-popup.js`, `shared-text.js` | 화면 쪽 순수 계산과 데이터: 그래프 배치, 되풀이하는 읽기의 차례, 타이머·작업으로 미룬 일과 머문 폴더 판정, 한 번에 하나만 도는 느린 읽기, 아이콘 고르기와 생성한 아이콘 규칙, Files panel의 줄·표시·찾기 순위·키, 미리보기의 구문 색, 두 충돌 창이 보일 것과 켜질 것, Log panel의 메뉴·툴바 표, Log panel이 저장소를 찾는 동안 그릴 칸과 옮김이 보이는 저장소 안인지, 여러 커밋 고르기, 그래프·표시 옵션 값, VCS Operations popup의 항목, UI icon 대응, Cherry-Pick·Revert 결과의 알림, 메뉴 너비·팝업 자리·창이 자리를 채우는지·위젯 블록 폭, 패널이 따를 저장소와 탭 기록, 닫히는 화면이 쥔 데이터 비우기, 로딩 스켈레톤의 행과 조각 자리, 떠난 폴더의 기억(최근 N개)과 Commit list의 첫 묶음, 팝업을 닫은 누름과 여는 누름 가르기, 여는 쪽이 읽은 것을 팝업에 넘기기, Diff tab의 행 색과 구문 색, 커밋 메뉴가 읽은 편집 사실의 기억, Diff popup의 여는 값과 나가는 길, 공유 값에 싣는 실패 글(자격 증명 가림과 4,000자 자르기)과 화면에 보이는 git 글의 자격 증명 가림 |
+| `adapters/in/logic` | `graph.js`, `read-turns.js`, `later.js`, `one-at-a-time.js`, `icon-theme.js`, `icon-theme-data.js`, `files-tree.js`, `editor-language.js`, `conflicts-model.js`, `merge-revisions-model.js`, `log-menus.js`, `log-frame.js`, `log-select.js`, `log-options.js`, `vcs-ops.js`, `ui-icons.js`, `pick-notes.js`, `ui-size.js`, `focus-repo.js`, `let-go.js`, `skeleton.js`, `recent.js`, `popup-press.js`, `hand-over.js`, `diff-colors.js`, `diff-syntax.js`, `facts-cache.js`, `diff-popup.js`, `shared-text.js`, `git-panel.js` | 화면 쪽 순수 계산과 데이터: 그래프 배치, 되풀이하는 읽기의 차례, 타이머·작업으로 미룬 일과 머문 폴더 판정, 한 번에 하나만 도는 느린 읽기, 아이콘 고르기와 생성한 아이콘 규칙, Files panel의 줄·표시·찾기 순위·키, 미리보기의 구문 색, 두 충돌 창이 보일 것과 켜질 것, Log panel의 메뉴·툴바 표, Log panel이 저장소를 찾는 동안 그릴 칸과 옮김이 보이는 저장소 안인지, 여러 커밋 고르기, 그래프·표시 옵션 값, VCS Operations popup의 항목, UI icon 대응, Cherry-Pick·Revert 결과의 알림, 메뉴 너비·팝업 자리·창이 자리를 채우는지·위젯 블록 폭, 패널이 따를 저장소와 탭 기록, 닫히는 화면이 쥔 데이터 비우기, 로딩 스켈레톤의 행과 조각 자리, 떠난 폴더의 기억(최근 N개)과 Commit list의 첫 묶음, 팝업을 닫은 누름과 여는 누름 가르기, 여는 쪽이 읽은 것을 팝업에 넘기기, Diff tab의 행 색과 구문 색, 커밋 메뉴가 읽은 편집 사실의 기억, Diff popup의 여는 값과 나가는 길, 공유 값에 싣는 실패 글(자격 증명 가림과 4,000자 자르기)과 화면에 보이는 git 글의 자격 증명 가림, Git panel의 꼴과 앞에 있는 탭·여는 길 |
 
 저장소 루트에는 레이아웃 변환 `layout.mjs`, 설치 `install.mjs`, 키 `keys.json`, 린트 설정
 `.oxlintrc.json`이 있고, `tools/`에 아이콘 생성기 `gen-icon-theme.mjs`와 검사 스크립트가 있다. 각 모듈의 책임과 함정은 그 파일의 머리 주석에 있다.
@@ -276,7 +279,7 @@ mods/git-tools/
     인자뿐이다: `changed`, 창의 요청과 답, `console`(콘솔 기록이 늘었다), `log-options`(그래프·표시
     옵션을 바꿨다), `rewrite-target`(픽스업·스쿼시 대상 커밋, 메시지는 받는 쪽이 읽는다),
     `commit-focus`(Commit panel을 열었다, 그 space를 보이는 창의 패널이 목록에 포커스를 준다),
-    `console-end`(실패 띠의 "콘솔에서 보기"가 콘솔 탭을 골랐다, 콘솔 화면이 기록을 다시 읽고 끝을 보인다). 큰 글은
+    `console-end`(Git Console이나 실패 띠의 "콘솔에서 보기"가 콘솔을 앞에 냈다, 콘솔 화면이 기록을 다시 읽고 끝을 보인다). 큰 글은
     싣지 않는다. Merge Revisions dialog가 저장할 결과 글은 그 머신의 임시 파일
     `git-tools-result.XXXXXXXX`(이 컴퓨터는 앱 홈의 `git-tools` 폴더, 원격은 `$TMPDIR`나 `/tmp`,
     권한 0600)에 쓰고 요청에는 경로만 담는다. 패널은 저장한 뒤 그 파일을 지운다.
@@ -346,6 +349,9 @@ mods/git-tools/
       실패로 끝나면 팝업이 새 창 위에 남는다. 이름은 탭과 함께 저장된다. 열쇠 없이 기록된 창은 화면이
       잡지 않으므로, 그때 이름이 없으면 없는 채로 남는다.
   - 대화상자·메뉴·Diff popup(overlay)과 root가 없는 화면(Git console, 레이아웃 블록)은 기록하지 않는다.
+    Git panel의 콘솔 블록은 props의 `panel`로 탭이 아님을 알린다(`focus-repo.js` `isTabScreen`). 콘솔은 원래
+    탭 화면이라, 표시가 없으면 블록이 그릴 때마다 자기 pane을 찾고, 포커스가 기록 없는 혼자인 git-tools
+    pane에 있으면 그것을 자기 것으로 기록할 수 있다.
     Diff popup이 떠 있는 동안 패널은 그 밑에서 포커스가 있던 창을 그대로 따른다. 콘솔
     탭에 포커스가 있으면 패널은 space 폴더를 따른다. 닫힌 창의 기록은 다음 기록 때 함께 지운다.
 - **떠난 폴더의 화면 기억**: Commit panel, Log panel, VCS widget, Files panel은 다른 폴더로 옮길 때
@@ -486,7 +492,16 @@ Herdr의 내장 `main` 레이아웃은 구조 변경을 받지 않는다. 그래
 - 같은 이유로 `panel-body`의 `files` 블록도 id를 두고 내용만 Files panel로 바꾼다. Git 버튼과
   달리 모든 OS에서 바꾼다.
 - `work` column은 크기를 조절할 수 없으므로, `work-body`를 새 column `git-work`로 감싸고 그
-  아래에 Log panel 블록 `git-log`(기본 320px, 숨김, 120~900px)를 넣는다.
+  아래에 Git panel stack `git-log`(기본 320px, 숨김, 120~900px)를 넣는다. 자식은 Log panel 블록
+  `git-log-panel`과 Git console 블록 `git-console`(props `panel: true`), header는 탭 줄을 그리는 git-tools
+  사본(`panel-tabs`, 28px)이다. Herdr의 내장 header(`"content": "tabs"`)는 자식을 "1" "2" 번호로만
+  그려 이름을 붙일 수 없다. 두 화면이 각자 같은 줄을 그리는 길보다 사본 하나가 짧다: 화면은 자기가
+  stack 안인지 몰라도 되고, 콘솔 탭과 옛 레이아웃에서 줄을 빼는 분기도 없다.
+- **stack은 옛 Log panel 블록의 id `git-log`를 그대로 쓴다.** `cmd-shift-g`(`layout.toggle:git-log`), Git
+  버튼, Commit panel의 Git Log 버튼이 이 id를 부르고, Herdr가 이 id로 저장한 높이·보임 상태는 노드가
+  블록에서 stack으로 바뀌어도 이어진다([플랫폼](herdr-mod-platform.md)). 갤러리로 받은 옛 파일은 Herdr가
+  다시 받을 때 덮지 않으므로 블록 그대로 남을 수 있다. 그래서 화면은 두 꼴을 다 읽는다(`git-panel.js`):
+  블록이면 탭 줄이 없고, Log panel이 자기 숨기기를 그리고, Git console은 space 탭으로 연다.
 - 탭 바 블록 `tabs`를 새 row `git-tabs`로 감싸고 오른쪽에 블록 `git-vcs-widget`(VCS widget,
   레이아웃의 처음 너비 240px)과 64px 블록 `git-log-button`(Git 버튼)을 차례로 둔다. 탭 바의 mod는
   Files와 Changes 버튼을 직접 그리고 다른 버튼을 받지 않기 때문이다. row가 탭 바의 높이를 받고 블록
@@ -1187,6 +1202,15 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   한 띠(Log panel의 띠 등)가 읽기·쓰기·검사 문장을 함께 받아 출처가 자리마다 갈리기 때문이다. `READ`
   읽기의 실패를 기록하지 않는 이유는, 종료 코드가 답인 읽기(`rev-parse --verify`, `merge-base --is-ancestor`,
   `config --get` 등)가 많고 주기 읽기가 같은 실패로 기록 파일을 거듭 다시 쓰기 때문이다.
+- **두 자리.** git-tools 레이아웃에서는 Git panel의 Console 탭(블록), 다른 레이아웃에서는 space마다 하나인
+  탭이다. Git Console과 "콘솔에서 보기"는 `ui.js` `showConsole` 하나로 간다: `git-panel.js` `showSteps`가
+  자리가 있다고 하면 콘솔 자식을 고르고(`layout.select`) stack을 보인 뒤(`layout.show`) `console-end`를
+  보내고, 없으면 탭을 고르거나 연다. 고르기를 먼저 하는 것은 숨은 부모를 보이며 자식을 고르는 앱 명령이
+  하나로 없어서다(Commit panel을 여는 `cmd-k`와 같다).
+- **모두 지우기는 화면에서만.** 기록 파일은 모든 space의 콘솔과 "콘솔에서 보기"가 함께 보므로 지우지 않는다.
+  누른 사본에서 그때 가장 새 기록의 시각보다 뒤의 기록만 보인다(`git-console.js` `afterClear`). 사본이 새로
+  시작하면(레이아웃 전환, 앱 재시작) 다시 다 보인다. 기록마다 시각을 단 것은 그 사본의 시계이고, 여러 사본이
+  거의 같은 때 쓴 기록은 순서가 섞일 수 있어 마지막 줄이 아니라 가장 큰 시각을 쓴다.
 
 ### VCS widget과 VCS Operations popup
 
@@ -1246,6 +1270,11 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   Commit details, Push dialog도 매핑된 이름(`%aN`)을 보여 주어 목록과 화면의 이름이 같다.
 - 작성자 목록은 팝업을 열 때 읽고, 저장소마다 마지막 목록을 8개 저장소까지 Log panel 사본의
   인스턴스에 둔다.
+- **Git console 뒤의 Log panel은 숨은 것과 같다.** stack의 뒤 자식도 사본이 살아 있고 타이머가 돈다.
+  그래서 `shown()`은 stack이 보이고 앞의 자식이 Log panel일 때만 참이고(`git-panel.js` `logInFront`),
+  그동안 10초 읽기·감시·다른 화면의 `changed`는 밀렸다는 표시만 남긴다. 앞으로 돌아온 첫 그림의
+  `catchUp`이 한 번 읽는다. 사본은 그대로라 돌아와도 스켈레톤 없이 보던 자리다. 판단은 쓸 때마다
+  `layout()`을 읽는다: 레이아웃 파일을 다시 쓴 직후 시작한 사본의 `init`은 바로 전 트리를 받을 수 있다.
 
 ### Diff tab
 

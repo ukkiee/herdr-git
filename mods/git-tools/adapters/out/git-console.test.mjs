@@ -4,7 +4,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
-import { consoleEntry, readEntries, appendEntries, consoleRows, updateText, keepEnds, cutMiddle, hideCredentials, hideEnds, OUTPUT_CHARS, LOG_BYTES } from "./git-console.js";
+import { consoleEntry, readEntries, appendEntries, consoleRows, afterClear, updateText, keepEnds, cutMiddle, hideCredentials, hideEnds, OUTPUT_CHARS, LOG_BYTES } from "./git-console.js";
 import { makeGit, inConsole } from "./git.js";
 import { push } from "../../core/app/git-push.js";
 import { remoteFailure } from "../../core/app/git-remote.js";
@@ -528,6 +528,23 @@ exit 1
   assert.ok(dialog.startsWith("pre-push check 1 of 80"));
   assert.match(dialog, /error: failed to push some refs/);
   assert.equal(inConsole(dialog), true);
+}
+
+// Clear All: only the records newer than the newest one when it was pressed show, with a
+// day row of their own; the log isn't touched. Nothing pressed: all of them.
+{
+  const day = Date.UTC(2026, 0, 5, 12);
+  const at = (h) => day + h * 3600_000;
+  const log = [
+    { id: "a", at: at(0), root: "/r", command: "git fetch", code: 0, output: "" },
+    { id: "b", at: at(1), root: "/r", command: "git push", code: 1, output: "rejected" },
+    { id: "c", at: at(2), root: "/r", command: "git pull", code: 0, output: "" },
+  ];
+  assert.deepEqual(afterClear(log, null), log);
+  assert.deepEqual(afterClear(log, at(1)).map((e) => e.id), ["c"]);
+  assert.deepEqual(afterClear(log, at(2)), []);
+  assert.deepEqual(consoleRows(afterClear(log, at(1))).map((r) => r.kind), ["day", "command"]);
+  assert.equal(log.length, 3);
 }
 
 console.log("ok");

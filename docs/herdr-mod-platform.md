@@ -30,6 +30,15 @@
 - **mod pane에는 폴더와 브랜치가 없다.** `panes()`의 mod pane에는 `pane`, `mod`, `tab`, `title`, `name`, `focused`, `zoomed`만 있고, mod pane이 자기 폴더를 알릴 명령이나 props도 없다(`tab.new`의 `folder`는 터미널 탭에만 쓰인다). [문서] `spaces()`의 `branch`는 그 space의 보이는 탭에서 포커스된 pane(없으면 첫 pane)의 터미널에서만 읽는다. `pane.split {mod}`는 새 pane에 포커스를 주고, `tab.new {mod}`는 mod pane 하나뿐인 탭을 보인다. [소스] 그래서 옆에 둔 Diff pane에 포커스가 있거나 git-tools 탭이 보이는 동안 `branch`가 `null`이고, Herdr 기본 상태 바(`workspace-status`)는 브랜치를 빼고 그린다. Herdr 기본 mod로 연 탭에서도 같았다. [실험: herdr-app 0.1.18, macOS]
 - space의 마지막 탭을 닫으면 space가 닫힌다고 보고, 탭을 바꿔 열 때는 새 탭을 먼저 열고 옛 탭을 닫는다. [미확인]
 - `space.new {folder, machine, name}`으로 mod가 다른 머신의 폴더에도 새 space를 연다. [문서]
+- **stack의 `header`는 구조체다**: `{content, height, position?, reveal?}`. 문자열 `"tabs"`는 `expected struct Header`로 거절된다. `{"content": "tabs"}`는 자식의 차례 번호("1", "2")만 그리고 노드의 `title`은 쓰지 않는다. [실험: herdr-app 0.1.18, macOS]
+- **mod header는 사본 하나다.** stack 크기 안에 stack 폭으로 그려지고, props는 레이아웃에 적은 것뿐이다(앞에 있는 자식 같은 값은 오지 않아 `layout()`으로 읽는다). stack을 숨기면 함께 숨는다. [실험]
+- `layout()`은 stack의 `active`와 `header`를 준다. `hidden: false`는 키가 없다. 알 수 없는 노드 필드(`"zzz": 1`)는 거절되지 않고, `title` 같은 필드는 `layout()`에 그대로 실려 온다. [실험]
+- mod가 부른 `layout.select`는 다음 그리기의 `layout()`에 보인다. 같은 호출 안에서 다시 읽으면 옛 값이다. [실험]
+- **저장된 상태는 노드 id로 붙는다.** `layouts/.state/<이름>.json`의 크기·숨김은 id로 기억돼, 같은 id의 블록을 stack으로 바꿔도 `size`·`hidden`이 이어진다. mod가 부른 `layout.show`·`resize`·`toggle`도 같이 저장되고, 파일의 값과 같아지면 그 항목이 빠진다. [실험]
+- 레이아웃 파일이 거절되면 `layouts/<이름>.error` 파일은 생기지 않았고, `herdr-app status`의 `errors`에 `layouts/<이름>.json was not applied: …`가 남았다. 그 레이아웃으로의 `layout.switch`는 `ok: true`였다. [실험: herdr-app 0.1.18]
+- **레이아웃 파일을 다시 쓴 직후 시작한 사본의 `init`에서 `layout()`이 바로 전 트리일 수 있다.** 판단은 `init`에서 읽어 두지 않고 쓸 때마다 읽는다. [실험]
+- macOS 화면이 잠겨 있어도 창은 새로 그려지고 `herdr-app shot`이 새 그림을 준다. [실험]
+- 사본 여럿이 함께 시작하는 동안 `cx.timer.after`가 예정보다 0.4~2.8초 늦게 불렸다. 화면 잠금 탓인지는 가르지 않았다. [관측]
 
 ## UI 부품
 

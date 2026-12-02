@@ -179,7 +179,7 @@
             },
             {
               "id": "git-log",
-              "type": "block",
+              "type": "stack",
               "hidden": true,
               "size": {
                 "px": 320
@@ -190,12 +190,39 @@
                 0,
                 8
               ],
-              "content": {
-                "mod": "git-tools",
-                "props": {
-                  "view": "log"
+              "header": {
+                "content": {
+                  "mod": "git-tools",
+                  "props": {
+                    "view": "panel-tabs"
+                  }
+                },
+                "height": 28
+              },
+              "active": "git-log-panel",
+              "children": [
+                {
+                  "id": "git-log-panel",
+                  "type": "block",
+                  "content": {
+                    "mod": "git-tools",
+                    "props": {
+                      "view": "log"
+                    }
+                  }
+                },
+                {
+                  "id": "git-console",
+                  "type": "block",
+                  "content": {
+                    "mod": "git-tools",
+                    "props": {
+                      "view": "console",
+                      "panel": true
+                    }
+                  }
                 }
-              }
+              ]
             }
           ]
         },

@@ -16,6 +16,7 @@ import { menuWidth, dialogFills, dialogRoom, MENU_CHECK, MENU_GAP } from "../log
 import { skeletonRows, skeletonCount, skeletonFills, skeletonSize, checkSize, HEIGHT as SKELETON_HEIGHT } from "../logic/skeleton.js";
 import { whereFocused, layoutLoading, noteOpened, registerTab, paneRename, ownPaneRename } from "../logic/focus-repo.js";
 import { anchorPane, popupOverlay } from "../logic/diff-popup.js";
+import { logInFront as logInFrontOf, showSteps } from "../logic/git-panel.js";
 import { watchSettled as watchFolderSettled } from "../../out/folder-watch.js";
 import { spawnOrUndo } from "../logic/later.js";
 import { inConsole } from "../../out/git.js";
@@ -133,13 +134,22 @@ const findNode = (node, id) => {
   return null;
 };
 
-// null when the shown layout has no Log panel (not the git-tools layout).
+// Whether the Git panel shows, whichever of its tabs is in front (an older git-tools layout:
+// the Log panel block). null when the shown layout has none (not the git-tools layout).
 export function logPanelShown() {
   const node = findNode(layout(), LOG_NODE);
   return node ? !node.hidden : null;
 }
 
+// Whether the Log panel itself shows: false behind the Git console (git-panel.js logInFront).
+export const logInFront = () => logInFrontOf(layout());
+
 export const toggleLogPanel = () => { run("layout.toggle", { id: LOG_NODE }); };
+
+// Show Git Log: the Git panel shown with the Log panel in front.
+export function showLogPanel() {
+  for (const s of showSteps(layout(), "log") ?? [{ name: "layout.show", args: { id: LOG_NODE } }]) run(s.name, s.args);
+}
 
 // Whether the shown layout has the tab bar's Git button (the git-tools layout on macOS).
 export const gitButtonPlaced = () => findNode(layout(), "git-log-button") !== null;
@@ -894,20 +904,28 @@ export function scrollText(id, text, t, { maxHeight, color } = {}) {
     .child(Scrollbar.vertical(id).absolute().inset_0());
 }
 
-// Shows the shown space's Git console tab, or opens one: the strip's link. The same tab
-// view-console.js openConsole finds (a tab named Console | 콘솔 whose only pane is ours);
-// written here because view-console.js imports this file.
-// A console tab that was scrolled up would keep showing older lines: the strip sends the
-// console screens CONSOLE_END, and they read the log again and show its end, where the
-// failed command is.
+// showConsole(tr): Git Console and the strip's View in Console. In the git-tools layout the
+// Git panel shows with the console in front (git-panel.js showSteps). Elsewhere (another
+// layout, an older git-tools one) the shown space's console tab is picked, or one opened:
+// one console per space, and a tab named Console | 콘솔 whose only pane is ours counts as
+// it, since a tab doesn't tell which screen its pane shows. tr: the t to name a new tab in.
+// A console that was scrolled up would keep showing older lines: the console screens are
+// sent CONSOLE_END, and they read the log again and show its end, where the newest command
+// is. A console just opened shows its end anyway.
 const CONSOLE_NAMES = new Set([consoleEn["console.title"], consoleKo["console.title"]]);
 export const CONSOLE_END = "console-end";
-function showConsole() {
+export function showConsole(tr) {
+  const steps = showSteps(layout(), "console");
+  if (steps) {
+    for (const s of steps) run(s.name, s.args);
+    broadcast({ type: CONSOLE_END });
+    return;
+  }
   const space = spaces().find((s) => s.active);
   const ours = new Set(panes().filter((p) => p.mod === MOD).map((p) => p.tab));
   const found = space?.tabs?.find((tab) => tab.panes === 1 && ours.has(tab.id) && CONSOLE_NAMES.has(tab.name));
   if (found) { run("tab.select", { id: found.id }); broadcast({ type: CONSOLE_END }); }
-  else run("tab.new", { name: words()("console.title"), mod: MOD, props: { view: "console" } });
+  else run("tab.new", { name: words(tr)("console.title"), mod: MOD, props: { view: "console" } });
 }
 
 // git's own words under a panel or inside a dialog, with a way to dismiss them.

@@ -1,0 +1,84 @@
+// bun mods/git-tools/adapters/in/logic/git-panel.test.mjs
+import assert from "node:assert/strict";
+import { gitPanel, logInFront, showSteps, panelTabs, PANEL_ID } from "./git-panel.js";
+
+const block = (id, view, extra = {}) => ({ id, type: "block", content: { mod: "git-tools", props: { view, ...extra } } });
+// The layout's work area with `git` under it, as layout() gives it (hidden: false has no key).
+const tree = (git) => ({ id: "root", type: "row", children: [{ id: "work", type: "column", children: [{ id: "git-work", type: "column", children: [{ id: "work-body", type: "row", children: [] }, git] }] }] });
+const stack = (extra = {}) => ({
+  id: PANEL_ID, type: "stack", size: { px: 320 },
+  header: { content: { mod: "git-tools", props: { view: "panel-tabs" } }, height: 28 },
+  active: "git-log-panel",
+  children: [block("git-log-panel", "log"), block("git-console", "console", { panel: true })],
+  ...extra,
+});
+
+// The stack: both children found by the screen they show, the one in front as the tree says.
+{
+  assert.deepEqual(gitPanel(tree(stack())), { id: PANEL_ID, stack: true, hidden: false, log: "git-log-panel", console: "git-console", active: "git-log-panel" });
+  assert.equal(gitPanel(tree(stack({ hidden: true }))).hidden, true);
+  assert.equal(gitPanel(tree(stack({ active: "git-console" }))).active, "git-console");
+  // No active in the tree: the first child is in front.
+  const { active: _active, ...plain } = stack();
+  assert.equal(gitPanel(tree(plain)).active, "git-log-panel");
+  // Children found by their screen, not their ids or order.
+  const moved = stack({ active: "b", children: [block("b", "console", { panel: true }), block("a", "log")] });
+  assert.deepEqual(gitPanel(tree(moved)), { id: PANEL_ID, stack: true, hidden: false, log: "a", console: "b", active: "b" });
+  // Another mod's child is no screen of ours.
+  const foreign = stack({ children: [block("git-log-panel", "log"), { id: "git-console", type: "block", content: { mod: "other", props: { view: "console" } } }] });
+  assert.equal(gitPanel(tree(foreign)).console, null);
+}
+
+// An older git-tools layout: the Log panel is the block itself. Other layouts: nothing.
+{
+  const old = { id: PANEL_ID, type: "block", hidden: true, size: { px: 320 }, content: { mod: "git-tools", props: { view: "log" } } };
+  assert.deepEqual(gitPanel(tree(old)), { id: PANEL_ID, stack: false, hidden: true, log: PANEL_ID, console: null, active: null });
+  assert.equal(gitPanel({ id: "root", type: "row", children: [] }), null);
+  assert.equal(gitPanel(null), null);
+  assert.equal(gitPanel(undefined), null);
+}
+
+// logInFront: the Log panel reads only while it shows. Behind the console it doesn't.
+{
+  assert.equal(logInFront(tree(stack())), true);
+  assert.equal(logInFront(tree(stack({ active: "git-console" }))), false);
+  assert.equal(logInFront(tree(stack({ hidden: true }))), false);
+  assert.equal(logInFront(tree(stack({ hidden: true, active: "git-console" }))), false);
+  const old = (hidden) => tree({ id: PANEL_ID, type: "block", ...(hidden ? { hidden } : {}), content: { mod: "git-tools", props: { view: "log" } } });
+  assert.equal(logInFront(old(false)), true);
+  assert.equal(logInFront(old(true)), false);
+  assert.equal(logInFront({ id: "root", children: [] }), null, "no Log panel in this layout");
+  // A stack without a Log child: no Log panel.
+  assert.equal(logInFront(tree(stack({ children: [block("git-console", "console", { panel: true })], active: "git-console" }))), null);
+}
+
+// showSteps: pick the child, then show the stack. Old block: show only. No place: null.
+{
+  assert.deepEqual(showSteps(tree(stack({ hidden: true })), "console"), [
+    { name: "layout.select", args: { stack: PANEL_ID, child: "git-console" } },
+    { name: "layout.show", args: { id: PANEL_ID } },
+  ]);
+  assert.deepEqual(showSteps(tree(stack({ active: "git-console" })), "log"), [
+    { name: "layout.select", args: { stack: PANEL_ID, child: "git-log-panel" } },
+    { name: "layout.show", args: { id: PANEL_ID } },
+  ]);
+  const old = tree({ id: PANEL_ID, type: "block", hidden: true, content: { mod: "git-tools", props: { view: "log" } } });
+  assert.equal(showSteps(old, "console"), null, "an older layout: the console opens as a space tab");
+  assert.deepEqual(showSteps(old, "log"), [{ name: "layout.show", args: { id: PANEL_ID } }]);
+  assert.equal(showSteps({ id: "root", children: [] }, "console"), null, "another layout");
+  assert.equal(showSteps({ id: "root", children: [] }, "log"), null);
+  assert.equal(showSteps(tree(stack({ children: [block("git-log-panel", "log")] })), "console"), null, "a stack without a console");
+}
+
+// panelTabs: the Log tab, then the console's, and which is in front.
+{
+  assert.deepEqual(panelTabs(tree(stack({ active: "git-console" }))), {
+    id: PANEL_ID, tabs: [{ id: "git-log-panel", view: "log" }, { id: "git-console", view: "console" }], active: "git-console",
+  });
+  const moved = stack({ active: "a", children: [block("b", "console", { panel: true }), block("a", "log")] });
+  assert.deepEqual(panelTabs(tree(moved)).tabs.map((t) => t.view), ["log", "console"]);
+  assert.equal(panelTabs(tree({ id: PANEL_ID, type: "block", content: { mod: "git-tools", props: { view: "log" } } })), null);
+  assert.equal(panelTabs(null), null);
+}
+
+console.log("git-panel ok");

@@ -305,22 +305,25 @@ export default class CommitView {
     let held = false, used = false;
     cx.spawn(async (cx) => {
       try {
-        let repo = this.repo;
+        let repo = this.repo, asked = false;
+        // No repository to show: the notice when there is none here (or no folder), else
+        // git's words in the strip.
+        const none = (top) => {
+          used = this.reads.use(turn);
+          if (!used) return;
+          this.repo = null; this.unwatch();
+          this.notRepo = top.notRepo; this.missing = Boolean(top.gone); this.folder = folder;
+          this.error = top.notRepo ? null : sentence(this.t, top.msg, top.err);
+          if (top.notRepo) { this.op = null; this.apply({ hasHead: false, changes: [], unversioned: [] }); }
+        };
         // The root is asked for once per folder, and again after a failed read (the
         // folder may have stopped being a repository).
         if (!repo || this.lost) {
+          asked = true;
           const git = makeGit(exec, on, { wait: this.wait });
           const top = await repoRoot(git, folder);
           if (this.contextKey() !== context) return;
-          if (!top.ok) {
-            used = this.reads.use(turn);
-            if (!used) return;
-            this.repo = null; this.unwatch();
-            this.notRepo = top.notRepo; this.folder = folder;
-            this.error = top.notRepo ? null : sentence(this.t, top.msg, top.err);
-            if (top.notRepo) { this.op = null; this.apply({ hasHead: false, changes: [], unversioned: [] }); }
-            return;
-          }
+          if (!top.ok) { none(top); return; }
           repo = { git, root: top.root, on, folder };
           // Just arrived on a repository someone writes to: its files are read once the
           // write is over (the release redraws, render takes the wait up).
@@ -328,6 +331,14 @@ export default class CommitView {
         }
         const status = await readStatus(repo.git, repo.root);
         if (this.contextKey() !== context) return;
+        // A repository found before that fails to read may be gone from under the panel (a
+        // worktree removed): asked for at once, so that shows as its notice and not as the
+        // read's words, which for a folder that isn't there only say git "cannot run".
+        if (!status.ok && !asked) {
+          const top = await repoRoot(repo.git, folder);
+          if (this.contextKey() !== context) return;
+          if (top.notRepo) { none(top); return; }
+        }
         // The same status answers both: one more read of the state files, not of the tree.
         const op = status.ok ? await readOperation(repo.git, repo.root, { status }) : null;
         if (this.contextKey() !== context) return;
@@ -386,7 +397,7 @@ export default class CommitView {
     this.parted = left !== undefined;
     this.context = context; this.repo = null; this.lost = false;
     // A write's failure belongs to the repository it ran on, like a read's.
-    this.error = null; this.writeError = null; this.note = null; this.notRepo = false; this.read = false;
+    this.error = null; this.writeError = null; this.note = null; this.notRepo = false; this.missing = false; this.read = false;
     this.picked = new Set(); this.selected = null; this.last = null; this.op = null;
     this.closed = CLOSED();
     this.collapsed = COLLAPSED();
@@ -774,7 +785,7 @@ export default class CommitView {
     this.dark = darkLook();
     const note = this.note && sameRepo(this.note.repo, this.repo) ? this.note : null;
     const loading = !this.read && !this.notRepo;
-    const body = this.notRepo ? notice(notRepository(this.folder, this.t), t)
+    const body = this.notRepo ? notice(notRepository(this.folder, this.t, { gone: this.missing }), t)
       : loading ? skeleton(t, SKELETON, this.listSize ??= skeletonSize("commit-changes-wait"))
       : !this.rows.length ? notice(this.repo ? this.t("commit.noChanges") : "", t)
       : this.list.render(this.rows.length, (i) => this.renderRow(i, t), t);

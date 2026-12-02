@@ -162,7 +162,8 @@ The right side panel, in place of Herdr's own Changes. A card: 10px corners, 1px
   shape (8px plus 16px per level: a group's fold arrow place, checkbox, name and count;
   folders and files one and two levels in, with their icon), with the form under it at
   half opacity taking no presses until the repository is found; centered in `dim`,
-  `No changes`, `<folder> is not in a git repository.` (then there is no form).
+  `No changes`, `<folder> is not in a git repository.` or, for a folder that isn't there
+  (a worktree removed), `<folder> no longer exists.` (then there is no form).
 
 ### Files panel
 
@@ -246,8 +247,9 @@ The same card as the Commit panel. Three columns with 5px drag handles between t
 | Commit details | 340px | 160px |
 
 When the panel is too narrow Commit details goes first (below 930px with the default
-widths), then the Branch tree (below 585px). Outside a repository the card holds a
-toolbar (`Git` semibold, `Log` 12px `muted`, Refresh, Hide) and the notice.
+widths), then the Branch tree (below 585px). Outside a repository, or on a folder that
+isn't there, the card holds a toolbar (`Git` semibold, `Log` 12px `muted`, Refresh, Hide)
+and the notice: `<folder> is not in a git repository.` or `<folder> no longer exists.`
 
 **Branch tree** (12.5px text):
 
@@ -1928,9 +1930,9 @@ repositories):
 
 | file | exports |
 |---|---|
-| `git.js` | `makeGit(exec, on, { record, wait })` → `git(cwd, args, { timeout, env })` → `{ ok, code, out, err }` and `git.read` (with the screen's clock `wait(ms, ring) → stop`, a command whose answer hasn't come 5 s past its timeout is given up on: a read is asked once more, then it is `git did not answer in N s.`; an answer takes its ring back), `PARALLEL` (4: the git commands one runner keeps going at once; the rest wait their turn, and one Herdr refuses for too many execs at once is tried again after one of the runner's own ends, five runs at most), `recordWith(fn)` (the recorder for runners made without one) |
-| `git-port.js` | `READ` (the flags of a command that only looks), `chunks(paths, cost?)` (a path list split to fit one command each), `ASK_IN_C` (the C locale for a read told by git's words), `outsideRepo(r)` (whether such a read failed for being outside a repository) |
-| `git-root.js` | `repoRoot(git, folder)` |
+| `git.js` | `makeGit(exec, on, { record, wait })` → `git(cwd, args, { timeout, env })` (`cwd` null: git starts where exec starts programs) → `{ ok, code, out, err }` and `git.read` (with the screen's clock `wait(ms, ring) → stop`, a command whose answer hasn't come 5 s past its timeout is given up on: a read is asked once more, then it is `git did not answer in N s.`; an answer takes its ring back), `PARALLEL` (4: the git commands one runner keeps going at once; the rest wait their turn, and one Herdr refuses for too many execs at once is tried again after one of the runner's own ends, five runs at most), `recordWith(fn)` (the recorder for runners made without one) |
+| `git-port.js` | `READ` (the flags of a command that only looks), `chunks(paths, cost?)` (a path list split to fit one command each), `ASK_IN_C` (the C locale for a read told by git's words), `outsideRepo(r)` (whether such a read failed for being outside a repository), `missingFolder(r)` (whether such a read, given the folder with `-C`, failed for the folder not being there) |
+| `git-root.js` | `repoRoot(git, folder)` → `{ ok: true, root }` or `{ ok: false, notRepo, gone, err }` (`gone`, one case of `notRepo`: the folder isn't there; git is given the folder with `-C`, never started in it) |
 | `read-turns.js` | `readTurns({ stuck, now, most })` → `{ start, ask, again, busy, stuck, use, end, drop }` (a screen's repeated read: going only for `stuck` ms after it starts, a newer one may always start, up to `most` going at once through `ask`, the asks past it kept as one that `again` starts once a read ends; an answer is dropped only when a newer one was used), `pageAt(list, skip, page)` (the list with a page read from `skip` after it, or null when the list no longer ends there: a next page answered twice is placed once), `STUCK` (80 s) |
 | `clock.js` | `makeClock(arm, now?)` → `{ wait(ms, ring) → stop, close() }` (the copy's one clock for its git runners: one host timer, `arm` = `cx.timer.after`, set for the soonest deadline and cancelled once no call waits; `wait` throws when the host refuses the timer and none is set; `close` drops every deadline and the timer) |
 | `later.js` | `oneTimer()` → `{ after(cx, ms, fn), busy() }` (what render leaves to a timer, one at a time; a refused timer leaves nothing set), `DWELL` (500 ms), `dwell({ now })` → `{ moved, hold(cx, fn), late }` (a followed folder is read once it has stayed `DWELL` ms; `hold` sets one timer for the time left; `late` says a held read lost its timer and the time is up), `each(...fns)` (calls every fn, also past one whose task or timer the host refuses; the refusal is not thrown on, any other error is once all have run), `spawnOrUndo(cx, undo, body)` (`cx.spawn`; a refused task runs `undo` and is thrown on) |
@@ -2342,6 +2344,7 @@ in English.
 | key | English | Korean |
 |---|---|---|
 | `ui.notRepository` | `{folder} is not in a git repository.` | `{folder}은(는) git 저장소 안에 있지 않습니다.` |
+| `ui.folderGone` | `{folder} no longer exists.` | `{folder} 폴더가 더 이상 없습니다.` |
 | `ui.thisFolder` | `This folder` | `이 폴더` |
 | `ui.loading` | `Loading…` | `로드 중…` |
 | `ui.running` | `Another git operation is running: {label}` | `다른 git 작업이 실행 중입니다: {label}` |
@@ -2671,7 +2674,6 @@ in English.
 | `files.back` | `Back` | `뒤로` |
 | `files.noFolder` | `No folder` | `폴더 없음` |
 | `files.empty` | `No files` | `파일 없음` |
-| `files.gone` | `{folder} no longer exists.` | `{folder} 폴더가 더 이상 없습니다.` |
 | `files.denied` | `{folder} can't be read: no permission.` | `{folder} 폴더를 읽을 권한이 없습니다.` |
 | `files.limited` | `File list limited to {perFolder} entries per folder and {total} total` | `파일 목록은 폴더당 {perFolder}개, 전체 {total}개까지만 보입니다` |
 | `files.loadingFile` | `Loading file…` | `파일 로드 중…` |
@@ -3507,7 +3509,10 @@ runs it before both steps.
 31. In a repository with more than 1,000 commits, scroll to the bottom of the Commit list:
     more commits load and the graph continues without breaks.
 32. In a folder outside a repository both panels say `<folder> is not in a git repository.`,
-    also on a computer set to Korean whose git has its translations (no error strip).
+    also on a computer set to Korean whose git has its translations (no error strip). Remove
+    a worktree a terminal is still in: both panels showing it turn to
+    `<folder> no longer exists.` within 10 s, with no error strip, and say the same when the
+    focus comes back to that terminal.
 33. In a repository without commits: the Commit panel lists the files, Amend is off with
     `No commits to amend yet`, the Commit list says `No commits yet`.
 34. In a clean repository the Commit panel says `No changes`.

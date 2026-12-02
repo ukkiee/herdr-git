@@ -2,6 +2,7 @@
 
 export const en = {
   "ui.notRepository": "{folder} is not in a git repository.",
+  "ui.folderGone": "{folder} no longer exists.",
   "ui.thisFolder": "This folder",
   "ui.loading": "Loading…",
   "ui.running": "Another git operation is running: {label}",
@@ -22,6 +23,7 @@ export const en = {
 
 export const ko = {
   "ui.notRepository": "{folder}은(는) git 저장소 안에 있지 않습니다.",
+  "ui.folderGone": "{folder} 폴더가 더 이상 없습니다.",
   "ui.thisFolder": "이 폴더",
   "ui.loading": "로드 중…",
   "ui.running": "다른 git 작업이 실행 중입니다: {label}",

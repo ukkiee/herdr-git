@@ -388,8 +388,10 @@ export default class VcsWidgetBlock {
     this.held = null;
     this.widget = new VcsWidget();
     this.widget.init(this, { who: "vcs.widget" });
-    // From a timer, not from init: see VcsWidget.firstLook.
-    cx.timer.after(0, (cx) => this.widget.refresh(cx));
+    // From a timer, not from init: see VcsWidget.firstLook. The widget's catchUp (render) sets
+    // a timer at 0 too, and which of the two rings first is not promised: the one that rings
+    // second finds the folder taken up and reads nothing.
+    cx.timer.after(0, (cx) => { if (this.widget.contextKey() !== this.widget.context) this.widget.refresh(cx); });
     cx.timer.after(FIRST_LOOK, (cx) => this.widget.firstLook(cx));
     cx.timer.every(POLL, (cx) => this.widget.refresh(cx));
   }

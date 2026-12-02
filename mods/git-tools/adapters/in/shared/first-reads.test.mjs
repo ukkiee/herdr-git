@@ -17,9 +17,12 @@
 // Only the screen class is held to it (the file's default export): a file may hold other
 // screens that open their own tabs (openTab).
 //
-// Each panel (adapters/in/panels/view-*.js) whose init reads (calls a refresh) does so only
-// from timers, one of them at 0: without it the panel shows its skeleton until its
-// FIRST_LOOK read after such a switch, or for good where it has none.
+// Each panel (adapters/in/panels/view-*.js) whose init reads (calls a refresh or this.load)
+// does so only from timers, one of them at 0: without it the panel shows its skeleton until
+// its FIRST_LOOK read after such a switch, or for good where it has none.
+//
+// Reads are found by those names, in the screen's own init only: a read under another name,
+// or one a part starts from its own init (the Log panel's parts), is not seen.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -137,10 +140,12 @@ assert.ok(files.length >= 5, `space tab screens: ${files}`);
 const problems = files.flatMap((name) => readProblems(screenClass(readFileSync(modFiles.get(name), "utf8"))).map((p) => `${name}: ${p}`));
 assert.deepEqual(problems, []);
 
+const panelReads = (text) => /\brefresh\(|\bthis\.load\(/.test(text);
+
 // What a panel class does wrong, as short reasons; none for a panel whose init reads nothing.
 export function panelProblems(classText) {
   const init = lines(initBody(classText)).join("\n");
-  const refreshes = (text) => /\brefresh\(/.test(text);
+  const refreshes = panelReads;
   if (!refreshes(init)) return [];
   const timers = timerCalls(init);
   const outside = timers.reduceRight((text, t) => text.slice(0, t.from) + text.slice(t.to), init);
@@ -170,12 +175,16 @@ export function panelProblems(classText) {
   const polled = good.replace("    cx.timer.after(0, (cx) => this.widget.refresh(cx));\n", "");
   assert.notEqual(polled, good);
   assert.deepEqual(panelProblems(screenClass(`\n${polled}\n`)), ["no first read at timer 0"]);
+  // A read under the space tabs' name counts too.
+  const loads = good.replace("    this.widget.init(this);\n", "    this.widget.init(this);\n    this.load(cx);\n");
+  assert.notEqual(loads, good);
+  assert.deepEqual(panelProblems(screenClass(`\n${loads}\n`)), ["init reads directly"]);
   assert.deepEqual(panelProblems(screenClass("\nexport default class B {\n  init() {}\n}\n")), []);
 }
 
 // The panels: every view-*.js in adapters/in/panels/.
 const panels = modPaths.filter((p) => /(^|\/)panels\/view-[^/]+\.js$/.test(p)).map((p) => basename(p)).sort();
-const reading = panels.filter((name) => /\brefresh\(/.test(lines(initBody(screenClass(readFileSync(modFiles.get(name), "utf8")))).join("\n")));
+const reading = panels.filter((name) => panelReads(lines(initBody(screenClass(readFileSync(modFiles.get(name), "utf8")))).join("\n")));
 // Four today (Log, Commit, Files, the VCS widget block); none may slip out unseen.
 assert.ok(reading.length >= 4, `panels that read as they open: ${reading}`);
 const panelErrors = panels.flatMap((name) => panelProblems(screenClass(readFileSync(modFiles.get(name), "utf8"))).map((p) => `${name}: ${p}`));

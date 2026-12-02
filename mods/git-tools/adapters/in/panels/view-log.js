@@ -259,8 +259,9 @@ export default class LogView {
     // The first read starts from a timer: a git call made from a task init starts, after
     // its first await and before the first draw, has been seen to get no answer at all in a
     // copy started by switching back to the layout (docs/herdr-mod-platform.md). render's
-    // catchUp finds the folder taken up by then and reads nothing more.
-    cx.timer.after(0, (cx) => this.refresh(cx));
+    // catchUp sets a timer at 0 too, and which of the two rings first is not promised: the
+    // one that rings second finds the folder taken up and reads nothing.
+    cx.timer.after(0, (cx) => { if (this.contextKey() !== this.context) this.refresh(cx); });
     // A Log tab just opened has been seen to get no answer to its first reads: once, a
     // little later, what is still unread is read again.
     cx.timer.after(FIRST_LOOK, (cx) => this.firstLook(cx));

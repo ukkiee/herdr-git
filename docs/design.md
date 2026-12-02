@@ -1562,13 +1562,16 @@ mods/git-tools`가 통과한다(그 명령이 없으면 skip으로 적는다). `
   호출을 끝없이 기다린다. 답이 왜 사라지는지(약속이 안 풀리는지, 기다리던 작업이 버려지는지)는 가르지 않았다.
   다른 레이아웃에서 돌아온 사본이 첫 그리기 전에 부른 호출은 시계도 울리지 않아 이 상한이 닿지 않는다
   ([플랫폼](herdr-mod-platform.md)). 그래서 열리자마자 읽는 패널(Log panel, Commit panel, VCS widget 블록,
-  Files panel)은 첫 읽기를 타이머(`cx.timer.after(0)`)에서 시작해 그 틈을 피하고, 연습 저장소에서는 왕복 뒤
-  약 2초 안에 채워졌다. Log panel, Commit panel, VCS widget 블록은 6초(`FIRST_LOOK`) 뒤에도 끝나지 않은 첫 읽기를
+  Files panel)은 첫 읽기를 타이머(`cx.timer.after(0)`)에서 시작해 그 틈을 피한다. Log panel, Commit panel,
+  VCS widget 블록은 6초(`FIRST_LOOK`) 뒤에도 끝나지 않은 첫 읽기를
   한 번 다시 하는 안전망을 두어, 타이머에서 시작한 읽기마저 답을 잃는 다른 계기가 있으면 그때 6초쯤 빈다.
-  시계도 `FIRST_LOOK`도 없는 Files panel은 그런 계기에 답이 올 때까지 스켈레톤이다. 패널의 `render`가 아직
-  따르지 않은 폴더를 타이머에 넘길 때(`catchUp` 등)는 타이머가 울릴 때 할 일이 남았는지 다시 보아, 첫 읽기와
-  겹쳐 두 번 읽지 않는다. `first-reads.test.mjs`가 소스에서 `init`에서 읽는 패널이 타이머 안에서만 읽고 그중
-  하나가 0 ms인지 본다. 한 누름이 다른 팝업을
+  시계도 `FIRST_LOOK`도 없는 Files panel은 그런 계기에 답이 올 때까지 스켈레톤이다. Log panel과 VCS widget
+  블록은 `init`의 첫 읽기 타이머와 `render`의 `catchUp`이 둘 다 0 ms 타이머를 걸고, 같은 지연의 두 타이머가
+  어느 순서로 울릴지는 정해져 있지 않다. 그래서 둘 다 울릴 때 폴더를 이미 맡았는지 다시 보아, 어느 쪽이 먼저
+  울려도 두 번 읽지 않는다. Commit panel의 `render`는 첫 이동에서 읽지 않고, Files panel은 `init`에서 폴더를
+  맡아 `render`가 타이머를 걸지 않는다. `first-reads.test.mjs`가 소스에서 `init`에서 읽는(`refresh`나
+  `this.load`를 부르는) 패널이 타이머 안에서만 읽고 그중 하나가 0 ms인지 본다. 다른 이름의 읽기와 부품이 자기
+  `init`에서 띄우는 읽기는 보지 않는다. 한 누름이 다른 팝업을
   닫으며 VCS widget 팝업을 여는 경우도 같은 틈이라, 이 팝업은 첫 읽기를 타이머(`cx.timer.after(0)`)에서
   시작하고 6초 뒤에도 한 번도 읽지 못했으면 한 번 다시 읽는다. 자기 팝업이 열린 채 위젯을 누르면 팝업을
   닫기만 하고 새로 열지 않는다(`popup-press.js`). 팝업의 답이 그 누름보다 먼저 위젯에 닿을 수 있어, 답이

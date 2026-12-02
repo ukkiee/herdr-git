@@ -1426,7 +1426,10 @@ The rules and their reasons are in `docs/design.md` (section 4); what a person s
   commands the console recorded (`git.js` `inConsole`). All three, as a strip may hold
   only some: most strips show stderr alone, and a long text a dialog gets keeps only its
   start and its end (below), which leave only stdout's first line and stderr's last when
-  stdout and stderr are both long. The console records
+  stdout and stderr are both long. The last line counts only in a text whose middle was
+  left out (it has the gap's line): many git errors end with the same advice
+  (`'git <command> [<revision>...] -- [<file>...]'`), and a failure the console doesn't
+  have may end with it too. The console records
   no reads made with the `READ` flags, so such a read's failure, a check made before git
   ran and the Files panel's own errors have none. It opens or picks the Git console tab; a console tab it
   picks reads the log again and shows its end, where the failed command is, even if it
@@ -1440,10 +1443,14 @@ The rules and their reasons are in `docs/design.md` (section 4); what a person s
   about 2,000 at each end and leaves out the middle, each end stopping at a line break when
   one is in its half nearest the gap (else inside a line; an emoji's two UTF-16 halves stay
   together, a combining accent or Hangul jamo may come apart from its letter): in the
-  Git console (a row `… 1,234 characters left out …` in its place; the record keeps the
-  count, not the words), in the answer a dialog gets from the panel that ran its write, and
-  in a failed push's text that other Commit panels show (there the words, in the panel's
-  language, are a line of the text, all of it within 4,000 characters). git's last words
+  Git console (a row `… 1,234 characters left out …` in its place, an emoji counted as one
+  character while the 4,000 count UTF-16 units; the record keeps the count, not the words),
+  in the answer a dialog gets from the panel that ran its write, and in a failed push's
+  text that other Commit panels show. There the words, in the panel's language, are a line
+  of the text, all of it within 4,000 characters, a URL's credentials are hidden first as
+  in the console (a short text's too), and an answer's message keeps its key while its
+  words, which may hold git's, are cut with the text so the whole answer stays within
+  4,000. git's last words
   stay, such as `error: failed to push some refs to …` after a pre-push hook that printed
   at length. A record an older version wrote shows as it was kept, its end cut with `…`.
   A command line over 4,000 characters (many paths) keeps its start, cut with `…`.
@@ -1811,9 +1818,12 @@ unheard: true }` when the owner didn't take it in time),
 `setBusy(label, cx, repo)`, runs `work(repo)`, releases,
 broadcasts `changed` when the write succeeded or `changed: true`, hands the failure to
 `writeFailed` (through `fromRepo` when the panel shows another repository by then; a
-success there leaves its strip alone), answers the dialog with git's words, a longer text
-cut to 4,000 characters by `clip(text, tr)`: its start and its end with
-`omittedText(chars, tr)` (`… 1,234 characters left out …`) on a line between them);
+success there leaves its strip alone), answers the dialog with git's words, a URL's
+credentials hidden and a longer text cut to 4,000 characters (`shareAnswer`): its start
+and its end with `omittedText(chars, tr)` (`… 1,234 characters left out …`) on a line
+between them, the msg's words hidden and cut with it so the whole answer stays within
+4,000); `clip(text, tr)` does the same for a text alone (a failed push's for other
+Commit panels);
 `scriptedRepo(git, root)` → Promise of
 true when `git config --local --type=bool --get gittools.scripted` says `true`;
 `openDialog(view, props, { width, height })`, `openTab(view, props, name)`,
@@ -1955,7 +1965,7 @@ repositories):
 
 | file | exports |
 |---|---|
-| `git.js` | `makeGit(exec, on, { record, wait })` → `git(cwd, args, { timeout, env })` (`cwd` null: git starts where exec starts programs) → `{ ok, code, out, err }` and `git.read` (with the screen's clock `wait(ms, ring) → stop`, a command whose answer hasn't come 5 s past its timeout is given up on: a read is asked once more, then it is `git did not answer in N s.`; an answer takes its ring back), `PARALLEL` (4: the git commands one runner keeps going at once; the rest wait their turn, and one Herdr refuses for too many execs at once is tried again after one of the runner's own ends, five runs at most), `recordWith(fn)` (the recorder for runners made without one), `inConsole(text)` (whether `text` holds the first line of the stderr or the stdout, or the last line of the stderr, 10 characters or more, of one of the last 20 failed commands a recorder took: an error strip's View in Console) |
+| `git.js` | `makeGit(exec, on, { record, wait })` → `git(cwd, args, { timeout, env })` (`cwd` null: git starts where exec starts programs) → `{ ok, code, out, err }` and `git.read` (with the screen's clock `wait(ms, ring) → stop`, a command whose answer hasn't come 5 s past its timeout is given up on: a read is asked once more, then it is `git did not answer in N s.`; an answer takes its ring back), `PARALLEL` (4: the git commands one runner keeps going at once; the rest wait their turn, and one Herdr refuses for too many execs at once is tried again after one of the runner's own ends, five runs at most), `recordWith(fn)` (the recorder for runners made without one), `inConsole(text)` (whether `text` holds the first line of the stderr or the stdout, 10 characters or more, of one of the last 20 failed commands a recorder took, or, in a text whose middle was left out, the last line of its stderr: an error strip's View in Console) |
 | `git-port.js` | `READ` (the flags of a command that only looks), `chunks(paths, cost?)` (a path list split to fit one command each), `ASK_IN_C` (the C locale for a read told by git's words), `outsideRepo(r)` (whether such a read failed for being outside a repository), `missingFolder(r)` (whether such a read, given the folder with `-C`, failed for the folder not being there) |
 | `git-root.js` | `repoRoot(git, folder)` → `{ ok: true, root }` or `{ ok: false, notRepo, gone, err }` (`gone`, one case of `notRepo`: the folder isn't there; git is given the folder with `-C`, never started in it) |
 | `read-turns.js` | `readTurns({ stuck, now, most })` → `{ start, ask, again, busy, stuck, use, end, drop }` (a screen's repeated read: going only for `stuck` ms after it starts, a newer one may always start, up to `most` going at once through `ask`, the asks past it kept as one that `again` starts once a read ends; an answer is dropped only when a newer one was used), `pageAt(list, skip, page)` (the list with a page read from `skip` after it, or null when the list no longer ends there: a next page answered twice is placed once), `STUCK` (80 s) |
@@ -1996,9 +2006,10 @@ repositories):
 | `git-remote.js`, `git-refs.js`, `git-heads.js` | pull, update, Update Project, the Update Info range; tags, branch names, remotes, Push Tag; what the VCS widget shows and keeps of a folder it left (`faceOf`), the popup's rows (`popupRows`), where ↑ ↓ go among them (`popupStep`) and the branch a row's menu is about (`popupTarget`) |
 | `git-compare.js`, `git-revision.js`, `git-worktree.js` | comparisons, patches, Get from, Show Changes to Parents (`parentDiffs`); a revision's files, history, child commits; new worktrees and Checkout Tag or Revision |
 | `git-patch.js` | `readPatchFiles(text)` (pure: a patch's files, statuses and names as `git apply -p1` takes them), `applyPatch(git, root, { file, paths })` (checked files only, always named with `--include`, in parts when there are many; a 3-way retry; conflicts from `ls-files -u`), `READ_LIMIT`, `readMayBeCut(text)` (the 1 MiB read limit in UTF-8 bytes), `homePath(typed, home)` (a leading `~` or `~/` as that machine's home), `changesCommit(git, root, { paths, message })` (a commit of the checked local changes on HEAD, no ref) |
-| `git-console.js`, `log-menus.js`, `log-select.js`, `log-options.js`, `branch-order.js`, `vcs-ops.js`, `ui-icons.js` | console records, with a URL's credentials hidden; the Log panel's menus; picking commits; graph and view options; branch order and favorites (the widget popup's favorites first) and the Branch tree's rows (`treeRows`, a tag's row made when asked for); the VCS Operations popup's items; UI icons |
+| `git-console.js`, `log-menus.js`, `log-select.js`, `log-options.js`, `branch-order.js`, `vcs-ops.js`, `ui-icons.js` | console records, with a URL's credentials hidden (`hideCredentials`), and a text cut to its two ends (`cutMiddle`, `keepEnds`; `wasCut`: whether a text has the gap's line); the Log panel's menus; picking commits; graph and view options; branch order and favorites (the widget popup's favorites first) and the Branch tree's rows (`treeRows`, a tag's row made when asked for); the VCS Operations popup's items; UI icons |
 | `ui-size.js`, `focus-repo.js` | `textWidth`, `menuWidth`, `menuChecks`, `menuStates`, `MENU_TEXT`, `HINT_TEXT`, `MENU_GAP`, `MENU_CHECK`, `belowSpot`, `pressSpot`, `sideOf`, `dialogFills`, `dialogRoom`, `ERROR_BOX`, `ERROR_ROOM`, `widgetBlockWidth`; `whereFocused`, `newPanes`, `rememberTab`, `noteOpened(record, { before, after, props })` → `{ added, record }` (the new panes' ids, and the record with the pane noted under `props.claim` when they hold exactly one), `isTabScreen`, `registerTab` (→ `{ pane, record }`, `record` null when nothing changes), `paneRename(added, name)` → `{ pane, name }` for `pane.rename` when the new panes' ids hold exactly one and the name isn't empty, else null, `ownPaneRename(props, pane, panes, tabs)` → the same for a screen naming the pane it found, only while `panes()` lists that pane with no name: a Diff kept beside (`props.beside`) after its file, any other after its tab when the tab is named, else null |
 | `recent.js` | `keepRecent(map, key, value, limit)` (the newest last; past `limit` the oldest go: what a panel keeps of the folders it left), `takeRecent(map, key)` (taken out as it is used), `moveRecent(map, from, kept, to, limit)` (a move: the folder come back to is taken out before the one left goes in, so `limit` folders are kept besides the one shown), `firstBatch({ commits, seen, through }, batch)` → the Commit list's first `batch` commits, or null under No Merges with merges left out past one batch (where they end in git's order is lost) |
+| `shared-text.js` | `SHARED_CHARS` (4000), `shareText(text, mark, max?)` (a failure's text for a shared value: a URL's credentials hidden, then cut to its two ends), `shareAnswer(err, msg, t, mark, max?)` → `{ err, msg? }` (a dialog's answer: the msg's key kept, its words hidden and cut with err so all of it fits in `max`; a msg that can't be cut that far is left out) |
 | `diff-colors.js` | `DARK_ROW` (0.12: a row's lightness on a dark background), `LIGHT_ROW` (0.92: on a light one), `rowColor(color, dark)` → `#rrggbb` (a Diff tab row: `color`'s hue at full saturation and that lightness; a gray stays gray; null for what isn't `#rgb`, `#rrggbb`, `#rrggbbaa` or `rgb(…)`) |
 | `diff-popup.js` | `POPUP_SIZE` (0.8: the Diff popup's share of the window's width and height), `anchorPane({ focused, panes })` → the focused pane as `panes()` lists it, or null (the pane Keep Beside splits), `popupOverlay(view, props, { anchor, lang })` → the `openOverlay` spec (a dialog, not modal, `POPUP_SIZE` each way, the props with `view`, `anchor` and `lang`), `movedProps(props)` (the props without `overlay`, `anchor`, `lang`), `besideSplit(props, panes)` → `{ pane, direction: "right", mod, props }` with `beside` the anchor, or null once the anchor is gone, `diffName(props)` → the file's name (`""` without a path), `newTabOf(props)` → `{ view, props, name }` (`diffName`), `popupExits(host)` → `{ keepBeside, toTab, close }`, each returning whether it did anything (Keep Beside splits, passing `diffName` for the pane's name, then closes, or posts `dialogs.diff.besideFailed` and stays; Open in New Tab opens the tab then closes; once one has moved the diff or closed the popup, none does anything more) |
 | `diff-syntax.js` | `diffSyntax(path)` → a language's rules (by the file's `editorLanguage`; by the extension for a language that borrows another's editor syntax but reads differently, such as Swift or TOML), or null for a language without rules, `paintJob(syntax, rows)` → a Diff tab paint, or null without rules (each side of a hunk read on its own from the hunk's start; a context row gets the new side's colors), `paintSome(job, budget)` → true once every row has its colors (whole rows until `budget` characters are read), `KINDS` (`plain`, `keyword`, `string`, `comment`, `function`, `type`, `number`, `constant`), `pieceStart(n)`, `pieceKind(n)` (a row's colors: one number per piece, where it starts and its kind), `layers(text, colors, from, to)` → the columns `from`..`to` of a colored row as one text per kind (`{ kind, text }`), each from column `from` with the other kinds' characters as spaces, for drawing over each other; null when a character outside printable ASCII has another piece after it in view, `LONG_LINE` (4,000: a longer line stays one color and leaves its side as it was), `SLICE` (8,000: `paintSome`'s budget, one timer turn) |
@@ -3442,7 +3453,7 @@ Each line is one check: do what it says, see what follows.
 **Offline**
 
 1. Run `bun layout.test.mjs` and `bun install.test.mjs` at the root, `bun <file>` for
-   every `*.test.mjs` in `mods/git-tools` (76 files), `bun tools/gen-icon-theme.test.mjs`
+   every `*.test.mjs` in `mods/git-tools` (77 files), `bun tools/gen-icon-theme.test.mjs`
    and `bun tools/docs.test.mjs`: each exits 0 and prints `ok` (`docs: pass` for the last; the
    icon theme's after `skip: …` unless `ICON_THEME_SOURCE` is set). `node layout.test.mjs`
    and `node install.test.mjs` pass too: the install runs on node.

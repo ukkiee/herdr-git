@@ -17,8 +17,16 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : te
 const firstHalf = (code) => code >= 0xd800 && code <= 0xdbff;
 const secondHalf = (code) => code >= 0xdc00 && code <= 0xdfff;
 
-// keepEnds(text, max) → { head, tail, omitted }: a text over `max` characters as its start
-// and its end, with the `omitted` characters between them left out; a text that fits is
+// The characters (code points) of s from `from` to `to`: a pair of UTF-16 halves is one.
+function charsBetween(s, from, to) {
+  let n = to - from;
+  for (let i = from; i < to - 1; i++) if (firstHalf(s.charCodeAt(i)) && secondHalf(s.charCodeAt(i + 1))) { n--; i++; }
+  return n;
+}
+
+// keepEnds(text, max) → { head, tail, omitted }: a text over `max` UTF-16 units (String
+// length, what the limits count) as its start and its end, with the `omitted` characters
+// between them left out, counted as a person would (an emoji is one); a text that fits is
 // { head: text, tail: "", omitted: 0 }. git says what went wrong last (a push's "error:
 // failed to push some refs" after a hook's long output), so the end is worth as much as
 // the start, and each gets about half. Each part stops at a line break when there is one
@@ -37,7 +45,7 @@ export function keepEnds(text, max) {
   const after = s.indexOf("\n", start - 1);
   if (after >= 0 && after < start + share / 2) start = after + 1;
   else if (start < s.length && secondHalf(s.charCodeAt(start))) start++;
-  return { head: s.slice(0, end), tail: s.slice(start), omitted: start - end };
+  return { head: s.slice(0, end), tail: s.slice(start), omitted: charsBetween(s, end, start) };
 }
 
 // cutMiddle(text, max, mark) → `text`, or when it is over `max` characters its start and
@@ -54,17 +62,26 @@ export function cutMiddle(text, max, mark) {
 const SAFE = /^[A-Za-z0-9_@%+=:,./-]+$/;
 const quote = (arg) => (SAFE.test(arg) ? arg : `'${arg.replace(/'/g, "'\\''")}'`);
 
-// A URL's credentials as "***": over http(s) the whole user part (a token often stands as
-// the user), elsewhere only the password (ssh://git@… keeps its user).
+// The line cutMiddle leaves in a text's gap is mark(n), and every caller's mark is
+// ui.omitted, which in each language starts with "… " and ends with " …"
+// (git-console.test.mjs holds every language to it).
+const GAP_LINE = /(?:^|\n)… [^\n]* …(?:\n|$)/;
+
+// wasCut(text) → whether `text` holds that line: its middle was left out.
+export const wasCut = (text) => GAP_LINE.test(String(text ?? ""));
+
+// hideCredentials(text) → `text` with a URL's credentials as "***": over http(s) the whole
+// user part (a token often stands as the user), elsewhere only the password (ssh://git@…
+// keeps its user). Before any cut: a URL cut in two is no longer seen as one.
 const CREDENTIALS = /\b([A-Za-z][A-Za-z0-9+.-]*):\/\/([^\s/@'"]+)@/g;
-const hidden = (text) => String(text ?? "").replace(CREDENTIALS, (all, scheme, user) => {
+export const hideCredentials = (text) => String(text ?? "").replace(CREDENTIALS, (all, scheme, user) => {
   if (/^https?$/i.test(scheme)) return `${scheme}://***@`;
   const at = user.indexOf(":");
   return at < 0 ? all : `${scheme}://${user.slice(0, at)}:***@`;
 });
 
 function shortened(arg) {
-  const s = hidden(arg), first = s.split("\n")[0];
+  const s = hideCredentials(arg), first = s.split("\n")[0];
   if (first.length > ARG_CHARS) return `${first.slice(0, ARG_CHARS)}…`;
   return first === s ? s : `${first}…`;
 }
@@ -80,7 +97,7 @@ const newId = (at) => `${Number(at).toString(36)}-${Math.random().toString(36).s
 // record holds no words for the gap: the console words it when it draws.
 export function consoleEntry(call) {
   const command = clip(["git", ...(call.args ?? []).map((arg) => quote(shortened(arg)))].join(" "), OUTPUT_CHARS);
-  const said = [call.stdout, call.stderr].map((s) => hidden(s).trim()).filter(Boolean).join("\n");
+  const said = [call.stdout, call.stderr].map((s) => hideCredentials(s).trim()).filter(Boolean).join("\n");
   const { head, tail, omitted } = keepEnds(said, OUTPUT_CHARS);
   const entry = { id: newId(call.at), at: call.at, root: call.cwd ?? null, on: call.on ?? null, command, code: call.code, output: omitted ? `${head}\n${tail}` : head };
   if (omitted) entry.omitted = { after: head.split("\n").length, chars: omitted };

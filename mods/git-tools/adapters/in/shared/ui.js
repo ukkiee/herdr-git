@@ -19,7 +19,7 @@ import { anchorPane, popupOverlay } from "../logic/diff-popup.js";
 import { watchSettled as watchFolderSettled } from "../../out/folder-watch.js";
 import { spawnOrUndo } from "../logic/later.js";
 import { inConsole } from "../../out/git.js";
-import { cutMiddle } from "../../out/git-console.js";
+import { shareText, shareAnswer } from "../logic/shared-text.js";
 import { en as consoleEn, ko as consoleKo } from "../../../core/i18n/messages-console.js";
 
 export const MOD = "git-tools";
@@ -329,17 +329,17 @@ export const ASK_WITHIN = 3000;
 // The answer a panel copy leaves, as it closes, for a request it took and hasn't
 // answered (main.js close): git may have run, or may still run, so nobody can say.
 export const UNKNOWN = { ok: false, unknown: true, err: "" };
-// An answer travels in the shared value, which is saved with the person's state, so a
-// longer text is cut to CLIP characters: its start and its end with a line of words for
-// the gap between them, as the Git console keeps git's output (git-console.js cutMiddle).
-// git says what went wrong last: a push's "error: failed to push some refs" comes after
-// all a pre-push hook printed. tr: a t (see speakAs), the language of the gap's words.
-const CLIP = 4000;
+// An answer travels in the shared value, which is saved with the person's state, so its
+// URL credentials are hidden and a longer text is cut to its start and its end with a
+// line of words for the gap between them, as the Git console keeps git's output
+// (shared-text.js). git says what went wrong last: a push's "error: failed to push some
+// refs" comes after all a pre-push hook printed. tr: a t (see speakAs), the language of
+// the gap's words.
 // 12345 → "12,345": the app's runtime doesn't group digits in toLocaleString.
 export const grouped = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
 // omittedText(chars, tr) → the words for `chars` characters left out of a long text's middle.
 export const omittedText = (chars, tr) => words(tr)("ui.omitted", { n: grouped(chars) });
-export const clip = (text, tr) => cutMiddle(text, CLIP, (n) => omittedText(n, tr));
+export const clip = (text, tr) => shareText(text, (n) => omittedText(n, tr));
 
 // askOwner(screen, action, args, who, cx, done)
 //   From a dialog (screen.owner, screen.bus). done(r, cx) gets the panel's answer
@@ -387,12 +387,15 @@ export function askOwner(screen, action, args, who, cx, done) {
 //   panel's error strip (screen.writeFailed; see fromRepo when the panel moved on), and
 //   the dialog gets the answer. The repository is the request's, never the panel's.
 //   A failure that comes with msg (i18n.js `sentence`) is worded in the panel's language
-//   for its strip and the answer's err; the answer carries the msg on too.
+//   for its strip and the answer's err; the answer carries the msg on too, its words hidden
+//   and cut with err's so the whole answer stays within SHARED_CHARS (shared-text.js
+//   shareAnswer). The strip is this copy's own, not shared: it keeps git's words whole.
 //   screen: setBusy(label, cx, repo) → bool, writeFailed(text | null, cx), repo, bus, t.
 export function serveRequest(screen, e, label, work, cx) {
   const args = e.args ?? {}, repo = { root: args.root ?? null, on: args.on ?? null }, tr = words(screen.t);
-  // Only what the dialog shows: git's whole output would sit in the saved shared value.
-  const answer = (r) => screen.bus.answer(e.key, { ok: Boolean(r.ok), err: clip(r.err, tr), ...(r.msg ? { msg: r.msg } : {}), ...(r.moved ? { moved: true } : {}) });
+  // Only what the dialog shows: git's whole output would sit in the saved shared value,
+  // and the msg's words too (a reset's msg holds git's).
+  const answer = (r) => screen.bus.answer(e.key, { ok: Boolean(r.ok), ...shareAnswer(r.err, r.msg, tr, (n) => omittedText(n, tr)), ...(r.moved ? { moved: true } : {}) });
   if (!repo.root) { answer({ ok: false, err: tr("ui.noRepository"), msg: { key: "ui.noRepository" } }); return; }
   if (!screen.setBusy(label, cx, repo)) {
     const why = writeBlock(screen, repo);

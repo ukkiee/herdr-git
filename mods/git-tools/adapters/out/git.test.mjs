@@ -204,8 +204,8 @@ const git = makeGit(exec, null);
   // A hook whose first line is too short to keep ("lint:"), with stdout and stderr both
   // long: the dialog's text keeps the start of stdout and the end of stderr, and stderr's
   // first line goes with the middle. stderr's last line (git's "error: failed to push some
-  // refs") is kept too and finds it. Lengths are stdout / stderr; in the last, stderr fits
-  // in the end the text keeps.
+  // refs") is kept too and finds it in a text cut like this one. Lengths are stdout /
+  // stderr; in the last, stderr fits in the end the text keeps.
   const policy = (p, n) => Array.from({ length: n }, (_, i) => `${p} ${i} ${"x".repeat(40)}`).join("\n");
   for (const [outN, errN, url, sizes] of [[50, 60, "a", [2645, 3568]], [70, 60, "b", [3705, 3568]], [40, 80, "c", [2115, 4748]], [90, 10, "d", [4765, 618]]]) {
     const stdout = `lint:\n${policy("hook out", outN)}`, stderr = `${policy("remote: policy", errN)}\nerror: failed to push some refs to '${url}'`;
@@ -215,6 +215,17 @@ const git = makeGit(exec, null);
     assert.equal(text.includes(stderr.split("\n")[0]), url === "d", `stderr's first line in the text: ${sizes.join(" / ")}`);
     assert.equal(inConsole(text), true, sizes.join(" / "));
   }
+
+  // Many git errors end with the same advice. A failed write that ends so finds its own
+  // words by their first line, while a read's failure (not in the console) that ends the
+  // same way, whole and uncut, gets no link from that last line.
+  const usageWrite = await kept(repo, ["reset", "-q", "no-such-ref-for-usage"]);
+  const usageRead = await kept.read(repo, ["log", "no-such-other-ref-for-usage"]);
+  const lastOf = (text) => text.trim().split("\n").pop();
+  assert.equal(usageWrite.ok || usageRead.ok, false);
+  assert.ok(lastOf(usageWrite.err).includes("git <") && lastOf(usageWrite.err) === lastOf(usageRead.err), lastOf(usageRead.err));
+  assert.equal(inConsole(usageWrite.err), true);
+  assert.equal(inConsole(usageRead.err), false, "the advice alone");
 
   // Exec's own failure (the program couldn't start) counts: it is recorded with code -1.
   const down = makeGit(() => Promise.reject(new Error("cannot run env for console")), null, { record: () => {} });
@@ -235,6 +246,7 @@ const git = makeGit(exec, null);
 
   // Each line is trimmed and the first and last with words count; a long one keeps 200
   // characters, its start as a first line and its end as a last, the parts a cut text keeps.
+  // (A last line counts only in a cut text: one with a gap's line, git-console.js wasCut.)
   const padded = makeGit(() => Promise.resolve({ code: 1, stdout: "", stderr: "   \n   error: indented failure for console   \nmore" }), null, { record: () => {} });
   await padded(repo, ["update-ref", "-d", "refs/x"]);
   assert.equal(inConsole("repo: error: indented failure for console"), true, "trimmed");
@@ -243,7 +255,7 @@ const git = makeGit(exec, null);
   await long(repo, ["update-ref", "-d", "refs/x"]);
   assert.ok(longLine.length > 300, String(longLine.length));
   assert.equal(inConsole(`${longLine.slice(0, 200)}…`), true, "the first 200 characters");
-  assert.equal(inConsole(`…${longLine.trimEnd().slice(-200)}`), true, "as the last line, its last 200");
+  assert.equal(inConsole(`start\n… 99 characters left out …\n${longLine.trimEnd().slice(-200)}`), true, "as the last line, its last 200");
 
   // The newest 20 are kept: the oldest goes first, one seen again moves to the end and
   // takes one place, however often it is seen.
@@ -259,7 +271,8 @@ const git = makeGit(exec, null);
   assert.equal(inConsole("error: failure number 0 for console"), true, "seen again, it stays");
   assert.equal(inConsole("error: failure number 1 for console"), false);
   assert.equal(inConsole("hint: more"), false, "not a middle line");
-  assert.equal(inConsole("hint: end of failure 20"), true, "the last line");
+  assert.equal(inConsole("hint: end of failure 20"), false, "the last line, in a text not cut");
+  assert.equal(inConsole("lint:\n… 1,234 characters left out …\nhint: end of failure 20"), true, "the last line, in a cut text");
 }
 
 // An exec that takes a while and counts how many run at once, for everyone (`all`) and the

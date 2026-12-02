@@ -1,0 +1,94 @@
+// node shared-text.test.mjs: what a failure's words become in a shared value (a dialog's
+// answer, a failed push's text for other Commit panels): URL credentials hidden before any
+// cut, and all of it within SHARED_CHARS, a msg's words included.
+import assert from "node:assert/strict";
+import { shareText, shareAnswer, SHARED_CHARS } from "./shared-text.js";
+import { sentence, translator } from "../../../core/i18n/i18n.js";
+
+const en = translator("en"), ko = translator("ko");
+const mark = (t) => (n) => t("ui.omitted", { n });
+const hook = Array.from({ length: 80 }, (_, i) => `pre-push check ${i} of 80: still running the slow suite`).join("\n");
+const leaks = (value) => /SECRET|s3cret/.test(JSON.stringify(value));
+// Every string a msg carries, its cause's too.
+const words = (msg) => [...Object.values(msg?.args ?? {}), ...(msg?.cause ? words(msg.cause) : [])].filter((v) => typeof v === "string");
+const size = (r) => r.err.length + words(r.msg).reduce((n, s) => n + s.length, 0);
+
+// shareText: a pre-push hook that prints the remote's URL (it gets it as $2) after a long
+// output. The cut keeps the end, so the URL would travel whole: it is hidden first, as the
+// Git console hides it. A short text is hidden too; ssh keeps its user.
+{
+  const long = `${hook}\npushing to https://ci-bot:ghp_SECRET123@example.com/r.git\nerror: failed to push some refs to 'origin'`;
+  const s = shareText(long, mark(en));
+  assert.ok(s.length <= SHARED_CHARS, String(s.length));
+  assert.equal(leaks(s), false);
+  assert.ok(s.includes("\npushing to https://***@example.com/r.git\n"));
+  assert.ok(s.endsWith("\nerror: failed to push some refs to 'origin'"));
+  assert.equal(shareText("fatal: https://me:s3cret@example.com/r.git not found", mark(en)), "fatal: https://***@example.com/r.git not found");
+  assert.equal(shareText("ssh://git:s3cret@example.com/r.git", mark(en)), "ssh://git:***@example.com/r.git");
+  // A URL right where the start is cut: hidden before the cut, so no part of it is left.
+  for (let at = 1960; at < 2010; at += 7) {
+    const across = `${"x".repeat(at)}https://me:ghp_SECRET999@example.com/r.git${"y".repeat(5000)}`;
+    assert.equal(leaks(shareText(across, mark(en))), false, String(at));
+  }
+}
+
+// shareAnswer without a msg: err as shareText leaves it.
+{
+  const r = shareAnswer(`${hook}\nhttps://me:s3cret@example.com\nerror: last`, undefined, en, mark(en));
+  assert.deepEqual(Object.keys(r), ["err"]);
+  assert.ok(r.err.length <= SHARED_CHARS && r.err.endsWith("error: last") && !leaks(r));
+  assert.deepEqual(shareAnswer("", undefined, en, mark(en)), { err: "" });
+}
+
+// A short msg goes as it came, its strings hidden like err; values that aren't strings stay.
+{
+  const msg = { key: "reset.notRecorded", args: { err: "fatal: https://me:s3cret@example.com/r.git", n: 3 } };
+  const err = en(msg.key, msg.args);
+  const r = shareAnswer(err, msg, en, mark(en));
+  assert.equal(leaks(r), false);
+  assert.equal(r.msg.key, "reset.notRecorded");
+  assert.equal(r.msg.args.n, 3);
+  assert.equal(r.msg.args.err, "fatal: https://***@example.com/r.git");
+  assert.equal(r.err, err.replace("me:s3cret@", "***@"));
+  assert.equal(msg.args.err.includes("s3cret"), true, "the msg given is not changed");
+}
+
+// A reset whose snapshot couldn't be recorded: its msg carries git's whole output (and the
+// cause's msg may too). err and the msg's words together stay within SHARED_CHARS, the
+// keys stay, git's last line stays in both, and the dialog's own wording of the msg (in
+// another language here) holds it as well.
+{
+  const gitErr = `${hook}\nhttps://me:s3cret@example.com\nfatal: Unable to write new index file`;
+  for (const cause of [undefined, { key: "restore.notRecorded", args: { err: gitErr } }]) {
+    const msg = { key: "reset.notRecorded", args: { err: gitErr }, ...(cause ? { cause } : {}) };
+    const r = shareAnswer(en(msg.key, msg.args), msg, en, mark(en));
+    assert.ok(size(r) <= SHARED_CHARS, String(size(r)));
+    assert.equal(leaks(r), false);
+    assert.equal(r.msg.key, "reset.notRecorded");
+    assert.equal(r.msg.cause?.key, cause?.key);
+    assert.ok(r.msg.args.err.endsWith("fatal: Unable to write new index file"));
+    assert.ok(r.err.endsWith("fatal: Unable to write new index file"));
+    assert.ok(sentence(ko, r.msg, r.err).endsWith("fatal: Unable to write new index file"));
+  }
+}
+
+// Shorter strings keep everything: a partial restore's short list stays whole beside a
+// long git output, and its key, which picks how the dialog shows it, stays.
+{
+  const list = "a.txt: in the way\nb.txt: in the way";
+  const msg = { key: "restore.failedNotAll", args: { err: `${hook}\nerror: last`, list } };
+  const r = shareAnswer(en(msg.key, msg.args), msg, en, mark(en));
+  assert.ok(size(r) <= SHARED_CHARS);
+  assert.equal(r.msg.key, "restore.failedNotAll");
+  assert.equal(r.msg.args.list, list);
+}
+
+// A msg with too many strings to cut that far is left out: err alone, within the limit.
+{
+  const args = Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`a${i}`, "z".repeat(100)]));
+  const r = shareAnswer("x".repeat(50000), { key: "ui.gitFailed", args }, en, mark(en));
+  assert.deepEqual(Object.keys(r), ["err"]);
+  assert.ok(r.err.length <= SHARED_CHARS);
+}
+
+console.log("shared-text: ok");

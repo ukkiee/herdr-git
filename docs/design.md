@@ -137,7 +137,7 @@ mods/git-tools/
 | `adapters/in/tabs` | `view-diff.js`, `view-console.js`, `view-compare-files.js`, `view-compare-branches.js`, `view-revision-tree.js`, `view-history-tab.js`, `view-update-info.js`, `view-icon-sheet.js` | 탭 화면: Diff tab, Git console, 비교 탭, 리비전의 저장소 보기, 기록, Update Info tab, Icon sheet |
 | `adapters/in/dialogs` | 나머지 `view-*.js`(34개) | 대화상자와 팝업. 팝업은 `view-menu.js`, `view-vcs-popup.js`, `view-vcs-ops.js`, `view-go-to-hash.js`, `view-checkout-ref.js` |
 | `adapters/in/shared` | `ui.js`, `serve-actions.js`, `space-tabs.js` | `ui.js`: 저장소 찾기, 행·버튼·체크박스, 보이는 행만 그리는 `WindowedList`, 창과 메뉴 열기, 툴팁(`tip`), Progress bar, 로딩 스켈레톤(`skeleton`), `uiGlyph`·`iconButton`, 쓰기 잠금과 창 요청의 화면 쪽, git-tools 탭의 저장소 기록, 실패 띠의 "콘솔에서 보기". 창이 패널에 요청하는 쓰기의 표(`SERVE_ACTIONS`), 종류마다 하나인 space 탭 |
-| `adapters/in/logic` | `graph.js`, `read-turns.js`, `later.js`, `one-at-a-time.js`, `icon-theme.js`, `icon-theme-data.js`, `files-tree.js`, `editor-language.js`, `conflicts-model.js`, `merge-revisions-model.js`, `log-menus.js`, `log-select.js`, `log-options.js`, `vcs-ops.js`, `ui-icons.js`, `pick-notes.js`, `ui-size.js`, `focus-repo.js`, `let-go.js`, `skeleton.js`, `recent.js`, `popup-press.js`, `hand-over.js`, `diff-colors.js`, `diff-syntax.js`, `facts-cache.js`, `diff-popup.js` | 화면 쪽 순수 계산과 데이터: 그래프 배치, 되풀이하는 읽기의 차례, 타이머·작업으로 미룬 일과 머문 폴더 판정, 한 번에 하나만 도는 느린 읽기, 아이콘 고르기와 생성한 아이콘 규칙, Files panel의 줄·표시·찾기 순위·키, 미리보기의 구문 색, 두 충돌 창이 보일 것과 켜질 것, Log panel의 메뉴·툴바 표, 여러 커밋 고르기, 그래프·표시 옵션 값, VCS Operations popup의 항목, UI icon 대응, Cherry-Pick·Revert 결과의 알림, 메뉴 너비·팝업 자리·창이 자리를 채우는지·위젯 블록 폭, 패널이 따를 저장소와 탭 기록, 닫히는 화면이 쥔 데이터 비우기, 로딩 스켈레톤의 행과 조각 자리, 떠난 폴더의 기억(최근 N개)과 Commit list의 첫 묶음, 팝업을 닫은 누름과 여는 누름 가르기, 여는 쪽이 읽은 것을 팝업에 넘기기, Diff tab의 행 색과 구문 색, 커밋 메뉴가 읽은 편집 사실의 기억, Diff popup의 여는 값과 나가는 길 |
+| `adapters/in/logic` | `graph.js`, `read-turns.js`, `later.js`, `one-at-a-time.js`, `icon-theme.js`, `icon-theme-data.js`, `files-tree.js`, `editor-language.js`, `conflicts-model.js`, `merge-revisions-model.js`, `log-menus.js`, `log-select.js`, `log-options.js`, `vcs-ops.js`, `ui-icons.js`, `pick-notes.js`, `ui-size.js`, `focus-repo.js`, `let-go.js`, `skeleton.js`, `recent.js`, `popup-press.js`, `hand-over.js`, `diff-colors.js`, `diff-syntax.js`, `facts-cache.js`, `diff-popup.js`, `shared-text.js` | 화면 쪽 순수 계산과 데이터: 그래프 배치, 되풀이하는 읽기의 차례, 타이머·작업으로 미룬 일과 머문 폴더 판정, 한 번에 하나만 도는 느린 읽기, 아이콘 고르기와 생성한 아이콘 규칙, Files panel의 줄·표시·찾기 순위·키, 미리보기의 구문 색, 두 충돌 창이 보일 것과 켜질 것, Log panel의 메뉴·툴바 표, 여러 커밋 고르기, 그래프·표시 옵션 값, VCS Operations popup의 항목, UI icon 대응, Cherry-Pick·Revert 결과의 알림, 메뉴 너비·팝업 자리·창이 자리를 채우는지·위젯 블록 폭, 패널이 따를 저장소와 탭 기록, 닫히는 화면이 쥔 데이터 비우기, 로딩 스켈레톤의 행과 조각 자리, 떠난 폴더의 기억(최근 N개)과 Commit list의 첫 묶음, 팝업을 닫은 누름과 여는 누름 가르기, 여는 쪽이 읽은 것을 팝업에 넘기기, Diff tab의 행 색과 구문 색, 커밋 메뉴가 읽은 편집 사실의 기억, Diff popup의 여는 값과 나가는 길, 공유 값에 싣는 실패 글(자격 증명 가림과 4,000자 자르기) |
 
 저장소 루트에는 레이아웃 변환 `layout.mjs`, 설치 `install.mjs`, 키 `keys.json`, 린트 설정
 `.oxlintrc.json`이 있고, `tools/`에 아이콘 생성기 `gen-icon-theme.mjs`와 검사 스크립트가 있다. 각 모듈의 책임과 함정은 그 파일의 머리 주석에 있다.
@@ -1025,7 +1025,8 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   refs`), 앞만 남기면 가장 필요한 줄이 빠진다. 각 쪽은 틈에 가까운 절반 안에 줄바꿈이 있으면 거기서
   끊어 줄을 통째로 두고, 없으면 줄 안에서 자른다. 긴 한 줄을 통째로 버리면 남는 것이 거의 없기
   때문이다. UTF-16 두 반쪽으로 된 글자(이모지)는 가르지 않는다. 결합 문자(악센트, 한글 자모)는 앞 글자와
-  갈릴 수 있다. 화면에 떠 있는 악센트나 자모 한 글자가 보일 뿐이라 따로 막지 않는다.
+  갈릴 수 있다. 화면에 떠 있는 악센트나 자모 한 글자가 보일 뿐이라 따로 막지 않는다. 4,000은 문자열
+  길이(UTF-16 단위)로 재지만, 생략 표시의 글자 수는 사람이 세듯 코드 포인트로 센다(이모지 하나가 한 글자).
 - 기록은 생략 표시의 말을 담지 않는다. `output`은 앞과 끝을 줄바꿈 하나로 이은 글이고,
   `omitted: { after, chars }`(틈 앞의 줄 수, 버린 글자 수)가 틈의 자리를 말한다. 콘솔은 그 자리에
   그릴 때의 언어로 `… 1,234자 생략 …` 줄을 넣는다(`consoleRows`의 `omitted` 행). `omitted`를 모르는
@@ -1034,11 +1035,19 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   그대로라 기록 크기와 mod 힙이 늘지 않는다. 명령 줄은 앞(명령과 첫 경로)이 뜻을 담으므로 4,000자에서
   앞만 남기고 `…`를 붙인다.
 - 대화상자로 가는 답(`serveRequest`)과 다른 Commit panel에 가는 push 실패 글(`push-failed`)도 같은
-  꼴이다(`ui.js` `clip`, `git-console.js` `cutMiddle`). 이 글은 이미 패널의 언어로 쓴 문장이라 생략
+  꼴이다(`shared-text.js`, `git-console.js` `cutMiddle`). 이 글은 이미 패널의 언어로 쓴 문장이라 생략
   표시도 그 언어의 한 줄로 넣고, 표시까지 4,000자 안에 둔다. 공유 값에 실려 사용자 상태와 함께
-  저장되기 때문이다.
+  저장되고 모든 사본에 가기 때문이다. 같은 이유로 URL의 자격 증명을 콘솔처럼 가리고(짧은 글도), 자르기
+  전에 가린다. 끝을 남기는 자르기는 훅이 긴 출력 끝에 찍은 URL을 그대로 남기는데, 반으로 잘린 URL은
+  더는 URL로 보이지 않아 자른 뒤에는 가릴 수 없다.
+- 답의 `msg`도 git의 글을 담을 수 있다(Reset의 `reset.notRecorded`, Rollback이 건너뛴 파일 목록). 대화상자는
+  `msg`가 있으면 그것으로 다시 쓰므로(`sentence`), `msg`의 문자열도 가리고 `err`와 합쳐 4,000자 안에
+  둔다(`shareAnswer`). 대화상자가 `msg.key`로 보일 꼴을 정하므로 키는 남기고 문자열만 자른다: 문자열의
+  합이 2,000자를 넘으면 긴 것들을 같은 길이로 잘라 합을 2,000자 안에 두고(짧은 목록은 그대로), `err`는
+  자른 `msg`로 다시 쓴 뒤 남은 자리에 맞춘다. 문자열이 너무 많아 그렇게 못 자르면 `msg` 없이 `err`만
+  보낸다. 패널 자신의 띠(`writeFailed`)는 공유 값이 아니라 git의 글을 그대로 둔다.
 - 기록이 늘면 버스로 `console`만 알린다. 기록 자체는 공유 값에 넣지 않는다.
-- URL의 자격 증명은 명령과 출력 모두 `***`로 가린다(`git-console.js`). http(s)는 사용자 부분 전체(토큰을
+- URL의 자격 증명은 명령과 출력 모두 `***`로 가린다(`git-console.js` `hideCredentials`). http(s)는 사용자 부분 전체(토큰을
   사용자 자리에 두는 일이 많다), 다른 프로토콜은 비밀번호만 가린다(`ssh://git@…`의 사용자는 남는다).
 - 시각 칸은 시:분:초만이고, 날이 바뀌는 자리(첫 기록 앞 포함)에 날짜 줄 하나를 둔다: 오늘, 어제, 그 밖은
   날짜. 날짜 줄은 다른 줄과 높이가 같은 한 줄이라 창 목록(WindowedList)의 고정 줄 높이와 끝으로 가기가
@@ -1049,7 +1058,10 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   20개 가운데 하나의 stderr 첫 줄이나 마지막 줄, stdout 첫 줄이 들어 있을 때(`git.js` `inConsole`, 이 기억은
   3절 "사본과 상태"의 예외다). 셋을 보는 것은 띠가 그중 일부만 담을 수 있어서다: 띠 대부분은 stderr만
   보이고, 대화상자로 가는 긴 글은 앞과 끝만 남아 stdout과 stderr가 모두 길면 stdout 첫 줄과 stderr 마지막
-  줄(git의 `error: failed to push some refs`)만 남는다. 10자보다 짧은 줄(`error`, `FAILED`, 훅의
+  줄(git의 `error: failed to push some refs`)만 남는다. 마지막 줄은 가운데를 생략한 글(생략 표시 줄이
+  있는 글, `git-console.js` `wasCut`)에서만 맞춘다. git의 여러 오류가 같은 안내
+  (`'git <command> [<revision>...] -- [<file>...]'`)로 끝나서, 아무 글에나 맞추면 콘솔에 없는 다른
+  실패(기록하지 않는 읽기 등)의 띠에도 링크가 붙는다. 10자보다 짧은 줄(`error`, `FAILED`, 훅의
   `lint:`)은 거의 모든 띠에 맞으므로 기억하지 않는다. 콘솔은 `READ` 읽기를 기록하지 않으므로 그런 읽기의
   실패, git을 부르기 전 검사의 문장, Files panel의 자체 오류에는 링크가 없다. 링크가 있으면 콘솔이 다른
   저장소의 지난 실패 같은 엉뚱한 끝을 보인다. 화면마다 띠의 출처를 표시하는 대신 글로 맞추는 이유는,

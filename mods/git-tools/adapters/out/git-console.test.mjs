@@ -4,11 +4,11 @@ import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
-import { consoleEntry, readEntries, appendEntries, consoleRows, updateText, keepEnds, cutMiddle, OUTPUT_CHARS, LOG_BYTES } from "./git-console.js";
+import { consoleEntry, readEntries, appendEntries, consoleRows, updateText, keepEnds, cutMiddle, wasCut, OUTPUT_CHARS, LOG_BYTES } from "./git-console.js";
 import { makeGit, inConsole } from "./git.js";
 import { push } from "../../core/app/git-push.js";
 import { remoteFailure } from "../../core/app/git-remote.js";
-import { translator } from "../../core/i18n/i18n.js";
+import { LANGS, translator } from "../../core/i18n/i18n.js";
 
 const call = (over = {}) => ({ at: 1762990000000, cwd: "/work/app", on: null, args: ["commit", "-m", "fix"], code: 0, stdout: "", stderr: "", ...over });
 const bytes = (s) => Buffer.byteLength(s, "utf8");
@@ -114,6 +114,8 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
 
 // Korean and other text past ASCII: the parts are cut between characters, never inside
 // one (an emoji is two UTF-16 halves), and the record stays as small in UTF-8 as before.
+// The count left out is in characters as a person counts them (an emoji is one), while
+// the limit stays in UTF-16 units.
 {
   const lone = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
   const ko = consoleEntry(call({ code: 1, stdout: "가".repeat(5000), stderr: "오류: 일부 레퍼런스를 푸시하지 못했습니다" }));
@@ -123,8 +125,11 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
     const e = consoleEntry(call({ stdout: odd }));
     assert.equal(lone.test(e.output), false, "no half of a character");
     assert.deepEqual(readEntries(appendEntries(null, [e]))[0].output, e.output);
-    assert.equal(e.output.replace("\n", "").length + e.omitted.chars, odd.length);
+    assert.equal([...e.output.replace("\n", "")].length + e.omitted.chars, [...odd].length);
   }
+  const emoji = keepEnds("😀".repeat(3000), 4000);
+  assert.ok(emoji.head.length + 1 + emoji.tail.length <= 4000);
+  assert.deepEqual([[...emoji.head].length, [...emoji.tail].length, emoji.omitted], [999, 999, 1002]);
   const huge = consoleEntry(call({ stdout: "가".repeat(1000000) }));
   assert.ok(bytes(`${JSON.stringify(huge)}\n`) < OUTPUT_CHARS * 3 + 300, "no bigger than a cut record was");
 }
@@ -151,6 +156,15 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
   }
   assert.equal(cutMiddle(text.slice(0, 4000), 4000, () => "gap"), text.slice(0, 4000));
   assert.equal(cutMiddle(null, 4000, () => "gap"), "");
+  // wasCut tells a cut text by its gap's line, in every language (git.js inConsole reads
+  // a failure's last line only there).
+  for (const lang of LANGS) {
+    const t = translator(lang);
+    assert.equal(wasCut(cutMiddle(text, 4000, (n) => t("ui.omitted", { n }))), true, lang);
+  }
+  assert.equal(wasCut(text), false);
+  assert.equal(wasCut(`${text.slice(0, 4000)}…`), false, "an end cut with …");
+  assert.equal(wasCut("one\n… two\nthree …"), false, "not one line");
 }
 
 // A record an older version of the mod wrote (output cut at its end with "…", no omitted)
@@ -307,11 +321,14 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
   });
   const sh = (cwd, cmd) => execFileSync("sh", ["-c", cmd], { cwd, encoding: "utf8", env });
   const base = realpathSync(mkdtempSync(`${tmpdir()}/git-tools-console-`));
-  const repo = `${base}/repo`, remote = `${base}/remote.git`;
+  const repo = `${base}/repo`;
   mkdirSync(repo);
-  sh(repo, `git init -q -b feat/one && git config user.email t@t && git config user.name t
+  // The remote by a path relative to the repository: the temporary folder's name may hold
+  // spaces. set -e: a step that fails stops the setup instead of passing unseen.
+  sh(repo, `set -e
+git init -q -b feat/one && git config user.email t@t && git config user.name t
 echo 1 > a.txt && git add -A && git commit -q -m first
-git clone -q --bare . ${remote} && git remote add origin ${remote} && git fetch -q origin && git branch -q --set-upstream-to=origin/feat/one
+git clone -q --bare . ../remote.git && git remote add origin ../remote.git && git fetch -q origin && git branch -q --set-upstream-to=origin/feat/one
 echo 2 > a.txt && git commit -qam second`);
   writeFileSync(`${repo}/.git/hooks/pre-push`, `#!/bin/sh
 i=1

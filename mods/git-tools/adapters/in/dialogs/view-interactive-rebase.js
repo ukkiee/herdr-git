@@ -26,8 +26,8 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex, TextareaState } from "gpui-base";
-import { theme, exec, notify } from "herdr";
-import { tip, openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence, textBox, row, spacer, notice, skeleton, skeletonSize, WindowedList, fileGlyph, darkLook, strokePath, openMenu, ROW, takeEscape } from "../shared/ui.js";
+import { theme, exec } from "herdr";
+import { tip, openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence, textBox, row, spacer, notice, skeleton, skeletonSize, WindowedList, fileGlyph, darkLook, strokePath, openMenu, ROW, takeEscape, notify, failureOf, readFailure } from "../shared/ui.js";
 import { makeGit } from "../../out/git.js";
 import { readCommit } from "../../../core/app/git-show.js";
 import { readEditFacts, readRebaseCommits, interactiveRebase } from "../../../core/app/git-rewrite.js";
@@ -142,9 +142,9 @@ export async function serveInteractive(git, root, args, panel) {
   if (r.outcome === "stopped") {
     const where = { root, on, owner: panel?.bus?.id ?? null, lang: panel?.lang, who: "ui.logPanel" };
     const subject = r.operation?.current?.subject ?? "";
-    if (openConflictsIfStopped(r, where)) notify({ title: t("ops.stopped"), body: subject, level: "warning" });
-    else notify({ title: t("interactive.stoppedTitle"), body: t("interactive.stoppedBody", { subject }), level: "warning" });
-  } else if (r.outcome === "done") notify({ title: t("interactive.done"), body: "", level: "info" });
+    if (openConflictsIfStopped(r, where)) notify({ title: t("ops.stopped"), body: subject, level: "warning" }, t);
+    else notify({ title: t("interactive.stoppedTitle"), body: t("interactive.stoppedBody", { subject }), level: "warning" }, t);
+  } else if (r.outcome === "done") notify({ title: t("interactive.done"), body: "", level: "info" }, t);
   return r;
 }
 
@@ -313,7 +313,7 @@ export default class InteractiveRebaseView {
     this.files.set(hash, null);
     cx.spawn(async (cx) => {
       const r = await readCommit(this.git, this.root, hash);
-      this.files.set(hash, r);
+      this.files.set(hash, r.ok ? r : { ...r, err: readFailure(this.t, r, "ui.gitFailed") });
       cx.notify();
     });
   }
@@ -336,14 +336,14 @@ export default class InteractiveRebaseView {
     if (this.waiting || !this.root || this.writing()) return;
     if (this.editing) this.applyReword();
     const plan = this.plan();
-    if (!plan.ok) { this.error = sentence(this.t, plan.msg, plan.err); cx.notify(); return; }
+    if (!plan.ok) { this.error = failureOf(this.t, plan); cx.notify(); return; }
     if (!noopAsked && this.rows.every((r) => r.action === "drop")) { this.asking = "noop"; cx.notify(); return; }
     this.waiting = true; this.error = null;
     cx.notify();
     askOwner(this, "rebase-interactive", { root: this.root, on: this.on, commit: this.commit, steps: stepsOf(this.rows, this.messages) }, "ui.logPanel", cx, (r) => {
       this.waiting = false;
       if (r.ok) close(this.overlay);
-      else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+      else this.error = failureOf(this.t, r, "ui.gitFailed");
     });
   }
 
@@ -484,7 +484,7 @@ export default class InteractiveRebaseView {
     const files = read?.ok ? read.files : [];
     const filesPane = !hash ? notice(this.t("interactive.selectCommit"), t)
       : read === null || read === undefined ? skeleton(t, undefined, this.listSize ??= skeletonSize("ir-files-wait"))
-      : !read.ok ? notice(read.err || this.t("ui.gitFailed"), t)
+      : !read.ok ? notice(read.err, t)
       : !files.length ? notice(this.t("interactive.noFiles"), t)
       : this.fileList.render(files.length, (i) => this.fileRow(i, files, t), t);
     const r = hash ? this.rows.find((x) => x.hash === hash) : null;

@@ -26,7 +26,7 @@ import { h_flex, v_flex, InputState, Input, Popover } from "gpui-base";
 import { theme, props } from "herdr";
 import { resolveCommit } from "../../../core/app/git-log.js";
 import { filterArgs, isHash, isDate, readMe, userOf, readBranchNames, readAuthors, matchAuthors, DATE_PRESETS, datePreset, dateText } from "../../../core/app/git-log-filter.js";
-import { tip as tipOn, uiGlyph, darkLook, icon, iconButton, sentence, WindowedList } from "../shared/ui.js";
+import { tip as tipOn, uiGlyph, darkLook, icon, iconButton, sentence, WindowedList, readFailure, reworded } from "../shared/ui.js";
 import { MENU_CHECK } from "../logic/ui-size.js";
 import { oneTimer } from "../logic/later.js";
 
@@ -50,11 +50,13 @@ export default class LogFilters {
     this.open = null; // which filter's popup shows
     this.focused = null; // which input has the keyboard
     this.names = null; // { current, local, remote } for the Branch popup
+    this.namesError = null; // readFailure of a names read that failed
     this.branchRows = new WindowedList("log-filter-branch-rows", { rowHeight: ITEM });
     this.branchAt = -1; // the row of the Branch popup the arrow keys are on
     this.branchCache = null; // { names, q, items }: branchItems() for those two
     this.me = null; // { ok, err, name, email }
     this.authors = null; // { ok, err, authors } for the User popup, of this repository
+    this.authorsError = null; // readFailure of an authors read that failed
     this.authorsSeen = new Map(); // repoKey → the last { ok, authors } read there, newest last
     this.userRows = new WindowedList("log-filter-user-rows", { rowHeight: ITEM });
     this.userAt = -1; // the row of the User popup the arrow keys are on
@@ -79,6 +81,9 @@ export default class LogFilters {
     // Used once the repository is known: "me" and the branch limit belong to it.
     this.initial = p.filters || p.filterOpen ? { filters: p.filters ?? {}, open: p.filterOpen ?? null } : null;
   }
+
+  // The language changed (main.js): a failure the panel worded is worded again (ui.js reworded).
+  spoke() { this.namesError = reworded(this.namesError, this.host.t); this.authorsError = reworded(this.authorsError, this.host.t); }
 
   // The search box and the Branch, Date and Path inputs. Their placeholders are fixed when
   // they are made: a copy whose language changed since gets new ones holding what was
@@ -214,6 +219,7 @@ export default class LogFilters {
         const r = await readBranchNames(repo.git, repo.root);
         if (repo !== this.host.repo) return;
         this.names = r;
+        this.namesError = r.ok ? null : readFailure(this.host.t, r, "ui.gitFailed");
         // The branch in force starts in view, however far down the list it is.
         const items = this.branchItems();
         this.branchRows.reveal(items.findIndex((it) => it.ref && it.ref === this.host.branch), items.length);
@@ -280,6 +286,7 @@ export default class LogFilters {
         // Enter must never check someone else.
         const at = this.userItems()[this.userAt];
         this.authors = r;
+        this.authorsError = r.ok ? null : readFailure(this.host.t, r, "ui.gitFailed");
         // Worked out here in any case, so render finds the rows ready.
         const items = this.userItems();
         this.userAt = at ? items.findIndex((item) => sameUserItem(item, at)) : -1;
@@ -555,7 +562,7 @@ export default class LogFilters {
   branchPopup(t) {
     const names = this.names, n = this.branchItems().length, tr = this.host.t;
     const state = !names ? this.item("log-filter-branch-wait", tr("ui.loading"), t, { disabled: true })
-      : !names.ok ? div().px(8).py(4).text_size(12).text_color(t.ansi1).child(names.err ?? "")
+      : !names.ok ? div().px(8).py(4).text_size(12).text_color(t.ansi1).child(this.namesError?.shown ?? "")
         : !n ? this.item("log-filter-branch-none", tr("log.noMatchingBranches"), t, { disabled: true })
           : null;
     return this.popup(t)
@@ -592,7 +599,7 @@ export default class LogFilters {
     const tr = this.host.t, authors = this.authors, n = this.userItems().length;
     const listed = n - 1 - this.values.users.filter((e) => !e.me && !e.name).length;
     const state = !authors ? this.item("log-filter-user-wait", tr("filters.loading"), t, { disabled: true })
-      : !authors.ok ? div().px(8).py(4).text_size(12).text_color(t.ansi1).child(authors.err ?? "")
+      : !authors.ok ? div().px(8).py(4).text_size(12).text_color(t.ansi1).child(this.authorsError?.shown ?? "")
         : !listed && this.userInput.value().trim() ? this.item("log-filter-user-none", tr("filters.noUsers"), t, { disabled: true })
           : null;
     return this.popup(t)

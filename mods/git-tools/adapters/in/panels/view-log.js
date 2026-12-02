@@ -23,7 +23,7 @@ import { readRefsState, readGitDir, refsChanged, resolveCommit } from "../../../
 import { factsCache } from "../logic/facts-cache.js";
 import { fetchAll, restoreBranch, trackedBranch } from "../../../core/app/git-branch.js";
 import { remoteFailure } from "../../../core/app/git-remote.js";
-import { location, watchSettled, panelFrame, toolbar, spacer, iconButton, notice, skeleton, skeletonSize, notRepository, errorStrip, noteBar, sentence, toggleLogPanel, logPanelShown, broadcast, scriptedRepo, takeWrite, releaseWrite, writeBlock, writeName, writingOn, readBlocked, fromRepo, gitButtonPlaced, openMenu, progressBar } from "../shared/ui.js";
+import { location, watchSettled, panelFrame, toolbar, spacer, iconButton, notice, skeleton, skeletonSize, notRepository, errorStrip, noteBar, sentence, toggleLogPanel, logPanelShown, broadcast, scriptedRepo, takeWrite, releaseWrite, writeBlock, writeName, writingOn, readBlocked, fromRepo, gitButtonPlaced, openMenu, progressBar, failure } from "../shared/ui.js";
 import { sameRepo } from "../../out/lock.js";
 import { serveBranch } from "../dialogs/view-branch-new.js";
 import { serveDeletedBranches } from "../dialogs/view-deleted-branches.js";
@@ -469,7 +469,7 @@ export default class LogView {
   }
 
   // main.js: the copy's language changed. What a part keeps already worded is made again.
-  spoke() { this.details.spoke(); }
+  spoke() { this.details.spoke(); this.filters.spoke(); }
 
   // setBusy(work, cx, repo) takes the repository's write lock for work ({ key, args? },
   // ui.js takeWrite; `repo` defaults to the panel's) and returns false, changing nothing,
@@ -496,12 +496,13 @@ export default class LogView {
   // run on the "changed" that follows, or the next poll.
   readBlocked() { return readBlocked(this, this.repo); }
 
-  fail(text, cx) { this.error = text || null; cx.notify(); }
+  fail(said, cx) { this.error = said || null; cx.notify(); }
 
   // The strip's text. Every time it is set, errorMark moves on, so a part that put up an
-  // error can tell it is still its own: the same words may come from another action.
-  get error() { return this.strip ?? null; }
-  set error(text) { this.strip = text; this.errorMark = (this.errorMark ?? 0) + 1; }
+  // error can tell it is still its own: the same words may come from another action. The
+  // strip keeps the failure prepared when it is set (ui.js failure) and draws that.
+  get error() { return this.strip?.text ?? null; }
+  set error(said) { this.strip = failure(said, this.t); this.errorMark = (this.errorMark ?? 0) + 1; }
 
   // Whether the panel shows `repo` now: what a write does when it ends touches the
   // selection, filters and strip only then.
@@ -513,8 +514,8 @@ export default class LogView {
 
   // A write a dialog asked for failed (ui.js serveRequest): git's words in the strip.
   // A later success clears only these words, not a read's error.
-  writeFailed(text, cx) {
-    if (text) { this.writeError = String(text); this.fail(text, cx); }
+  writeFailed(said, cx) {
+    if (said) { this.fail(said, cx); this.writeError = this.error; }
     else if (this.writeError) { if (this.error === this.writeError) this.fail(null, cx); this.writeError = null; }
   }
 
@@ -955,6 +956,6 @@ export default class LogView {
         cx.notify();
       })
       .child(filled.when(Boolean(writing), (el) => el.child(progressBar("log-progress", t, { label: writeName(this, this.repo), title: writing, state: this.progress })))
-        .when(Boolean(gone), (el) => el.child(this.deletedNote(gone, t))).when(Boolean(this.error), (el) => el.child(errorStrip("log-error", this.error ?? "", t, (_e, cx) => { this.error = null; cx.notify(); }))));
+        .when(Boolean(gone), (el) => el.child(this.deletedNote(gone, t))).when(Boolean(this.error), (el) => el.child(errorStrip("log-error", this.strip, t, (_e, cx) => { this.error = null; cx.notify(); }))));
   }
 }

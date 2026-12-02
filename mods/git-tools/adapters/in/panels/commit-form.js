@@ -45,11 +45,11 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex, TextareaState } from "gpui-base";
-import { theme, props, notify } from "herdr";
+import { theme, props } from "herdr";
 import { commit, lastMessage, headIsPushed } from "../../../core/app/git-commit.js";
 import { abortOperation, skipOperation, operationName } from "../../../core/app/git-operation.js";
 import { openPush } from "../dialogs/view-push.js";
-import { tip, broadcast, button, checkbox, errorStrip, textBox, writingOn, fromRepo, sentence } from "../shared/ui.js";
+import { tip, broadcast, button, checkbox, errorStrip, textBox, writingOn, fromRepo, sentence, notify, failure, failureOf } from "../shared/ui.js";
 import { askAbort } from "../dialogs/view-vcs-popup.js";
 import { openConflictsIfStopped } from "../dialogs/view-conflicts.js";
 import { sameRepo } from "../../out/lock.js";
@@ -231,7 +231,7 @@ export default class CommitForm {
     cx.spawn(async (cx) => {
       const said = await readMessages(repo.git, repo.root, [e.commit]);
       if (!sameRepo(repo, host.repo)) return;
-      if (!said.ok) { this.error = sentence(host.t, said.msg, said.err); cx.notify(); return; }
+      if (!said.ok) { this.error = failureOf(host.t, said); cx.notify(); return; }
       this.follow();
       this.dropTarget();
       if (this.amend) { this.amend = false; this.pushed = false; this.putDraftBack(); host.amendChanged(cx); }
@@ -310,7 +310,7 @@ export default class CommitForm {
       if (r.ok) tellRewrite(r, { root: repo.root, on: repo.on ?? null, owner: host.bus.id, lang: host.lang, t: host.t }, { key: target.squash ? "rewrite.squashedInto" : "rewrite.fixedUp", args: { hash: short } });
       else {
         const err = sentence(host.t, r.msg, r.err) || host.t("commit.commitFailed");
-        if (sameRepo(repo, host.repo)) this.error = err;
+        if (sameRepo(repo, host.repo)) this.error = failure(err, host.t);
         else host.writeFailed(fromRepo(host, repo, err), cx);
         host.refresh(cx);
       }
@@ -400,7 +400,7 @@ export default class CommitForm {
         // still finding where it moved, which hides the form and clears it on arrival)
         // it goes to the panel's write strip with the repository's folder name.
         const err = sentence(host.t, r.msg, r.err) || host.t("commit.commitFailed");
-        if (sameRepo(repo, host.repo)) this.error = err;
+        if (sameRepo(repo, host.repo)) this.error = failure(err, host.t);
         else host.writeFailed(fromRepo(host, repo, err), cx);
         host.setBusy(null, cx);
         // A hook may have rewritten files before failing.
@@ -415,8 +415,8 @@ export default class CommitForm {
   // kind: the operation the request was made on.
   told(r, kind) {
     const t = this.host.t, op = r.operation;
-    if (r.outcome === "stopped" && op?.kind) notify({ title: t("ops.stopped"), body: this.label(op), level: "warning" });
-    else if (r.outcome === "empty") notify({ title: kind === "revert" ? t("ops.emptyRevertTitle") : t("ops.emptyTitle"), body: t("ops.emptyBody"), level: "info" });
+    if (r.outcome === "stopped" && op?.kind) notify({ title: t("ops.stopped"), body: this.label(op), level: "warning" }, t);
+    else if (r.outcome === "empty") notify({ title: kind === "revert" ? t("ops.emptyRevertTitle") : t("ops.emptyTitle"), body: t("ops.emptyBody"), level: "info" }, t);
   }
 
   // Where the Conflicts dialog opens from the panel: its writes go to this panel.
@@ -447,7 +447,7 @@ export default class CommitForm {
       if (r.ok) { if (!openConflictsIfStopped(r, this.conflictArgs(repo))) this.told(r, op.kind); }
       else {
         const err = sentence(host.t, r.msg, r.err) || host.t("commit.commitFailed");
-        if (sameRepo(repo, host.repo)) this.error = err;
+        if (sameRepo(repo, host.repo)) this.error = failure(err, host.t);
         else host.writeFailed(fromRepo(host, repo, err), cx);
       }
       host.refresh(cx);

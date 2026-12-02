@@ -15,7 +15,7 @@ import { exec, theme } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { createTag, readRemotes, pushTag } from "../../../core/app/git-refs.js";
 import { remoteFailure } from "../../../core/app/git-remote.js";
-import { openDialog, openMenu, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence } from "../shared/ui.js";
+import { openDialog, openMenu, dialogFrame, button, close, askOwner, writeBlock, scrollText, failureOf } from "../shared/ui.js";
 
 // openTag({ root, on, commit, owner, lang, who }): owner: the opening panel's bus id; who:
 // that panel's name key for the words when it doesn't answer ("ui.logPanel" by default).
@@ -96,7 +96,7 @@ export default class TagView {
     askOwner(this, "tag-create", { root: this.root, on: this.on, name: this.name(), commit: this.commit }, this.who, cx, (r) => {
       this.waiting = false;
       if (r.ok) close(this.overlay);
-      else this.error = sentence(this.t, r.msg, r.err);
+      else this.error = failureOf(this.t, r);
     });
   }
 

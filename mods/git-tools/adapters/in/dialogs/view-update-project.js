@@ -16,7 +16,7 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, theme, notify } from "herdr";
+import { exec, theme } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { pull, updateProject, resetToRemote, updateBranch, updateBranches, checkoutAndUpdate, splitRemoteBranch, readTracking, failureText, branchesFailureText } from "../../../core/app/git-remote.js";
 import { operationName } from "../../../core/app/git-operation.js";
@@ -25,7 +25,7 @@ import { offerSmart, tellUnstaged } from "./view-smart.js";
 import { openConflictsIfStopped } from "./view-conflicts.js";
 import { openUpdateInfo } from "../tabs/view-update-info.js";
 import { radio } from "./view-reset.js";
-import { openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence, broadcast, copyId } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence, broadcast, copyId, notify, failureOf, failure } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 const COPY_KEY = "commit.copy";
@@ -47,13 +47,13 @@ export function tellRemote(r, { root, on = null, panel, who = "ui.commitPanel", 
   const tellStopped = (x) => {
     if (openConflictsIfStopped(x, args)) return;
     const name = operationName(x.operation);
-    if (name) notify({ title: t(name.key, name.args), body: t("remote.stoppedBody", { op: t(name.key, name.args) }), level: "warning" });
+    if (name) notify({ title: t(name.key, name.args), body: t("remote.stoppedBody", { op: t(name.key, name.args) }), level: "warning" }, t);
   };
   tellUnstaged(r, t);
   if (Array.isArray(r?.results)) {
     const bad = r.results.filter((x) => x.outcome === "failed" || x.outcome === "refused");
-    if (bad.length) notify({ title: t(bad.some((x) => x.outcome === "failed") ? title : "remote.notUpdated"), body: branchesFailureText(t, r.results), level: "warning" });
-    else if (r.results.every((x) => x.outcome === "empty")) notify({ title: t("remote.nothing"), level: "info" });
+    if (bad.length) notify({ title: t(bad.some((x) => x.outcome === "failed") ? title : "remote.notUpdated"), body: branchesFailureText(t, r.results), level: "warning" }, t);
+    else if (r.results.every((x) => x.outcome === "empty")) notify({ title: t("remote.nothing"), level: "info" }, t);
     // Only the current branch's update can stop: the others move without a checkout.
     const stopped = r.results.find((x) => x.outcome === "stopped");
     if (stopped) tellStopped(stopped);
@@ -63,9 +63,9 @@ export function tellRemote(r, { root, on = null, panel, who = "ui.commitPanel", 
   }
   if (r.outcome === "refused" && offerSmart(r, { ...args, request: r.request })) return;
   if (r.outcome === "stopped") { tellStopped(r); return; }
-  if (r.outcome === "failed") { if (!quietFailure) notify({ title: t(title), body: failureText(t, r), level: "error" }); return; }
-  if (r.outcome === "refused") { if (!quietFailure) notify({ title: t("remote.notUpdated"), body: sentence(t, r.msg, r.err), level: "warning" }); return; }
-  if (r.outcome === "empty") { notify({ title: t("remote.nothing"), level: "info" }); return; }
+  if (r.outcome === "failed") { if (!quietFailure) notify({ title: t(title), body: failureText(t, r), level: "error" }, t); return; }
+  if (r.outcome === "refused") { if (!quietFailure) notify({ title: t("remote.notUpdated"), body: sentence(t, r.msg, r.err), level: "warning" }, t); return; }
+  if (r.outcome === "empty") { notify({ title: t("remote.nothing"), level: "info" }, t); return; }
   if (r.updated) openUpdateInfo(t, { root, on, ...r.updated });
 }
 
@@ -78,7 +78,7 @@ export function remoteWrite(host, repo, who, work, run, cx, { title = "remote.fa
   const at = { root: repo.root, on: repo.on ?? null };
   if (!host.setBusy(work, cx, at)) {
     const why = writeBlock(host, at);
-    if (why) notify({ title: why, level: "info" });
+    if (why) notify({ title: why, level: "info" }, host.t);
     return;
   }
   spawnOrUndo(cx, () => host.setBusy(null, cx), async (cx) => {
@@ -184,7 +184,7 @@ export default class UpdateProjectView {
     askOwner(this, action, { root: this.root, on: this.on, who: this.who, ...args }, this.who, cx, (r) => {
       this.waiting = false;
       if (r.ok) close(this.overlay);
-      else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+      else this.error = failureOf(this.t, r, "ui.gitFailed");
     });
   }
 
@@ -207,7 +207,7 @@ export default class UpdateProjectView {
     if (this.waiting || !this.root) return;
     cx.spawn(async (cx) => {
       const tr = await readTracking(makeGit(exec, this.on, { wait: this.wait }), this.root);
-      if (!tr.ok) this.error = tr.err || this.t("ui.gitFailed");
+      if (!tr.ok) this.error = failure(tr.err || this.t("ui.gitFailed"), this.t);
       else if (!tr.branch) this.error = this.t("remote.detached");
       else if (!tr.upstream) this.error = this.t("remote.noTracked", { name: tr.branch });
       else { this.asking = { name: tr.branch, upstream: tr.upstream.name }; this.error = null; }

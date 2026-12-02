@@ -17,7 +17,7 @@ import { exec, theme } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { readPullTargets, pullDefault, togglePullOption, PULL_OPTIONS } from "../../../core/app/git-remote.js";
 import { appSetting, saveAppSetting } from "../../out/app-files.js";
-import { tip, openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence, openMenu, uiGlyph, darkLook, notice, skeleton } from "../shared/ui.js";
+import { tip, openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, openMenu, uiGlyph, darkLook, notice, skeleton, failureOf, failure } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 // App setting: { "<machine>\t<root>\t<branch>": "<remote>/<branch>" }.
@@ -55,7 +55,7 @@ export default class PullView {
     if (!this.root) return;
     cx.spawn(async (cx) => {
       const targets = await readPullTargets(makeGit(exec, this.on, { wait: this.wait }), this.root);
-      if (!targets.ok) { this.targets = { ...targets, remotes: [] }; this.error = targets.err || this.t("ui.gitFailed"); cx.notify(); return; }
+      if (!targets.ok) { this.targets = { ...targets, remotes: [] }; this.error = failure(targets.err || this.t("ui.gitFailed"), this.t); cx.notify(); return; }
       const remembered = (await appSetting(MEMORY_KEY, {})) ?? {};
       this.targets = targets;
       this.pick = pullDefault(targets, typeof remembered === "object" ? remembered[memoryOf(this.on, this.root, targets.branch)] : null);
@@ -113,7 +113,7 @@ export default class PullView {
       askOwner(this, "remote-pull", { root: this.root, on: this.on, who: this.who, type: "pull", remote: pick.remote, branch: pick.branch, options: this.options }, this.who, cx, (r) => {
         this.waiting = false;
         if (r.ok) close(this.overlay);
-        else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+        else this.error = failureOf(this.t, r, "ui.gitFailed");
       });
       cx.notify();
     });

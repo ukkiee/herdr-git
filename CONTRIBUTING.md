@@ -39,6 +39,10 @@ dependency (a dev one).
   `main.js`, `mod.json` and `icons/` stay at the mod root. Imports go `adapters/in` →
   `core` ← `adapters/out`: the lint fails a `core/` import of `herdr`, `gpui-*` or
   `adapters/`, and any import cycle. Screens may import out adapters directly.
+- **Screens notify through `ui.js` `notify(n, t)`**, which hides a URL's credentials in
+  git's words as error strips do and words the omitted line in the screen's language: the
+  lint fails an import of Herdr's `notify` anywhere else, and `failure-fields.test.mjs` a
+  call without the `t`.
 - **Decisions go in the git and pure modules** (`core/`, `adapters/in/logic`), not in the
   screens, because the screens have no automated tests.
 - **Before writing mod code**, read Herdr's mod authoring guide, `AGENTS.md` in Herdr's app

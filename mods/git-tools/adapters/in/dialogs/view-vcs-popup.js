@@ -40,7 +40,7 @@ import { checkoutRefFrom } from "./view-checkout-ref.js";
 import { compareWithCurrent, diffWithWorkingTree } from "../tabs/view-compare-branches.js";
 import { menuItems, branchContext } from "../logic/log-menus.js";
 import { menuWidth, sideOf } from "../logic/ui-size.js";
-import { MOD, openDialog, answerMenu, dialogFrame, button, uiGlyph, iconButton, darkLook, notice, skeleton, skeletonSize, writeBlock, menuMetrics, WindowedList, takeEscape } from "../shared/ui.js";
+import { MOD, openDialog, answerMenu, dialogFrame, button, uiGlyph, iconButton, darkLook, notice, skeleton, skeletonSize, writeBlock, menuMetrics, WindowedList, takeEscape, readFailure } from "../shared/ui.js";
 import { oneTimer, spawnOrUndo } from "../logic/later.js";
 
 export const POPUP_ACTIONS = {
@@ -241,7 +241,7 @@ export default class VcsPopup {
       if (heads.ok) this.useHeads(heads, prefs?.ok ? { favorite: prefs.favorite, unfavorite: prefs.unfavorite } : null);
       else this.heads = null;
       this.op = op?.ok ? op : null;
-      this.err = heads.ok ? null : heads.err;
+      this.err = heads.ok ? null : readFailure(this.t, heads);
       const rows = this.rows();
       this.at = rowAgain(rows, on);
       if (this.sub) this.sub.row = rowAgain(rows, menuOn);

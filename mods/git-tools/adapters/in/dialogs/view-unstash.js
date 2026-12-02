@@ -17,7 +17,7 @@ import { currentBranch } from "../../../core/app/git-reset.js";
 import { applyStash } from "../../../core/app/git-stash.js";
 import { stoppedOnConflicts } from "../logic/conflicts-model.js";
 import { openConflicts } from "./view-conflicts.js";
-import { openDialog, dialogFrame, button, checkbox, close, askOwner, writeBlock, scrollText, sentence } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, checkbox, close, askOwner, writeBlock, scrollText, failureOf } from "../shared/ui.js";
 
 const str = (value) => (typeof value === "string" ? value : "");
 const folderName = (root) => String(root ?? "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
@@ -86,7 +86,7 @@ export default class UnstashView {
     askOwner(this, "stash-apply", args, "ui.commitPanel", cx, (r) => {
       this.waiting = false;
       if (r.ok) close(this.overlay);
-      else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+      else this.error = failureOf(this.t, r, "ui.gitFailed");
     });
   }
 

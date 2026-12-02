@@ -38,7 +38,29 @@
             "property": "race",
             "message": "In QuickJS the winner's value stays held until the losing promise settles"
           }
+        ],
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "herdr",
+                "importNames": [
+                  "notify"
+                ],
+                "message": "notify through ui.js notify, which hides a URL's credentials in git's words"
+              }
+            ]
+          }
         ]
+      }
+    },
+    {
+      "files": [
+        "mods/git-tools/adapters/in/shared/ui.js"
+      ],
+      "rules": {
+        "no-restricted-imports": "off"
       }
     },
     {

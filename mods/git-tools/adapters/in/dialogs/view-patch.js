@@ -10,10 +10,10 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { exec, theme, notify, pickFolder } from "herdr";
+import { exec, theme, pickFolder } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { createPatch, patchFileName } from "../../../core/app/git-revision.js";
-import { openDialog, dialogFrame, button, checkbox, iconButton, close, askOwner, writeBlock, scrollText, sentence } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, checkbox, iconButton, close, askOwner, writeBlock, scrollText, notify, failureOf } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 const strings = (value) => (Array.isArray(value) ? value.filter((v) => typeof v === "string" && v) : []);
@@ -74,8 +74,8 @@ export default class PatchView {
     cx.notify();
     askOwner(this, "patch-create", { root: this.root, on: this.on, ...this.options(), file }, "ui.logPanel", cx, (r) => {
       this.waiting = false;
-      if (r.ok) { notify({ title: this.t("revision.saved", { file }), level: "info" }); close(this.overlay); return; }
-      this.error = sentence(this.t, r.msg, r.err);
+      if (r.ok) { notify({ title: this.t("revision.saved", { file }), level: "info" }, this.t); close(this.overlay); return; }
+      this.error = failureOf(this.t, r);
     });
   }
 
@@ -89,9 +89,9 @@ export default class PatchView {
       this.waiting = false;
       if (r.ok) {
         cx.write_to_clipboard(r.text);
-        notify({ title: this.t("revision.copied"), level: "info" });
+        notify({ title: this.t("revision.copied"), level: "info" }, this.t);
         close(this.overlay);
-      } else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+      } else this.error = failureOf(this.t, r, "ui.gitFailed");
       cx.notify();
     });
   }

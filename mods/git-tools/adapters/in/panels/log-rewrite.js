@@ -16,11 +16,10 @@
 // changes to tracked files refuse a replay: the Smart dialog then offers to put them
 // aside, replay, and bring them back (git-smart.js SMART_RUNS).
 
-import { notify } from "herdr";
 import { readEditFacts, readMessages, undoCommit, editMessage, dropCommits, squashCommits } from "../../../core/app/git-rewrite.js";
 import { editCheck } from "../../../core/domain/rebase-plan.js";
 import { appSetting, saveAppSetting } from "../../out/app-files.js";
-import { broadcast, sentence } from "../shared/ui.js";
+import { broadcast, sentence, notify } from "../shared/ui.js";
 import { openConflictsIfStopped } from "../dialogs/view-conflicts.js";
 import { openReword } from "../dialogs/view-reword.js";
 import { openSquash } from "../dialogs/view-squash.js";
@@ -43,12 +42,12 @@ export function tellRewrite(r, where, done) {
   const { t } = where;
   if (r.outcome === "stopped") {
     if (openConflictsIfStopped(r, { root: where.root, on: where.on, owner: where.owner, lang: where.lang, who: "ui.logPanel" })) {
-      notify({ title: t("ops.stopped"), body: r.operation?.current?.subject ?? "", level: "warning" });
+      notify({ title: t("ops.stopped"), body: r.operation?.current?.subject ?? "", level: "warning" }, t);
     } else {
-      notify({ title: t("rewrite.stoppedTitle"), body: t("rewrite.stoppedBody"), level: "warning" });
+      notify({ title: t("rewrite.stoppedTitle"), body: t("rewrite.stoppedBody"), level: "warning" }, t);
     }
   } else if (r.outcome === "done" && done) {
-    notify({ title: t(done.key, done.args), body: "", level: "info" });
+    notify({ title: t(done.key, done.args), body: "", level: "info" }, t);
   }
 }
 

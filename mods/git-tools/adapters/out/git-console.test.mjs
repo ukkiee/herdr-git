@@ -1,7 +1,14 @@
-// node git-console.test.mjs: the Git console's record lines, the log file's limit, and
-// two copies writing the same file (no app needed).
+// node git-console.test.mjs: the Git console's record lines, the log file's limit, two
+// copies writing the same file, and the record of a real push a hook refused (no app needed).
+import { execFile, execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, writeFileSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
-import { consoleEntry, readEntries, appendEntries, consoleRows, updateText, OUTPUT_CHARS, LOG_BYTES } from "./git-console.js";
+import { consoleEntry, readEntries, appendEntries, consoleRows, updateText, keepEnds, cutMiddle, hideCredentials, hideEnds, OUTPUT_CHARS, LOG_BYTES } from "./git-console.js";
+import { makeGit, inConsole } from "./git.js";
+import { push } from "../../core/app/git-push.js";
+import { remoteFailure } from "../../core/app/git-remote.js";
+import { LANGS, translator } from "../../core/i18n/i18n.js";
 
 const call = (over = {}) => ({ at: 1762990000000, cwd: "/work/app", on: null, args: ["commit", "-m", "fix"], code: 0, stdout: "", stderr: "", ...over });
 const bytes = (s) => Buffer.byteLength(s, "utf8");
@@ -38,8 +45,8 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
 }
 
 // A password or token in a URL never reaches the log, in the command or in git's output.
-// A user name without a password stays (ssh://git@…); over http(s) the whole user part
-// goes, since a token is often given as the user.
+// Over ssh a user name without a password stays (ssh://git@…); over any other scheme the
+// whole user part goes, since a token is often given as the user (git+https://tok@…).
 {
   const e = consoleEntry(call({
     args: ["remote", "set-url", "origin", "https://me:s3cret@example.com/r.git"],
@@ -48,22 +55,314 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
   assert.equal(e.command, "git remote set-url origin 'https://***@example.com/r.git'");
   assert.equal(e.output, "fatal: unable to access 'https://***@example.com/r.git/': error");
   assert.equal(consoleEntry(call({ args: ["remote", "add", "o", "ssh://git:pw@example.com/r.git"] })).command, "git remote add o 'ssh://git:***@example.com/r.git'");
+  assert.equal(consoleEntry(call({ args: ["clone", "git+https://ghp_TOKEN@example.com/r.git"] })).command, "git clone 'git+https://***@example.com/r.git'");
+  assert.equal(consoleEntry(call({ stderr: "from git+https://ghp_TOKEN@example.com/r.git and svn+https://u:pw@example.com/r" })).output, "from git+https://***@example.com/r.git and svn+https://***@example.com/r");
+  assert.equal(consoleEntry(call({ stderr: "git+ssh://git@example.com/r.git, ssh+git://git:pw@example.com/r.git" })).output, "git+ssh://git@example.com/r.git, ssh+git://git:***@example.com/r.git");
   assert.equal(consoleEntry(call({ args: ["remote", "add", "o", "ssh://git@example.com/r.git"] })).command, "git remote add o ssh://git@example.com/r.git");
   assert.equal(consoleEntry(call({ args: ["remote", "add", "o", "git@example.com:r.git"] })).command, "git remote add o git@example.com:r.git");
+  // The user part runs to the last @: a password may hold a ' or an @.
+  const said = (stderr) => consoleEntry(call({ stderr })).output;
+  assert.equal(said("https://user:ex'ample@example.invalid/repo"), "https://***@example.invalid/repo");
+  assert.equal(said("https://u:p@ss@example.com/r.git"), "https://***@example.com/r.git");
+  assert.equal(said("ssh://git:pa'ss@example.com/r.git"), "ssh://git:***@example.com/r.git");
+  assert.equal(said("fatal: unable to access 'https://example.com/r.git/': error"), "fatal: unable to access 'https://example.com/r.git/': error");
+  assert.equal(said("'https://a:b@one.example' and 'https://c:d@two.example'"), "'https://***@one.example' and 'https://***@two.example'");
+  // Only the lines holding "://" go through the regex: a URL on the first, a middle and the
+  // last line is hidden, the lines between stay as they were.
+  assert.equal(said("https://a:b@one.example/r\r\nplain: line\nmid ssh://git:pw@two.example/r\nlast https://t@three.example"),
+    "https://***@one.example/r\r\nplain: line\nmid ssh://git:***@two.example/r\nlast https://***@three.example");
+  // At the end of a long output, the part a record keeps whole.
+  const hook = Array.from({ length: 120 }, (_, n) => `hook line ${n} still printing its slow output`).join("\n");
+  const cut = consoleEntry(call({ stderr: `${hook}\npushing to https://user:ex'ample@example.invalid/repo\nerror: failed` }));
+  assert.ok(cut.omitted, "cut");
+  const long = cut.output;
+  assert.ok(long.endsWith("\npushing to https://***@example.invalid/repo\nerror: failed") && !long.includes("ample@"), long.slice(-80));
+  // A color code right before the URL (a hook that colors its output) doesn't hide where
+  // the scheme starts: the URL is hidden and the code kept. A code that ends in a letter
+  // joins the scheme ("mssh"), so ssh's user is hidden too.
+  const colored = consoleEntry(call({ stderr: `${hook}\n\x1b[31mhttps://ci:tokANSI@example.invalid/r\x1b[0m\nerror: failed` }));
+  assert.ok(colored.output.endsWith("\n\x1b[31mhttps://***@example.invalid/r\x1b[0m\nerror: failed"), JSON.stringify(colored.output.slice(-80)));
+  assert.equal(said("\x1b[1;32mssh://git:pw@example.com/r\x1b[m and \x1b[2Kgit+https://tok@example.com/r"), "\x1b[1;32mssh://***@example.com/r\x1b[m and \x1b[2Kgit+https://***@example.com/r");
+  // Nor anything else that isn't a letter right before the scheme, where no word boundary
+  // is: a terminal code ending in a digit (ESC 7), an 8-bit color code, an underscore (a
+  // URL in Markdown's _…_), a digit. At the end of a long output too.
+  for (const before of ["\x1b7", "\x9b31m", "_", "1"]) {
+    assert.equal(said(`${before}https://u:SECRET@example.com/r_`), `${before}https://***@example.com/r_`, JSON.stringify(before));
+    const end = consoleEntry(call({ stderr: `${hook}\n${before}https://u:SECRET@example.com/r_` }));
+    assert.ok(end.omitted && end.output.endsWith(`\n${before}https://***@example.com/r_`), JSON.stringify(end.output.slice(-60)));
+  }
+  // A line with a URL but no @ is passed over for the next line with one: that line is
+  // still hidden.
+  assert.equal(hideCredentials("https://example.com/r\nhttps://a:SECRET@example.com/r"), "https://example.com/r\nhttps://***@example.com/r");
+  // A text with nothing to hide comes back as it is; so does one whose @ comes before its
+  // "://" or on another line. Past 64 lines with an @ after a "://", the rest is hidden in
+  // one pass: every line still is.
+  for (const plain of ["no URL", "mail a@b.example, see https://example.com/r", "https://example.com/r\nby a@b.example"]) assert.equal(said(plain), plain);
+  const many = Array.from({ length: 200 }, (_, n) => `remote: ${n} https://bot:tok${n}@example.com/r and a@b`).join("\n");
+  const allHidden = hideCredentials(many);
+  assert.equal(allHidden, many.replace(/bot:tok\d+@/g, "***@"));
+  assert.equal(hideCredentials(`https://a:b@x.example\n${many}`).startsWith("https://***@x.example\nremote: 0 https://***@"), true);
 }
 
-// Output is cut at 4,000 characters; so is a command line of many paths.
+// hideEnds cuts before it hides: what the cut leaves of a URL with credentials on either side
+// of it is hidden too, whichever unit of the URL the cut falls on, and the parts stay within
+// max. A plain URL cut there loses its host (more than needed, never less).
+{
+  const token = "T".repeat(3000);
+  const line = `${"x".repeat(5000)} https://bot:${token}@example.com/r ${"y".repeat(5000)}`;
+  for (let max = 4000; max < line.length; max += 37) {
+    const { head, tail, omitted } = hideEnds(line, max);
+    assert.ok(omitted > 0 && head.length + 1 + tail.length <= max, String(max));
+    assert.equal(/TT|bot:/.test(head + tail), false, `${max}: ${head.slice(-40)} | ${tail.slice(0, 40)}`);
+  }
+  const at = hideEnds(`${"x".repeat(3000)}https://example.com/path ${"y".repeat(6000)}`, 6031);
+  assert.ok(at.head.endsWith("xhttps://***"), at.head.slice(-30));
+  // A cut at a line break leaves whole lines, hidden as they are.
+  const whole = hideEnds("https://ci:SECRET@example.com/r\n".repeat(400), 4000);
+  for (const kept of [...whole.head.split("\n"), ...whole.tail.split("\n").filter(Boolean)]) assert.equal(kept, "https://***@example.com/r");
+  // A user part shorter than *** grows when hidden: what goes over max is left out and counted.
+  const grow = Array.from({ length: 3000 }, () => "a://b@c").join(" ");
+  const g = hideEnds(grow, 4000);
+  assert.ok(g.head.length + 1 + g.tail.length <= 4000 && g.omitted > 20000, String(g.omitted));
+  const short = hideEnds("a://b@c ".repeat(500).trim(), 4000);
+  assert.ok(short.head.length + (short.omitted ? 1 + short.tail.length : 0) <= 4000 && !/b@/.test(short.head + short.tail));
+  // A cut inside a scheme leaves the part after it a scheme that may not be the URL's:
+  // "foossh://…" cut to "ssh://…" has its whole user part hidden, as foossh's is.
+  const inScheme = `${"x".repeat(8000)} foossh://${"TOKEN".repeat(10)}@example.com/r ${"y".repeat(2000)}`;
+  let cutThere = 0;
+  for (let max = 4000; max < 4300; max++) {
+    const { head, tail } = hideEnds(inScheme, max);
+    if (tail.startsWith("ssh://")) cutThere++;
+    assert.equal((head + tail).includes("TOKEN"), false, `${max}: ${tail.slice(0, 30)}`);
+  }
+  assert.ok(cutThere > 0);
+}
+
+// hideCredentials finds a URL from its "://": it hides what this regex would, on random
+// lines of the pieces that decide it (where a scheme starts, where a user part ends).
+{
+  const CREDENTIALS = /(?<![A-Za-z])([A-Za-z][A-Za-z0-9+.-]*):\/\/([^\s/"]+)@/g;
+  const byRegex = (s) => s.replace(CREDENTIALS, (all, scheme, user) => {
+    if (!/(^|\+)ssh(\+|$)/i.test(scheme)) return `${scheme}://***@`;
+    const at = user.indexOf(":");
+    return at < 0 ? all : `${scheme}://${user.slice(0, at)}:***@`;
+  });
+  const pieces = ["a", "s", "h", "ssh", "https", "git+", "+", ".", "-", "1", "_", "://", ":", "/", "@", " ", "\n", '"', "\x1b[31m", "é", "😀", "\u00a0", "tok", "foossh", "SSH"];
+  let seed = 7, hidden = 0;
+  const next = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+  for (let i = 0; i < 30000; i++) {
+    let s = "";
+    for (let j = 1 + next(20); j > 0; j--) s += pieces[next(pieces.length)];
+    const want = byRegex(s);
+    if (want !== s) hidden++;
+    assert.equal(hideCredentials(s), want, JSON.stringify(s));
+  }
+  assert.ok(hidden > 100, String(hidden));
+  // A long hexadecimal word before a URL is read once.
+  const hex = Array.from({ length: 100000 }, (_, i) => "0123456789abcdef"[(i * 7 + 3) % 16]).join("");
+  assert.equal(hideCredentials(`key ${hex} https://bot:tok@example.com/r`), `key ${hex} https://***@example.com/r`);
+}
+
+// Each part of a text is read about once: native searches over it read a few times its
+// length, on a line of URLs with no credentials and an @ after them too (looked for back from
+// each URL, it was read again for each). The app's engine has no JIT, so what is read counts.
+{
+  const counted = (fn) => {
+    const { indexOf, lastIndexOf } = String.prototype;
+    let read = 0;
+    String.prototype.indexOf = function (s, from = 0) { const r = indexOf.call(this, s, from); read += (r < 0 ? this.length : r) - Math.max(0, from); return r; };
+    String.prototype.lastIndexOf = function (s, from = Infinity) { const r = lastIndexOf.call(this, s, from); read += Math.min(from, this.length - 1) - Math.max(r, 0); return r; };
+    try { fn(); } finally { String.prototype.indexOf = indexOf; String.prototype.lastIndexOf = lastIndexOf; }
+    return read;
+  };
+  const lines = {
+    plain: `${"a://b ".repeat(10000)}x@y`,
+    json: `${'"url":"https://api.example.com/r/1","html_url":"https://example.com/r/1",'.repeat(800)}"email":"a@b.c"`,
+    // npm's log: scoped packages (@babel/core) first, then thousands of plain ones.
+    npm: `${"GET 200 https://registry.npmjs.org/@babel%2fcore 12ms\n".repeat(70)}${"GET 200 https://registry.npmjs.org/lodash 3ms\n".repeat(1500)}GET 200 https://registry.npmjs.org/@types%2fnode\n`,
+  };
+  for (const [name, text] of Object.entries(lines)) {
+    let out;
+    const read = counted(() => { out = hideCredentials(text); });
+    assert.equal(out, text, name);
+    assert.ok(read < 4 * text.length, `${name}: ${read} read for ${text.length}`);
+  }
+  // A commit message's argument is hidden only where it shows, its first line's start.
+  const message = `see https://bot:tok@example.com/r ${"https://example.com/docs ".repeat(40000)}x@y`;
+  let command;
+  const read = counted(() => { command = consoleEntry(call({ args: ["commit", "-m", message] })).command; });
+  assert.equal(command, "git commit -m 'see https://***@example.com/r https://example.com/docs https…'");
+  assert.ok(read < 2 * message.length, String(read));
+}
+
+// Hiding lengthens a user part shorter than ***: a part that grows past its share gives up
+// a hidden user part whole, and the gap counts git's characters between where the two
+// parts end in git's text, not the ones hiding pushed out.
+{
+  const s = Array.from({ length: 1000 }, () => "https://x@h/y").join(" ");
+  const e = consoleEntry(call({ stdout: s }));
+  const [head, tail] = e.output.split("\n");
+  const back = (part) => part.replaceAll("***", "x");
+  assert.ok(s.startsWith(back(head)) && s.endsWith(back(tail)));
+  assert.equal(e.omitted.chars, s.length - back(head).length - back(tail).length);
+  assert.equal(e.omitted.chars, 10501);
+  // On random texts: where each part ends in the text is found by hiding each of its starts
+  // and ends (not for a part cut inside a user part, which no whole start or end hides to).
+  const pieces = ["https://x@h/y", "https://ab@h", "ssh://g:p@h", "a://b", "x@y", " ", "\n", "😀"];
+  let seed = 11, checked = 0;
+  const next = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+  for (let i = 0; i < 300; i++) {
+    let text = "";
+    for (let j = 5 + next(30); j > 0; j--) text += pieces[next(pieces.length)];
+    for (const max of [12, 25, 40, 70]) {
+      const cut = hideEnds(text, max);
+      assert.ok(cut.head.length + cut.tail.length <= max, JSON.stringify([text, max]));
+      if (!cut.omitted) continue;
+      let p = text.length, q = 0;
+      while (p >= 0 && hideCredentials(text.slice(0, p)) !== cut.head) p--;
+      while (q <= text.length && hideCredentials(text.slice(q)) !== cut.tail) q++;
+      if (p < 0 || q > text.length) continue;
+      assert.equal(cut.omitted, text.slice(p, q).replace(/[\ud800-\udbff][\udc00-\udfff]/g, "_").length, JSON.stringify([text, max]));
+      checked++;
+    }
+  }
+  assert.ok(checked > 300, String(checked));
+}
+
+// A command line of many paths is cut at 4,000 characters, its start kept: the command
+// and its first paths say what ran.
 {
   assert.equal(OUTPUT_CHARS, 4000);
-  const e = consoleEntry(call({ stdout: "o".repeat(5000) }));
-  assert.equal(e.output, `${"o".repeat(4000)}…`);
-  const exact = consoleEntry(call({ stdout: "o".repeat(4000) }));
-  assert.equal(exact.output, "o".repeat(4000));
   const paths = Array.from({ length: 1000 }, (_, i) => `src/file-${i}.txt`);
   const many = consoleEntry(call({ args: ["rm", "--", ...paths] }));
   assert.equal(many.command.length, 4001);
   assert.ok(many.command.startsWith("git rm -- src/file-0.txt src/file-1.txt"));
   assert.ok(many.command.endsWith("…"));
+}
+
+// Output of 4,000 characters or fewer is kept whole, with no gap.
+{
+  const exact = consoleEntry(call({ stdout: "o".repeat(4000) }));
+  assert.equal(exact.output, "o".repeat(4000));
+  assert.equal("omitted" in exact, false);
+}
+
+// Longer output keeps its start and its end, about half each, and leaves out the middle:
+// git says what went wrong last (a push's "error: failed to push some refs" after a hook's
+// long output). The record says where the gap is and how much went, in no language:
+// omitted: { after: lines kept before it, chars: characters left out }.
+{
+  const lines = Array.from({ length: 100 }, (_, n) => `hook line ${String(n).padStart(3, "0")} ${"x".repeat(50)}`);
+  const said = "error: failed to push some refs to 'origin'";
+  const whole = `${lines.join("\n")}\n${said}`;
+  const e = consoleEntry(call({ code: 1, stdout: `${lines.join("\n")}\n`, stderr: `${said}\n` }));
+  assert.ok(e.output.length <= OUTPUT_CHARS, String(e.output.length));
+  const kept = e.output.split("\n"), { after, chars } = e.omitted;
+  const head = kept.slice(0, after), tail = kept.slice(after);
+  assert.equal(kept.at(-1), said, "git's last line stays");
+  // Whole lines on both sides of the gap.
+  assert.deepEqual(head, lines.slice(0, head.length));
+  assert.deepEqual(tail, [...lines.slice(lines.length - tail.length + 1), said]);
+  // What went is exactly the middle, the two line breaks around it included.
+  assert.equal(head.join("\n").length + chars + tail.join("\n").length, whole.length);
+  for (const part of [head, tail]) {
+    const n = part.join("\n").length;
+    assert.ok(n > 1000 && n < 2000, `about half each: ${n}`);
+  }
+}
+
+// One line longer than the limit is cut inside it, and so is a part whose only line break
+// is in its first half: keeping whole lines would throw away most of what fits.
+{
+  const e = consoleEntry(call({ stdout: `${"a".repeat(3000)}${"b".repeat(3000)}` }));
+  assert.equal(e.output, `${"a".repeat(1999)}\n${"b".repeat(1999)}`);
+  assert.deepEqual(e.omitted, { after: 1, chars: 6000 - 2 * 1999 });
+  const far = consoleEntry(call({ stdout: `short\n${"a".repeat(5000)}` }));
+  assert.equal(far.output.split("\n")[0], "short");
+  assert.equal(far.output.split("\n")[1].length, 1999 - "short\n".length);
+}
+
+// Korean and other text past ASCII: the parts are cut between characters, never inside
+// one (an emoji is two UTF-16 halves), and the record stays as small in UTF-8 as before.
+// The count left out is in characters as a person counts them (an emoji is one), while
+// the limit stays in UTF-16 units.
+{
+  const lone = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+  const ko = consoleEntry(call({ code: 1, stdout: "가".repeat(5000), stderr: "오류: 일부 레퍼런스를 푸시하지 못했습니다" }));
+  assert.ok(ko.output.startsWith("가".repeat(1999)));
+  assert.ok(ko.output.endsWith("\n오류: 일부 레퍼런스를 푸시하지 못했습니다"), "the stderr line stays whole");
+  for (const odd of ["😀".repeat(3000), `x${"😀".repeat(3000)}`]) {
+    const e = consoleEntry(call({ stdout: odd }));
+    assert.equal(lone.test(e.output), false, "no half of a character");
+    assert.deepEqual(readEntries(appendEntries(null, [e]))[0].output, e.output);
+    assert.equal([...e.output.replace("\n", "")].length + e.omitted.chars, [...odd].length);
+  }
+  const emoji = keepEnds("😀".repeat(3000), 4000);
+  assert.ok(emoji.head.length + 1 + emoji.tail.length <= 4000);
+  assert.deepEqual([[...emoji.head].length, [...emoji.tail].length, emoji.omitted], [999, 999, 1002]);
+  // A gap longer than a counting slice, emoji across the slices' ends and mixed with text:
+  // counted as a person would, as [...text] counts.
+  for (const gap of ["😀".repeat(70000), `x${"😀".repeat(70000)}`, "a😀".repeat(50000)]) {
+    const k = keepEnds(gap, 4000);
+    assert.equal([...k.head].length + [...k.tail].length + k.omitted, [...gap].length);
+  }
+  const huge = consoleEntry(call({ stdout: "가".repeat(1000000) }));
+  assert.ok(bytes(`${JSON.stringify(huge)}\n`) < OUTPUT_CHARS * 3 + 300, "no bigger than a cut record was");
+}
+
+// keepEnds and cutMiddle are the cut itself. cutMiddle is what a dialog or another
+// panel's strip gets (ui.js clip): the same start and end with the caller's words for
+// the gap on a line between them, all of it within the limit.
+{
+  assert.deepEqual(keepEnds("short", 10), { head: "short", tail: "", omitted: 0 });
+  assert.deepEqual(keepEnds("a\nb\nc\nd\ne\nf\ng", 9), { head: "a\nb", tail: "f\ng", omitted: 7 });
+  const en = translator("en"), ko = translator("ko");
+  const lines = Array.from({ length: 80 }, (_, n) => `pre-push check ${n + 1} of 80: still running the slow suite`);
+  const text = `${lines.join("\n")}\nerror: failed to push some refs to 'origin'`;
+  for (const t of [en, ko]) {
+    const cut = cutMiddle(text, 4000, (n) => t("ui.omitted", { n }));
+    assert.ok(cut.length <= 4000, String(cut.length));
+    assert.ok(cut.startsWith(`${lines[0]}\n`));
+    assert.ok(cut.endsWith("\nerror: failed to push some refs to 'origin'"));
+    const kept = cut.split("\n"), at = kept.findIndex((line) => line === t("ui.omitted", { n: Number(line.match(/\d+/)?.[0]) }));
+    assert.ok(at > 0, "a line of words for the gap");
+    const head = kept.slice(0, at).join("\n"), tail = kept.slice(at + 1).join("\n"), n = Number(kept[at].match(/\d+/)[0]);
+    assert.ok(text.startsWith(head) && text.endsWith(tail));
+    assert.equal(head.length + n + tail.length, text.length, "the number is what was left out");
+  }
+  assert.equal(cutMiddle(text.slice(0, 4000), 4000, () => "gap"), text.slice(0, 4000));
+  assert.equal(cutMiddle(null, 4000, () => "gap"), "");
+  // A limit with no room for the gap's line keeps within it all the same: its start and
+  // end joined by "…", in every language.
+  for (const lang of LANGS) {
+    const t = translator(lang), mark = (n) => t("ui.omitted", { n });
+    for (let max = 0; max <= 60; max++) assert.ok(cutMiddle("x".repeat(100), max, mark).length <= max, `${lang} ${max}`);
+  }
+  assert.equal(cutMiddle("x".repeat(100), 10, (n) => en("ui.omitted", { n })), "xxxx…xxxx");
+  assert.equal(cutMiddle("x".repeat(100), 1, () => "gap"), "…");
+  assert.equal(cutMiddle("x".repeat(100), 0, () => "gap"), "");
+}
+
+// A record an older version of the mod wrote (output cut at its end with "…", no omitted)
+// reads and draws as it was kept. A gap that doesn't fit its output is left out.
+{
+  const old = '{"id":"m3x-abc","at":1762990000000,"root":"/work/app","on":null,"command":"git push","code":1,"output":"one\\ntwo…"}';
+  const [e] = readEntries(`${old}\n`);
+  assert.equal(e.output, "one\ntwo…");
+  const body = (entry) => consoleRows([entry]).filter((r) => r.kind !== "day" && r.kind !== "command");
+  assert.deepEqual(body(e), [{ kind: "output", text: "one" }, { kind: "output", text: "two…" }, { kind: "exit", code: 1 }]);
+  for (const omitted of [{ after: 0, chars: 5 }, { after: 2, chars: 5 }, { after: 1, chars: 0 }, { after: 1.5, chars: 5 }, { after: "1", chars: 5 }, "5", null]) {
+    assert.deepEqual(body({ ...e, omitted }), body(e), JSON.stringify(omitted));
+  }
+}
+
+// The console's rows: a gap is one row where the middle was left out, with how much went.
+{
+  const e = consoleEntry(call({ code: 1, stdout: `${"a".repeat(3000)}\n${"b".repeat(3000)}`, stderr: "fatal: no" }));
+  const rows = consoleRows([e]).filter((r) => r.kind !== "day" && r.kind !== "command");
+  assert.deepEqual(rows.map((r) => r.kind), ["output", "omitted", "output", "output", "exit"]);
+  assert.equal(rows[1].chars, e.omitted.chars);
+  assert.equal(rows[3].text, "fatal: no");
 }
 
 // The log file: one JSON record per line. What isn't a record (a cut-off last line, a
@@ -181,6 +480,54 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
   const same = file(base);
   assert.deepEqual(await updateText(same.io(), (text) => text), { ok: true, text: base });
   assert.equal(same.writes, 0);
+}
+
+// A real push that a pre-push hook refuses after printing 80 lines (about 5,000
+// characters, on stdout, before git's error on stderr): the console's record keeps the
+// hook's first lines and ends with git's own error, and what a dialog gets of the push's
+// words (remoteFailure, then ui.js clip) holds both and still finds its record.
+{
+  // git's words in English, and the person's own git config (hooksPath, helpers) left out.
+  const env = { ...process.env, LC_ALL: "C", GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+  const exec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject) => {
+    execFile(cmd, args, { cwd, env }, (err, stdout, stderr) => {
+      if (err && typeof err.code !== "number") return reject(err);
+      resolve({ code: err ? err.code : 0, stdout, stderr });
+    });
+  });
+  const sh = (cwd, cmd) => execFileSync("sh", ["-c", cmd], { cwd, encoding: "utf8", env });
+  const base = realpathSync(mkdtempSync(`${tmpdir()}/git-tools-console-`));
+  const repo = `${base}/repo`;
+  mkdirSync(repo);
+  // The remote by a path relative to the repository: the temporary folder's name may hold
+  // spaces. set -e: a step that fails stops the setup instead of passing unseen.
+  sh(repo, `set -e
+git init -q -b feat/one && git config user.email t@t && git config user.name t
+echo 1 > a.txt && git add -A && git commit -q -m first
+git clone -q --bare . ../remote.git && git remote add origin ../remote.git && git fetch -q origin && git branch -q --set-upstream-to=origin/feat/one
+echo 2 > a.txt && git commit -qam second`);
+  writeFileSync(`${repo}/.git/hooks/pre-push`, `#!/bin/sh
+i=1
+while [ $i -le 80 ]; do echo "pre-push check $i of 80: still running the slow suite, please wait"; i=$((i+1)); done
+exit 1
+`);
+  sh(repo, "chmod +x .git/hooks/pre-push");
+  const records = [];
+  const git = makeGit(exec, null, { record: (c) => { records.push(consoleEntry(c)); } });
+  const r = await push(git, repo);
+  assert.equal(r.ok, false);
+  assert.ok(r.out.length > OUTPUT_CHARS, String(r.out.length));
+  const e = records.find((x) => x.command.startsWith("git push"));
+  assert.equal(e.code, 1);
+  assert.ok(e.output.startsWith("pre-push check 1 of 80: still running the slow suite"), e.output.slice(0, 80));
+  assert.match(e.output, /\nerror: failed to push some refs to '[^\n]*'$/);
+  assert.ok(e.omitted.chars > 0);
+  assert.deepEqual(consoleRows([e]).filter((x) => x.kind === "omitted"), [{ kind: "omitted", chars: e.omitted.chars }]);
+  const en = translator("en");
+  const dialog = cutMiddle(remoteFailure(en, r, "push").err, 4000, (n) => en("ui.omitted", { n }));
+  assert.ok(dialog.startsWith("pre-push check 1 of 80"));
+  assert.match(dialog, /error: failed to push some refs/);
+  assert.equal(inConsole(dialog), true);
 }
 
 console.log("ok");

@@ -19,13 +19,13 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, notify } from "herdr";
+import { theme } from "herdr";
 import { checkoutBranch, checkoutRevisionOf, smartRun, forceCheckout, readSmartMark, settleSmartStash } from "../../../core/app/git-smart.js";
 import { failureText } from "../../../core/app/git-remote.js";
 import { buildRows, folderKeys } from "../../../core/domain/tree.js";
 import { pickNotes, commitsOf, noteText } from "../logic/pick-notes.js";
 import { openConflicts } from "./view-conflicts.js";
-import { openDialog, dialogFrame, button, iconButton, row, notice, errorStrip, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, WindowedList, askOwner, writeBlock, sentence, broadcast, copyId } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, iconButton, row, notice, errorStrip, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, WindowedList, askOwner, writeBlock, sentence, broadcast, copyId, notify, failureOf } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
@@ -97,7 +97,7 @@ export async function smartCheckoutRevision(repo, revision, { owner = null, lang
 // (git-smart.js `unstaged`) says so; the person would otherwise find their staged
 // changes unstaged with no word why.
 export function tellUnstaged(r, t) {
-  if (r?.unstaged) notify({ title: t("smart.unstaged"), body: t("smart.unstagedBody"), level: "warning" });
+  if (r?.unstaged) notify({ title: t("smart.unstaged"), body: t("smart.unstagedBody"), level: "warning" }, t);
 }
 
 // What came of a Smart run, said where the person sees it: the Conflicts dialog for files
@@ -114,11 +114,11 @@ function tell(r, { root, on, panel, who, type, request = null }) {
   // Stopped with nothing in progress: the request went through, only the changes came back
   // in conflict.
   const ran = { ...r, outcome: r.outcome === "stopped" && !stopped ? "done" : r.outcome };
-  if (request) for (const n of pickNotes(type, commitsOf(request), ran)) notify(noteText(t, n));
-  if (ran.outcome === "done" && typeof request?.done?.key === "string") notify({ title: t(request.done.key, request.done.args ?? {}), body: "", level: "info" });
-  if (stopped) notify({ title: t("smart.kept"), body: t("smart.keptBody", { ref, op: words.op }), level: "warning" });
-  else if (r.outcome === "stopped" && r.kept) notify({ title: t("smart.backConflict"), body: t("smart.backConflictBody", { ref }), level: "warning" });
-  else if (r.kept) notify({ title: t("smart.backFailed"), body: t("smart.backFailedBody", { ref }), level: "error" });
+  if (request) for (const n of pickNotes(type, commitsOf(request), ran)) notify(noteText(t, n), t);
+  if (ran.outcome === "done" && typeof request?.done?.key === "string") notify({ title: t(request.done.key, request.done.args ?? {}), body: "", level: "info" }, t);
+  if (stopped) notify({ title: t("smart.kept"), body: t("smart.keptBody", { ref, op: words.op }), level: "warning" }, t);
+  else if (r.outcome === "stopped" && r.kept) notify({ title: t("smart.backConflict"), body: t("smart.backConflictBody", { ref }), level: "warning" }, t);
+  else if (r.kept) notify({ title: t("smart.backFailed"), body: t("smart.backFailedBody", { ref }), level: "error" }, t);
   if (conflicts) openConflicts({ root, on, owner: panel?.bus?.id ?? null, lang: panel?.lang, who, stash: stopped ? null : r.stash?.ref ?? null });
 }
 
@@ -162,7 +162,7 @@ export function settleSmartMark(panel, repo, op, cx) {
       if (r.changed) broadcast({ type: "changed", root: repo.root });
       if (r.outcome === "done") tellUnstaged(r, panel.t);
       if (r.outcome === "stopped" || (r.outcome === "failed" && r.stash)) tell({ ...r, kept: true }, { root: repo.root, on: repo.on ?? null, panel, who: "ui.commitPanel", type: "checkout" });
-      else if (!r.ok && r.err) notify({ title: panel.t("smart.backFailed"), body: sentence(panel.t, r.msg, r.err), level: "error" });
+      else if (!r.ok && r.err) notify({ title: panel.t("smart.backFailed"), body: sentence(panel.t, r.msg, r.err), level: "error" }, panel.t);
     } finally {
       panel.smartSettling = false;
       cx.notify();
@@ -216,7 +216,7 @@ export default class SmartView {
     askOwner(this, mode === "force" ? "smart-force" : "smart-run", { root: this.root, on: this.on, request: this.request, who: this.who }, this.who, cx, (r) => {
       this.running = null;
       if (r.ok) close(this.overlay);
-      else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+      else this.error = failureOf(this.t, r, "ui.gitFailed");
     });
   }
 

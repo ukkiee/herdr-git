@@ -1053,6 +1053,18 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   (`git-heads.js`의 `widgetFace`가 무엇을 보일지 정한다). 최근 브랜치는 HEAD reflog의
   `checkout: moving from X to Y`에서 최대 5개, 지금 있는 로컬 브랜치만이다. 팝업은 380×520 고정이고
   거르면 항목만 준다.
+- **앱을 켤 때의 "폴더 없음"은 답이 아니다.** 앱을 켠 직후에는 Herdr가 이 컴퓨터의 레이아웃을 다 읽을
+  때까지 `spaces()`가 비어 따를 폴더가 없다([플랫폼](herdr-mod-platform.md)). 위젯 블록이 그것을 "폴더
+  없음"의 답으로 받으면 빈 위젯을 그려 블록이 4px로 접히고, 폴더가 온 뒤의 대기 막대는 그 4px에 그려져
+  안 보이다가 첫 답에서야 넓어진다. 탭 줄이 한 번 밀렸다 돌아오는 것이다. 그래서 `location()`이 폴더가
+  없을 때 Herdr가 아직 읽는 중인지(`loading`, `focus-repo.js`의 `layoutLoading`)를 함께 주고, 위젯은
+  그동안 `read`를 켜지 않아 대기 막대가 레이아웃이 기억한 폭을 지킨다. 읽는 중인지는 `machines()`의
+  `layout`으로 가른다: 활성 space가 있으면 그 머신이 `loading`일 때, 없으면 어느 머신이든 `loading`이거나
+  목록이 비었을 때다. Herdr가 첫 읽기가 끝나면(실패해도) `loading`을 거두므로 막대가 남지 않는다. 다 읽은
+  뒤에도 폴더가 없으면 전처럼 접힌다. 읽기가 끝나는 것은 다음 `render`의 `catchUp`이 보고, 다시 그려지지
+  않으면 10초 주기 읽기가 본다. 시간 상한은 두지 않았다: 짧으면 느린 시작에 접힘이 돌아오고, 길면
+  Herdr의 신호와 같아진다. Log panel 안의 위젯은 `read`로 그리지 않아(첫 답 전에는 아무것도 없음) 보이는
+  차이가 없고, Commit panel과 Log panel은 원래 폴더가 없으면 아무것도 결론 내지 않고 스켈레톤에 남는다.
 - VCS Operations popup의 항목 표는 `vcs-ops.js`의 `VCS_OPS`, 처리는 `view-vcs-ops.js`의 `VCS_ACTIONS`다.
   처리가 없는 항목은 보이지 않는다. 지금은 모든 항목에 처리가 있고, `vcs-ops.test.mjs`가 처리 없는
   항목이 없는지 본다. 보이는 앞 10개에 1~9·0이 붙고, 꺼진 항목의 번호는 아무것도 고르지

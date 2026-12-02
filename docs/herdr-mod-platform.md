@@ -88,8 +88,8 @@
   왕복 세 번 모두 6초 동안 비었고(6초 뒤 다시 읽기에서 채워짐), `init`의 `cx.timer.after(0)`에서 시작하자 왕복
   여섯 번 모두 약 2초 안에 채워졌다. [실험: herdr-app 0.1.18, macOS] 시계도 같은 틈에서 울리지 않아 위의 상한이
   닿지 않는다. 그래서 레이아웃의 패널(Log panel, Commit panel, VCS widget 블록, Files panel), 옛 탭을 닫으며
-  열리는 탭 화면, VCS widget 팝업, Diff 화면은 첫 읽기를 타이머에서 시작하고, 그중 Files panel을 뺀 화면은 몇 초 뒤에도 끝나지 않은 첫
-  읽기를 한 번 다시 한다(`FIRST_LOOK`). Console 탭, 파일 비교의 파일 화면, 다이얼로그는 `init`에서 곧바로 읽는다.
+  열리는 탭 화면, VCS widget 팝업, Diff 화면은 첫 읽기를 타이머에서 시작하고, 그중 Files panel을 뺀 화면은
+  몇 초 뒤에도 끝나지 않은 첫 읽기를 한 번 다시 한다(`FIRST_LOOK`). Console 탭, 파일 비교의 파일 화면, 다이얼로그는 `init`에서 곧바로 읽는다.
 - **다시 불러온 직후, 작업 안의 `cx.notify()`가 그리지 않을 때가 있다.** mod 파일을 저장해 다시 불러온 직후의
   Log panel 사본에서, `init`이 띄운 작업이 git의 답을 받고 그 안에서 다시 띄운 작업(Branch tree·Commit list
   읽기)이 부른 `cx.notify()`는 `render`를 부르지 않았다. 그 작업이 건 `cx.timer.after`는 불렸지만 그 안의

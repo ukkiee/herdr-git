@@ -222,7 +222,6 @@ export default class LogDetails {
   init(host, cx) {
     this.host = host;
     this.commit = null; // the selected commit as the list has it, or null
-    this.unread = false; // picked while the panel checked the folder: read once it answers (retry)
     this.info = null; // readCommit's answer for it, once it is in
     this.branches = null; // readContaining's: null while reading, false when it failed
     this.turn = 0; // one per show(): answers of an older turn are dropped
@@ -249,19 +248,16 @@ export default class LogDetails {
   // The panel calls this when the selection moves. commit: as git-log.js returns it, or
   // null (then: "Select commit to view changes"). What the list already knows (subject,
   // author, time) shows at once; the rest when it is read.
-  // While the panel checks the folder (host.aside) a commit picked shows what the list
-  // knows, and is read once the check answers (retry).
   show(commit, cx) {
     const repo = this.host.repo, turn = ++this.turn;
     this.many = null;
-    this.commit = (repo || this.host.aside) && commit?.hash ? commit : null;
+    this.commit = repo && commit?.hash ? commit : null;
     this.seen = this.commit;
     this.info = null; this.branches = null;
     this.collapsed = new Set(); this.cursor = null; this.rows = []; this.list.top = 0;
-    this.unread = Boolean(this.commit) && !repo;
     this.describe();
     cx.notify();
-    if (!this.commit || !repo) return;
+    if (!this.commit) return;
     this.warmLater(cx);
     const { hash } = this.commit;
     cx.spawn(async (cx) => {
@@ -292,7 +288,6 @@ export default class LogDetails {
     this.commit = null; this.many = commits; this.seen = null;
     this.info = null; this.branches = null;
     this.collapsed = new Set(); this.cursor = null; this.rows = []; this.list.top = 0;
-    this.unread = !repo && Boolean(this.host.aside);
     this.describe();
     cx.notify();
     if (!repo) return;
@@ -327,13 +322,8 @@ export default class LogDetails {
   }
 
   // What failed for the commit shown (its files and message, or the branches that
-  // contain it) is read again; what was read stays. What was picked while the panel
-  // checked the folder is read now.
+  // contain it) is read again; what was read stays.
   retry(cx) {
-    if (this.unread && this.host.repo) {
-      if (this.many) this.showMany(this.many, cx); else this.show(this.commit, cx);
-      return;
-    }
     this.warm(cx);
     if (this.many) { if (this.info && !this.info.ok) this.showMany(this.many, cx); return; }
     if (!this.commit || !this.host.repo) return;
@@ -648,8 +638,7 @@ export default class LogDetails {
     this.follow(cx);
     // While the panel still looks for its repository (log-frame.js) this asks for a commit
     // too, as it does while the list is read, so nothing changes here once it is found;
-    // once git couldn't be reached it is empty, like the other columns. The commit shown
-    // on the first frame after a move is the folder left's.
+    // once git couldn't be reached it is empty, like the other columns.
     if (host.frame.waiting || (!this.commit && !this.many) || !this.text) return div().id("log-details-notice").size_full().child(notice(host.frame.empty ? "" : tr("log.selectCommit"), t));
     const n = this.rows.length, loading = !this.info;
     // The tree is as tall as its rows, up to its share of the column; the message takes

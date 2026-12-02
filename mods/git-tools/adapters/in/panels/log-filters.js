@@ -666,8 +666,7 @@ export default class LogFilters {
   // empty, and takes no presses or keys, without tooltips: its popups would read no
   // repository, and a value set here would go to whichever one is found. No value shows
   // then, the Branch filter's included: they are the repository left's, gone when another
-  // one is found (follow), and a move's first frame still holds them. The search box is its
-  // placeholder (ui.js heldText).
+  // one is found (follow). The search box is its placeholder (ui.js heldText).
   render(cx) {
     const { host } = this, t = theme(), tr = host.t, waiting = host.frame.waiting, v = waiting ? EMPTY : this.values;
     const said = (title) => (waiting ? undefined : title);

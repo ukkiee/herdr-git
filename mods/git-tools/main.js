@@ -203,11 +203,9 @@ export default class GitTools extends View {
     cx.spawn(async (cx) => {
       for (;;) {
         const name = await nextCommand();
-        // cmd-shift-v reaches every shown copy; the Log or Commit panel opens the popup,
-        // unless it can't take it now (view-log.js takes). Any other command the screen
-        // sorts out itself (view-log.js command).
         try {
-          if (name === "vcs-ops") { if (this.screen.takes?.(name) !== false) this.say(() => vcsOpsCommand(this.screen, p.view, cx, { folder: p.folder ?? null })); }
+          // cmd-shift-v reaches every shown copy; the Log or Commit panel opens the popup.
+          if (name === "vcs-ops") this.say(() => vcsOpsCommand(this.screen, p.view, cx, { folder: p.folder ?? null }));
           else this.say(() => this.screen.command?.(name, cx));
         } catch { /* this command is lost; the next one comes */ }
         cx.notify();

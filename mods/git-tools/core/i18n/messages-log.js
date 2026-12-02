@@ -30,8 +30,6 @@ export const en = {
   "log.checkingOut": "Checking out…",
   "log.deleting": "Deleting…",
   "log.fetching": "Fetching…",
-  // why no write starts while the Log panel looks up the folder a cd went to (view-log.js)
-  "log.checkingFolder": "Looking up which repository holds this folder…",
   "log.restoring": "Restoring…",
 
   // the Branch tree
@@ -167,7 +165,6 @@ export const ko = {
   "log.checkingOut": "체크아웃 중…",
   "log.deleting": "삭제 중…",
   "log.fetching": "페치 중…",
-  "log.checkingFolder": "이 폴더가 어느 저장소에 있는지 확인하는 중…",
   "log.restoring": "복원 중…",
 
   "log.local": "로컬",

@@ -12,8 +12,6 @@
 //                                 yet because Herdr is still reading the layout it would come from
 //   bus, lang, t, locks           as main.js sets them on a screen
 //   setBusy(work, cx, repo)       the write lock (ui.js takeWrite), as the panels have it
-//   shows(repo)?                  false when a pick may not act on `repo`: the Log panel's
-//                                 widget acts on the panel's repository only (view-log.js)
 //   noteDeleted(repo, deleted)?   a branch deleted from the popup (the Log panel's Restore notice)
 //   popupRight(origin)?           the rightmost window px the popup may reach (origin: the
 //                                 widget's top left), or undefined
@@ -58,12 +56,6 @@ const SEEN = 8; // how many folders besides the one shown the widget keeps the l
 // The block before the first answer (ui.js skeleton): one bar where the widget's text goes.
 const WAITING = { rows: 1, rowHeight: 26, indent: [8, 0], cols: [{ fill: true }] };
 const stop = (_e, cx) => cx.stop_propagation();
-
-// The widget before its first answer: one bar where its text goes, as wide as the place it
-// is given. It reads nothing of the widget, so it is right for any folder.
-export function waitingBar(t) {
-  return div().flex_1().min_w(0).h(26).child(skeleton(t, WAITING));
-}
 
 export class VcsWidget {
   // who: the host as the person knows it, a message key ("ui.logPanel"), for a dialog's
@@ -344,16 +336,12 @@ export class VcsWidget {
       const kept = this.heads?.ok && this.heads.local ? { heads: this.heads, prefs: this.prefs } : null;
       try { pick = await openVcsPopup(host.bus, { root: repo.root, on: repo.on, lang: host.lang, at, side: host.popupSide?.(), op: this.op, kept }); }
       finally { this.presses.closed(shown); }
-      if (!pick || !this.acts()) return;
+      if (!pick) return;
       // A branch menu's item comes with its branch; the popup's own actions with the pick.
       if (popupHandles(pick.id)) POPUP_ACTIONS[pick.id](this, pick.target ?? pick, cx);
       cx.notify();
     });
   }
-
-  // Whether a pick may act now, once the popup or menu answers: the folder may have moved
-  // meanwhile, and the host may have no repository to act on (host.shows).
-  acts() { return this.host.shows?.(this.repo) !== false; }
 
   // A branch's menu, as the Branch tree has it for that kind of branch (log-menus.js),
   // with the items the popup does, at the pointer (view-vcs-popup.js says why).
@@ -364,21 +352,18 @@ export class VcsWidget {
     if (!rows.length) return;
     cx.spawn(async (cx) => {
       const pick = await openMenu(host.bus, rows, { width: 300, lang: host.lang });
-      if (pick && popupHandles(pick) && this.acts()) POPUP_ACTIONS[pick](this, b, cx);
+      if (pick && popupHandles(pick)) POPUP_ACTIONS[pick](this, b, cx);
       cx.notify();
     });
   }
 
   // ---- drawing
 
-  // What render draws (git-heads.js widgetFace), or null before an answer: then it draws nothing.
-  face() { return widgetFace(this.heads, this.op); }
-
   // The widget itself: the button that opens the popup, and ≫ ■ while an operation is
   // in progress. `background`: what it sits on, for the icons' light or dark look.
   render(cx, { background } = {}) {
     this.catchUp(cx);
-    const t = theme(), tr = this.host.t, face = this.face();
+    const t = theme(), tr = this.host.t, face = widgetFace(this.heads, this.op);
     if (!face) return div().id("vcs-widget-none");
     const dark = darkLook(background ?? t.background);
     let main = h_flex().id("vcs-widget").h(26).px(8).gap(5).min_w(0).items_center().rounded(6).text_size(12).text_color(t.foreground)
@@ -464,7 +449,7 @@ export default class VcsWidgetBlock {
     // nothing and growing back. The bar takes no presses, so the window drag still works.
     if (!this.widget.read) {
       this.widget.catchUp(cx);
-      return strip.child(waitingBar(t));
+      return strip.child(div().flex_1().min_w(0).h(26).child(skeleton(t, WAITING)));
     }
     return strip
       .child(h_flex().id("vcs-widget-fit").flex_none().max_w(WIDGET_MAX).min_w(0).items_center()

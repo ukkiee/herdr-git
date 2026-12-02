@@ -59,7 +59,7 @@ const SKELETON = {
   indent: [6, INDENT], gap: GAP, padRight: 10, depth: [0, 0, 1, 1, 2, 2, 2, 1, 2],
   lead: ["slot", "icon"], at: { 0: { lead: ["slot"] } },
 };
-export const FILTER_COMMAND = "branches-filter:";
+const FILTER_COMMAND = "branches-filter:";
 const SETTINGS_KEY = "branchTree";
 // The vertical toolbar's width: all that shows of the column while it is hidden.
 export const TOOLS_WIDTH = 30;
@@ -136,10 +136,7 @@ export default class LogBranches {
   // The panel calls this from host.reload: read the branches again. What is shown stays
   // until the new ones are there.
   reload(cx) {
-    const { host } = this, repo = host.repo;
-    // The folder is checked: the tree stays, and the answer reads it (view-log.js tookRoot).
-    if (!repo && host.aside) return;
-    const turn = ++this.turn;
+    const { host } = this, repo = host.repo, turn = ++this.turn;
     if (!repo) {
       // Folds go with the folder: a reload while the same one is still looked for (a
       // settings change) keeps what was folded meanwhile.
@@ -653,10 +650,8 @@ export default class LogBranches {
   // The vertical toolbar (log-menus.js branchTools). Its buttons act on the cursor row.
   // While the column is hidden only Hide Git Branches shows, pressed, to bring it back.
   tools(t) {
-    // While waiting (the first frame after a move included, when the tree is still the
-    // folder left's) there is no cursor row and no write running.
-    const { host } = this, frame = host.frame, b = frame.waiting ? null : this.target(this.cursorRow()), tr = host.t, hidden = this.hidden();
-    const ctx = { loaded: Boolean(this.data) && !frame.waiting, name: b?.name, upstream: b?.upstream ?? null, favoritable: Boolean(this.favoriteRef(b)), writing: frame.waiting ? null : host.writeBlock(), deleteBlock: this.deleteBlock(b), repo: !frame.waiting };
+    const { host } = this, b = this.target(this.cursorRow()), tr = host.t, hidden = this.hidden();
+    const ctx = { loaded: Boolean(this.data), name: b?.name, upstream: b?.upstream ?? null, favoritable: Boolean(this.favoriteRef(b)), writing: host.writeBlock(), deleteBlock: this.deleteBlock(b), repo: Boolean(host.repo) };
     const items = host.items("branchTools", ctx).filter((it) => !hidden || it.id === "branches.hide");
     const pressed = { "branches.hide": hidden, "branches.showMine": this.settings.mine };
     let bar = v_flex().id("log-branch-tools").flex_none().w(TOOLS_WIDTH).h_full().py(5).gap(2).items_center().border_r(1).border_color(t.border);
@@ -664,7 +659,7 @@ export default class LogBranches {
       if (it.rule && !hidden) bar = bar.child(div().w(16).h(1).my(3).bg(t.border));
       const title = (it.why?.text ?? (it.why ? tr(it.why.key, it.why.args) : "")) || tr(it.key, it.args);
       bar = bar.child(toolButton(it.id, t, {
-        title, disabled: it.disabled, active: Boolean(pressed[it.id]), busy: !frame.waiting && it.work !== null && host.writingHere()?.key === it.work, onClick: (_e, cx) => host.run(it.id, b, cx),
+        title, disabled: it.disabled, active: Boolean(pressed[it.id]), busy: it.work !== null && host.writingHere()?.key === it.work, onClick: (_e, cx) => host.run(it.id, b, cx),
       }));
     }
     return bar;
@@ -695,9 +690,8 @@ export default class LogBranches {
         .child(h_flex().id("log-branch-filter").h(34).flex_none().w_full().min_w(0).px(8).items_center().border_b(1).border_color(t.border)
           .when(!frame.waiting, (el) => el.cursor_text().on_mouse_down("left", (_e, cx) => { this.input.focus(); cx.stop_propagation(); }))
           .child(frame.waiting ? faded("log-branch-filter-wait", this.filterField(t, true)).flex_1().min_w(0).h_full() : this.filterField(t, false)))
-        // The keys move over rows: none while waiting, when the rows held are none of this folder's.
         .child(div().id("log-branch-list").track_focus(this.handle).flex_1().min_h(0).w_full()
-          .when(!frame.waiting, (el) => el.on_key_down((e, cx) => {
+          .on_key_down((e, cx) => {
             const page = Math.max(1, this.list.fit - 1);
             if (e.key === "down") this.move(1, cx);
             else if (e.key === "up") this.move(-1, cx);
@@ -710,7 +704,7 @@ export default class LogBranches {
             else if (e.key === "enter") this.activate(this.cursorRow(), cx);
             else return;
             cx.stop_propagation();
-          }))
+          })
           .child(body)));
   }
 }

@@ -383,14 +383,13 @@ export function askOwner(screen, action, args, who, cx, done) {
 //   the dialog gets the answer. The repository is the request's, never the panel's.
 //   A failure that comes with msg (i18n.js `sentence`) is worded in the panel's language
 //   for its strip and the answer's err; the answer carries the msg on too.
-//   screen: setBusy(label, cx, repo, { asked: true }) → bool (asked: the repository is the
-//   request's, which the panel takes as named), writeFailed(text | null, cx), repo, bus, t.
+//   screen: setBusy(label, cx, repo) → bool, writeFailed(text | null, cx), repo, bus, t.
 export function serveRequest(screen, e, label, work, cx) {
   const args = e.args ?? {}, repo = { root: args.root ?? null, on: args.on ?? null }, tr = words(screen.t);
   // Only what the dialog shows: git's whole output would sit in the saved shared value.
   const answer = (r) => screen.bus.answer(e.key, { ok: Boolean(r.ok), err: clip(r.err), ...(r.msg ? { msg: r.msg } : {}), ...(r.moved ? { moved: true } : {}) });
   if (!repo.root) { answer({ ok: false, err: tr("ui.noRepository"), msg: { key: "ui.noRepository" } }); return; }
-  if (!screen.setBusy(label, cx, repo, { asked: true })) {
+  if (!screen.setBusy(label, cx, repo)) {
     const why = writeBlock(screen, repo);
     answer({ ok: false, err: screen.busy ? runningText(workName(screen.busy, tr), tr) : why ?? runningText("…", tr) });
     return;

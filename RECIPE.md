@@ -251,43 +251,25 @@ widths), then the Branch tree (below 585px). Outside a repository, or on a folde
 isn't there, the card holds a toolbar (`Git` semibold, `Log` 12px `muted`, Refresh, Hide)
 and the notice: `<folder> is not in a git repository.` or `<folder> no longer exists.`
 
-While the panel looks for the folder's repository (from its first frame, and on a folder
-moved to that it doesn't remember) the three columns stand as they will once it is found:
-the Branch tree's and the Commit list's skeletons, `Select commit to view changes` in
-Commit details, both filter rows at half opacity, taking no presses or typing and showing
-no tooltips, hand or hover look, and Fetch and Go to Hash off. Nothing
-of a repository shows or acts then: the filter row shows no values (its buttons their
-names, the search box its placeholder; the Branch tree's filter keeps its own text,
-without a caret), no commit is picked (Cherry-Pick off), the VCS widget's place in the
-toolbar holds the widget's waiting bar, as wide as the widget last was there (100px
-before it ever was), the Branch tree takes no keys, and of the commands only `refresh`,
-`focus`, `log-focus`, `branches-focus`, `details-focus`, `branches-expand-all`,
-`branches-collapse-all` and `branches-filter:<text>` (the Branch tree's filter text,
-which belongs to no repository) run while the search goes; the others, `vcs-ops`
-(`cmd-shift-v`) included, are dropped, not run later. Once the search has ended without
-a repository every command runs, and what needs one finds none. Refresh, Hide, Graph Options, Display Options and the Branch
-tree's Hide Git Branches, Show My Branches, settings, Expand All and Collapse All work:
-what they fold holds on the first tree, a settings change meanwhile included, and
-Collapse All folds that tree's branch folders too. When that
-search can't reach git the columns stay empty under the error strip. The first frame on
-any folder moved to is such a wait too, showing nothing the folder left showed (its
-commits, branches, picks, branch limit, filter values, widget or strips), also on a
-folder the panel remembers: its view comes with the next frame. A `cd` inside the
-repository shown (its root or a folder below it, on the same machine) is no move: the
-rows, picks, branch limit, filter values and strips stay, and once the folder has stayed
-the panel asks again which repository holds it. Until it knows, the rows are only drawn
-and nothing writes: the buttons and menu items that write are off (tooltip `Looking up
-which repository holds this folder…`); write commands, `cmd-shift-v`, the Branch tree's
-star and Deleted Branches, Restore, the VCS widget's items and a confirmation still open
-do nothing; and the VCS widget's place holds its waiting bar. What a filter, a tree
-setting or a picked commit asks to read waits for the answer, the rows and Commit details
-staying as they are. The same repository found gives them back, keeps its strips and
-reads what waited; a repository nested there (a submodule) takes over, without the
-parent's error strip, and with what it showed when it was last left, if it was. The VCS
-widget's face, with Continue and Abort, comes back only once the widget has read the
-repository found. A
-folder reached through a link to the repository is a move. On Windows, `\` and `/` are
-the same and case doesn't count.
+While the panel looks for the folder's repository (from its first frame, and after a move
+until the search answers or a remembered view comes back) the three columns stand as they
+will once it is found: the Branch tree's and the Commit list's skeletons, `Select commit
+to view changes` in Commit details, both filter rows at half opacity, taking no presses or
+typing and showing no tooltips, hand or hover look, and Fetch and Go to Hash off. The
+filter row shows no values then (its buttons their names, the search box its
+placeholder); the Branch tree's filter keeps its own text, without a caret. Refresh, Hide,
+Graph Options, Display Options and the Branch tree's Hide Git Branches, Show My Branches,
+settings, Expand All and Collapse All work: what they fold holds on the first tree, a
+settings change meanwhile included, and Collapse All folds that tree's branch folders too.
+When that search can't reach git the columns stay empty under the error strip.
+A move to a folder outside the repository shown, or on another machine, shows this at
+once, with none of the folder left's commits. A `cd` inside the repository shown (its
+root or a folder below it) leaves the panel without a repository too, so nothing writes
+until the search answers, but unless the panel remembers that folder it isn't drawn at
+once: the window keeps its last frame, and a
+frame drawn before the answer has the columns' skeletons. Into a submodule's folder that
+last frame is the outer repository's, until the search finds the submodule. On Windows,
+`\` and `/` are the same there and case doesn't count.
 
 **Branch tree** (12.5px text):
 
@@ -328,9 +310,7 @@ the same and case doesn't count.
 - **Toolbar**, 34px, holding the **filter row** (below), then Refresh, Fetch (`fetch`),
   and Hide (`x`). The buttons keep their width in a narrow column: the VCS widget, where
   the toolbar has it, takes at most 260px of what they leave, and the filter row keeps
-  420px of the rest, all of it when that is less. Until the widget has answered for the
-  folder shown, in the repository shown, its waiting bar holds its place at the width the widget last had there
-  (whatever the zoom). An answer with nothing to show (a read that failed) leaves no place.
+  420px of the rest, all of it when that is less.
 - **Progress bar**, at the Log panel's bottom while a write runs on this repository: the
   write's label, the panel's own (`Fetching…`, `Checking out…`, `Creating branch…`,
   `Deleting…`) or another screen's (`Committing…`, `Pushing…`), over a bar sliding back
@@ -888,8 +868,7 @@ Diff popup changes nothing: they follow what had the focus under it.
   the Log panel. Drag its top
   edge to resize it (120 to 900px); Herdr keeps the height.
 - **`cmd-shift-v`**: the VCS Operations popup, opened by the Commit panel when it shows,
-  else by the Log panel; nothing when neither shows, nor while that Log panel waits for
-  its repository or looks up a folder a `cd` went to. In it 1–9 and 0 run the numbered
+  else by the Log panel; nothing when neither shows. In it 1–9 and 0 run the numbered
   items, ↑ ↓ and Enter pick, Esc closes.
 - In the Commit list, Shift-click picks a range, Cmd-click adds or takes off one,
   Cmd-Shift-click adds a range; ← goes to the child commit and → to the parent.
@@ -1062,8 +1041,9 @@ Diff popup changes nothing: they follow what had the focus under it.
   catches up once the write lets go. Refresh and a move to another folder look for the
   repository again, also while a search is still going (on any space: the
   panel shows every space it follows): Refresh at once, a move once the folder has stayed
-  the focused one 500 ms (at once it shows as left, or the columns with their skeletons,
-  and none of the folder left's commits; a folder passed through quickly is never read).
+  the focused one 500 ms (at once it shows as left or, outside the repository shown, the
+  columns with their skeletons and none of the folder left's commits; a folder passed
+  through quickly is never read).
 - **Failed reads**: when finding the repository or reading the branches, commits or
   Commit details fails, what was shown stays, git's words show in the error strip, and
   the next 10 s check reads again without Refresh (Refresh does too); the strip goes once
@@ -1077,12 +1057,7 @@ Diff popup changes nothing: they follow what had the focus under it.
   and the Commit list (its first 1,000 commits, folded as they were, at the commit that
   was on top, or at the top when that one was further down) show at once, without the
   skeleton, and the read that follows replaces them. The selection, Commit details and
-  the branch limit are not kept: a move clears them, as it always has. What is kept goes
-  under the folder its repository was found for: left before the panel has looked up a
-  `cd` inside the repository, it stays with the folder before the `cd`, so a submodule
-  never comes back with its parent's rows. A `cd` from the parent back into such a
-  submodule's folder shows the parent's rows while the panel looks the folder up, then
-  what the submodule showed. The Commit list
+  the branch limit are not kept: a move clears them, as it always has. The Commit list
   is read afresh with its skeleton (the Branch tree still shows at once) when it was
   kept under a branch limit, or under other filters or graph and sort options than the
   ones now set, or when it was read past its first 1,000 commits with No Merges on and
@@ -1101,7 +1076,7 @@ Diff popup changes nothing: they follow what had the focus under it.
   - Click a group or folder: folds it. Typing in the filter shows matching names
     (anywhere in the name, any case) with everything unfolded.
   - Keys (after a click): ↑ ↓ PageUp PageDown Home End move the cursor, ← folds or goes up,
-    → unfolds, Enter does what a click does. None while the panel looks for its repository.
+    → unfolds, Enter does what a click does.
   - Right-click: Checkout (disabled on the current branch), New Branch from '…'…, Delete
     (local, not current).
   - **Checkout**: a local branch switches. A remote branch `origin/x` switches to local
@@ -1780,15 +1755,13 @@ naming the write) → false when the lock can't be taken,
 the panel still shows `repo`), `refresh(cx)`, `amendChanged(cx)` (Amend was turned on or
 off: the panel reads or drops the Last commit group). For
 `serveRequest` the Commit panel also has `setBusy(work, cx, repo)` and
-`writeFailed(text, cx)`. The Log panel gives its parts: `repo` (null
-while the panel checks the folder after a `cd`), `aside` (meanwhile, the repository whose
-rows stay drawn: a part with it and no `repo` reads nothing until the answer), `branch` (the one ref
+`writeFailed(text, cx)`. The Log panel gives its parts: `repo`, `frame` (`logFrame` for the panel's state: what
+each part draws while the repository is looked for), `branch` (the one ref
 the Commit list is limited to, shared by the Branch tree and the Branch filter),
 `setBranch(ref, cx)`, `filterArgs`, `setFilterArgs(args, cx)`, `selected`,
 `select(hash, cx)`, `pick(hash, cx)` (the person's own pick: drops a running hash jump),
 `beginJump()`, `jumpLive(turn)`, `goTo(hash, cx, turn?)` → `true | false | null` (null:
-the jump was dropped), `reload(cx)`, `busy`, `setBusy(work, cx, repo?, { asked? })` → bool (false for a
-repository other than the one shown, unless `asked`: a dialog's request),
+the jump was dropped), `reload(cx)`, `busy`, `setBusy(work, cx, repo?)` → bool,
 `writeBlock()`, `writingHere()` (`busy` while it runs on the shown repository, else null;
 its `key` says which button spins), `spoke()` (the language changed),
 `shows(repo)`, `failedOn(repo, text, cx)` (a write's failure in the strip, with the
@@ -1796,8 +1769,7 @@ folder name in front when the panel has moved on), `writeFailed(text, cx)`,
 `fail(text, cx)`, `error`, `fetch(cx)`,
 `listWidth`, `fixed`, `bus`, and `list`, `branches`, `details` (the parts). Parts:
 `LogBranches` (`reload`, `command`), `LogFilters`, `LogList` (`reload`, `find`, `goTo`,
-`command`, `handle`), `LogDetails` (`show(commit, cx)`, `retry(cx)`: reads again, or reads what waited for the
-repository, `command`).
+`command`, `handle`), `LogDetails` (`show(commit, cx)`, `retry(cx)`, `command`).
 Filters are made before the list. Both hosts also give `t` and `lang` (the copy's), and
 the Log panel `noteDeleted(repo, deleted)` and `restoredElsewhere(repo, restored)` (the
 Deleted Branches dialog brought `[{ name, hash }]` back: a notice for one of them goes); parts word everything with `host.t` at draw
@@ -1857,7 +1829,7 @@ dialog requests: `ASK_WITHIN` (3000), `askOwner(screen, action, args, who, cx, d
 unheard: true }` when the owner didn't take it in time),
 `serveRequest(screen, e, label, work, cx)` (from a panel's `serve`: `label` is a work
 `{ key, args? }`; takes the lock on the request's repository with
-`setBusy(label, cx, repo, { asked: true })`, runs `work(repo)`, releases,
+`setBusy(label, cx, repo)`, runs `work(repo)`, releases,
 broadcasts `changed` when the write succeeded or `changed: true`, hands the failure to
 `writeFailed` (through `fromRepo` when the panel shows another repository by then; a
 success there leaves its strip alone), answers the dialog with git's words cut at 4,000
@@ -1878,7 +1850,8 @@ description of its rows, `skeleton.js`, or none for the plain shape; `size`, a
 `skeletonSize(id)` the screen keeps, one per list, where the list remembers its measured
 height; anything else is an error), `skeletonSize` (from `skeleton.js`), `faded(id, el)`
 (`el` at half opacity under a cover, element id `id`, that stops left and right presses:
-what waits for its screen's repository, drawn without its tooltips), `heldText(value,
+what waits for its screen's repository, drawn without its tooltips, its `iconButton`s
+`inert`: drawn as on, without the hand, the hover or presses), `heldText(value,
 placeholder, t, size)` (an input's text, or its placeholder, as plain text: a faded field
 takes no keys), `TOOLBAR_PAD`, `TOOLBAR_GAP`, `ICON_BUTTON` (a toolbar's padding and gap and an
 `iconButton`'s size, for a screen sharing a toolbar's width out), `notRepository`, `errorStrip`, `scrollText`, `dialogFrame`, `close`,
@@ -2050,7 +2023,7 @@ repositories):
 | `git-patch.js` | `readPatchFiles(text)` (pure: a patch's files, statuses and names as `git apply -p1` takes them), `applyPatch(git, root, { file, paths })` (checked files only, always named with `--include`, in parts when there are many; a 3-way retry; conflicts from `ls-files -u`), `READ_LIMIT`, `readMayBeCut(text)` (the 1 MiB read limit in UTF-8 bytes), `homePath(typed, home)` (a leading `~` or `~/` as that machine's home), `changesCommit(git, root, { paths, message })` (a commit of the checked local changes on HEAD, no ref) |
 | `git-console.js`, `log-menus.js`, `log-select.js`, `log-options.js`, `branch-order.js`, `vcs-ops.js`, `ui-icons.js` | console records, with a URL's credentials hidden; the Log panel's menus; picking commits; graph and view options; branch order and favorites (the widget popup's favorites first) and the Branch tree's rows (`treeRows`, a tag's row made when asked for); the VCS Operations popup's items; UI icons |
 | `ui-size.js`, `focus-repo.js` | `textWidth`, `menuWidth`, `menuChecks`, `menuStates`, `MENU_TEXT`, `HINT_TEXT`, `MENU_GAP`, `MENU_CHECK`, `belowSpot`, `pressSpot`, `sideOf`, `dialogFills`, `dialogRoom`, `ERROR_BOX`, `ERROR_ROOM`, `widgetBlockWidth`; `whereFocused`, `layoutLoading({ space, machines })` (whether a missing folder is only Herdr still reading a layout: the active space's machine `loading`, or with no active space any machine `loading` or none listed), `newPanes`, `rememberTab`, `noteOpened(record, { before, after, props })` → `{ added, record }` (the new panes' ids, and the record with the pane noted under `props.claim` when they hold exactly one), `isTabScreen`, `registerTab` (→ `{ pane, record }`, `record` null when nothing changes), `paneRename(added, name)` → `{ pane, name }` for `pane.rename` when the new panes' ids hold exactly one and the name isn't empty, else null, `ownPaneRename(props, pane, panes, tabs)` → the same for a screen naming the pane it found, only while `panes()` lists that pane with no name: a Diff kept beside (`props.beside`) after its file, any other after its tab when the tab is named, else null |
-| `log-frame.js` | `logFrame({ repo, notRepo, read, moved, checking })` → `{ columns, waiting, empty, moved, checking }` (what the Log panel draws while it looks for the folder's repository: `columns`, the three columns, unless the folder is outside any repository; `waiting`, nothing of a repository to draw or take yet (rows, picks, the branch limit, the filter values, the VCS widget's face, keys and commands that reach them), so the filter rows are faded and Fetch and Go to Hash off; `empty`, the search ended without a repository, so no skeleton; `moved`, render saw a move refresh hasn't taken up: a waiting too, and the panel's own strips (an error, a write running, the Restore notice) are the folder left's, so not drawn; `checking`, a `cd` inside the repository shown not looked up yet: the rows stay, nothing writes); `inRepo({ folder, on }, repo)` (the folder is the repository's root or below it, on the same machine: a `cd` the Log panel takes as no move; Windows paths compared with `/` for `\` and in one case), `sameRoot(a, b)` (two records `{ root, on }` name the same repository by that rule: git's answer for a folder against the repository drawn) |
+| `log-frame.js` | `logFrame({ repo, notRepo, read })` → `{ columns, waiting, empty }` (what the Log panel draws while it looks for the folder's repository: `columns`, the three columns, unless the folder is outside any repository; `waiting`, no repository yet, so the filter rows are faded and Fetch and Go to Hash off; `empty`, the search ended without a repository, so no skeleton), `inRepo({ folder, on }, repo)` (the folder is the repository's root or below it, on the same machine: a move the Log panel doesn't draw at once; Windows paths compared with `/` for `\` and in one case) |
 | `recent.js` | `keepRecent(map, key, value, limit)` (the newest last; past `limit` the oldest go: what a panel keeps of the folders it left), `takeRecent(map, key)` (taken out as it is used), `moveRecent(map, from, kept, to, limit)` (a move: the folder come back to is taken out before the one left goes in, so `limit` folders are kept besides the one shown), `firstBatch({ commits, seen, through }, batch)` → the Commit list's first `batch` commits, or null under No Merges with merges left out past one batch (where they end in git's order is lost) |
 | `diff-colors.js` | `DARK_ROW` (0.12: a row's lightness on a dark background), `LIGHT_ROW` (0.92: on a light one), `rowColor(color, dark)` → `#rrggbb` (a Diff tab row: `color`'s hue at full saturation and that lightness; a gray stays gray; null for what isn't `#rgb`, `#rrggbb`, `#rrggbbaa` or `rgb(…)`) |
 | `diff-popup.js` | `POPUP_SIZE` (0.8: the Diff popup's share of the window's width and height), `anchorPane({ focused, panes })` → the focused pane as `panes()` lists it, or null (the pane Keep Beside splits), `popupOverlay(view, props, { anchor, lang })` → the `openOverlay` spec (a dialog, not modal, `POPUP_SIZE` each way, the props with `view`, `anchor` and `lang`), `movedProps(props)` (the props without `overlay`, `anchor`, `lang`), `besideSplit(props, panes)` → `{ pane, direction: "right", mod, props }` with `beside` the anchor, or null once the anchor is gone, `diffName(props)` → the file's name (`""` without a path), `newTabOf(props)` → `{ view, props, name }` (`diffName`), `popupExits(host)` → `{ keepBeside, toTab, close }`, each returning whether it did anything (Keep Beside splits, passing `diffName` for the pane's name, then closes, or posts `dialogs.diff.besideFailed` and stays; Open in New Tab opens the tab then closes; once one has moved the diff or closed the popup, none does anything more) |
@@ -2078,8 +2051,7 @@ A command that changes a repository runs only where it can't reach the person's 
 work: in a copy opened with `props.folder` (a dialog: opened from one, `chosen`), or for
 a repository with `git config --local gittools.scripted true` (`scriptedRepo`, asked
 when the command arrives). Elsewhere it does nothing. Commands that only move, fold,
-filter or read run everywhere, but not in a Log panel looking for its repository (see
-its waiting paragraph).
+filter or read run everywhere.
 
 - `refresh`: Commit panel, Log panel, Diff tab, Push dialog. `focus`: Commit panel,
   Rollback dialog, Diff tab, Log panel (Herdr sends it only to a mod whose `mod.json`
@@ -2120,7 +2092,7 @@ its waiting paragraph).
   `branch-dialog-cancel` anywhere; `branch-new-create`, `branch-new-name:<text>` and
   `branch-delete-confirm` with the guard above.
 - `vcs-ops` (`cmd-shift-v`): opens the VCS Operations popup from the copy `takesVcsOps`
-  picks; a Log panel that can't take it then (`takes`, asked by main.js first) drops it. `commit-stash`, `commit-unstash`: open the Stash and Unstash dialogs. The git
+  picks. `commit-stash`, `commit-unstash`: open the Stash and Unstash dialogs. The git
   operations have no commands that write; they run from the screens only.
 - Deleted Branches dialog: `refresh`, `deleted-branches-toggle-all`,
   `deleted-branches-cancel` anywhere; `deleted-branches-run` with the guard above.
@@ -4450,15 +4422,11 @@ and `b.txt` and a new file `c.txt`)
      With Files picked in the right panel, do the same round trip: the focused repository's
      tree fills in without another click.
 274. With the Log panel shown, move the focused tab to a repository the panel hasn't shown
-     (`cd` there): from the first frame there it shows the three columns with their
-     skeletons and none of the folder left's commits, picks, branch limit or filter
-     values, and the columns don't move when the commits come. Where the toolbar has the
-     VCS widget, a merge left in progress in the folder left shows no Continue or Abort on
-     the first frame. At 600px inside the card, with the Branch tree shown, Hide is whole
-     while the panel looks and once it has found the repository, the widget on a long
-     branch name included. A `cd` into a folder below the repository's root keeps its
-     commits, branches, the picked commit and the filter values on screen, with no
-     skeleton. Where the toolbar has the VCS widget, the filter row doesn't move on either
-     kind of move once the widget has been drawn.
-     In the round trip of 273 the panel shows the three columns from its first frame. On a
-     folder outside any repository it ends on the toolbar and the notice.
+     (`cd` there): by the next frame it shows the three columns with their skeletons and
+     none of the folder left's commits, and the columns don't move when the commits come.
+     At 600px inside the card, with the Branch tree shown, Hide is whole while the panel
+     looks and once it has found the repository, the widget on a long branch name
+     included. A `cd` into a submodule's folder ends on the submodule's commits, and its
+     write buttons write there. In the round trip of 273 the panel shows the three columns
+     from its first frame. On a folder outside any repository it ends on the toolbar and
+     the notice.

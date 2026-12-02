@@ -51,6 +51,11 @@
 ## `herdr` API
 
 - `exec(command, args?, { cwd?, on?, timeout? })`: stdin·스트리밍·env 옵션이 없다. 출력 8 MiB, timeout 기본 30초·최대 10분. `on`으로 원격 머신에서 실행. [문서] 따라서 자격 증명·GPG 프롬프트를 받을 수 없고, 환경 변수는 `env VAR=… git …`로 넘긴다.
+- **없는 폴더를 `cwd`로 준 `exec`는 프로그램을 시작하지 못하고, 거절하는 글은 폴더가 아니라 프로그램을 댄다:**
+  `` `herdr.exec`: cannot run env: No such file or directory (os error 2)``. 설치되지 않은 프로그램도 시작 단계의 같은
+  오류(os error 2)라 이 글로는 둘을 가를 수 없다고 본다(없는 프로그램은 직접 대 보지 않았다). herdr-core의
+  `hc exec --cwd <없는 폴더>`는 `cannot start folder <폴더>: …`로 폴더를 댄다. 지운 worktree를 따라가던 Log panel에는
+  주기 읽기에서 `cannot run git`, 저장소 찾기(`env LC_ALL=C git …`)에서 `cannot run env`가 떴다. [실험: herdr-app 0.1.18, macOS]
 - **동시에 도는 `exec`에는 한도가 있다.** 넘으면 아무것도 실행하지 않고 곧바로 `'herdr.exec': 16 execs are running already`로 거절한다. 문구는 herdr-core(`hc`)의 exec 처리에서 나온다. 앱을 다시 켠 직후 원격 space를 보는 창에서 패널들이 한꺼번에 읽을 때 한 번 보였고, 다음 새로고침에는 사라졌다. [관찰] 한도가 머신마다인지, 앱 연결마다인지, mod마다인지는 가르지 않았다.
 - **끝나지 않은 호스트 작업은 runtime 하나에 1,024개까지다.** `herdr-app check`로 `init`에서 각각 1,100번 부르면
   `cx.sleep`, `cx.timer.after`, `exec`, `cx.spawn` 모두 1,024번까지 받고 1,025번째부터 곧바로 던졌다. 문구는 차례로

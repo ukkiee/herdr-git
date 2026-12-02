@@ -556,7 +556,7 @@ export default class FilesView {
 
   renderTree(t) {
     if (!this.root) return notice(this.t("files.noFolder"), t);
-    if (this.gone) return notice(this.t("files.gone", { folder: this.root }), t);
+    if (this.gone) return notice(this.t("ui.folderGone", { folder: this.root }), t);
     if (this.rootError) return notice(this.say(this.rootError), t);
     if (!this.read) return skeleton(t, undefined, this.waits.tree);
     if (!this.rows.length) return notice(this.t("files.empty"), t);

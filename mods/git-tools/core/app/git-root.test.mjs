@@ -1,6 +1,6 @@
 // node git-root.test.mjs: finding a folder's repository against throwaway repositories (no app needed).
 import { execFile, execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, realpathSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { makeGit } from "../../adapters/out/git.js";
@@ -49,11 +49,59 @@ const git = makeGit(exec, null);
   const r = await repoRoot(git, outside);
   assert.equal(r.ok, false);
   assert.equal(r.notRepo, true);
+  assert.equal(r.gone, false);
   assert.equal(r.root, undefined);
-  const gone = await repoRoot(git, `${root}/gone`);
-  assert.equal(gone.ok, false);
-  assert.equal(gone.notRepo, false, "a folder that can't be reached is an error, not 'not a repository'");
-  assert.ok(gone.err.length > 0);
+}
+
+// herdr's exec as seen: a program started in a folder that isn't there can't start, and
+// the rejection names the program, never the folder.
+const herdrExec = (cmd, args = [], options = {}) => (options.cwd && !existsSync(options.cwd)
+  ? Promise.reject(new Error(`\`herdr.exec\`: cannot run ${cmd}: No such file or directory (os error 2)`))
+  : exec(cmd, args, options));
+const asHerdr = makeGit(herdrExec, null);
+
+// A folder that isn't there has no repository, and says why (gone): the panels show their
+// notice for notRepo and put git's words in the error strip only for other failures, so it
+// is never "cannot run env". A file standing in the path is no folder either.
+{
+  for (const missing of [`${root}/gone`, `${root}/gone/deeper`]) {
+    const r = await repoRoot(asHerdr, missing);
+    assert.deepEqual([r.ok, r.notRepo, r.gone], [false, true, true], missing);
+    assert.doesNotMatch(r.err, /cannot run/);
+  }
+  writeFileSync(`${root}/a-file`, "x");
+  const file = await repoRoot(asHerdr, `${root}/a-file/below`);
+  assert.deepEqual([file.ok, file.notRepo, file.gone], [false, true, true]);
+}
+
+// A worktree removed while its folder is followed (a terminal still in it): found before,
+// gone after, the worktree's own folder and one below it.
+{
+  sh(repo, `git worktree add -q -b wt "${root}/wt" && mkdir -p "${root}/wt/src"`);
+  assert.deepEqual(await repoRoot(asHerdr, `${root}/wt/src`), { ok: true, root: `${root}/wt` });
+  sh(repo, `git worktree remove --force "${root}/wt"`);
+  for (const folder of [`${root}/wt`, `${root}/wt/src`]) {
+    const r = await repoRoot(asHerdr, folder);
+    assert.deepEqual([r.ok, r.notRepo, r.gone], [false, true, true], folder);
+  }
+}
+
+// git starts where exec starts programs, never in the folder asked about: a runner told
+// no folder hands exec none.
+{
+  const seen = [];
+  const recording = (cmd, args, options) => { seen.push(options); return exec(cmd, args, options); };
+  await repoRoot(makeGit(recording, null), `${root}/gone`);
+  assert.equal(seen.length, 1);
+  assert.equal("cwd" in seen[0], false);
+}
+
+// Not being able to ask at all (no git, no machine) is neither "no repository" nor "gone".
+{
+  const unreachable = () => Promise.reject(new Error("cannot reach far: ssh: connect to host far port 22: Operation timed out"));
+  const r = await repoRoot(makeGit(unreachable, "far"), `${root}/gone`);
+  assert.deepEqual([r.ok, r.notRepo, r.gone], [false, false, false]);
+  assert.match(r.err, /cannot reach/);
 }
 
 // git says "not a git repository" in the person's language. Outside a repository with a
@@ -63,6 +111,8 @@ const git = makeGit(exec, null);
 {
   const r = await repoRoot(makeGit(inKorean, null), outside);
   assert.deepEqual([r.ok, r.notRepo], [false, true]);
+  const gone = await repoRoot(makeGit(inKorean, null), `${root}/gone`);
+  assert.deepEqual([gone.ok, gone.notRepo, gone.gone], [false, true, true]);
   const translated = async (cmd, args) => {
     const c = cmd === "env" && args.includes("LC_ALL=C");
     return { code: 128, stdout: "", stderr: c ? "fatal: not a git repository (or any of the parent directories): .git\n" : "fatal: (현재 폴더 또는 상위 폴더 중 일부가) 깃 저장소가 아닙니다: .git\n" };

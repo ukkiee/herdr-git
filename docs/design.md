@@ -128,7 +128,7 @@ mods/git-tools/
 | 루트 | `main.js` | 사본을 만들고 화면에 버스·잠금·언어·시계를 넘긴 뒤 `props.view`로 화면을 고른다(`VIEWS` 표) |
 | 루트 | `mod.json`, `icons/theme/`, `icons/ui/`(그 밖의 `icons/` 파일 포함) | mod 설정, 아이콘 파일 |
 | `core/domain` | `tree.js`, `merge-chunks.js`, `rebase-plan.js`, `branch-order.js` | 경로 트리와 3상태 체크, 병합 덩어리, 리베이스 계획과 편집 판정, 브랜치 순서와 즐겨찾기 |
-| `core/ports` | `git-port.js` | git 실행기의 꼴: `READ`, `ASK_IN_C`, `outsideRepo`, `chunks`, 결과 `{ ok, code, out, err }` |
+| `core/ports` | `git-port.js` | git 실행기의 꼴: `READ`, `ASK_IN_C`, `outsideRepo`, `missingFolder`, `chunks`, 결과 `{ ok, code, out, err }` |
 | `core/app` | `git-root.js`, `git-status.js`, `git-commit.js`, `git-rollback.js`, `git-snapshot.js`, `git-diff.js`, `git-push.js`, `git-log.js`, `git-log-filter.js`, `git-branch.js`, `git-show.js`(`readLastCommit` 포함) | git 명령을 부르고 결과를 해석한다: 저장소 찾기, 상태, 커밋, Rollback과 그 기록, diff, push, log와 필터, 브랜치, 커밋 보기 |
 | `core/app` | `git-operation.js`, `git-conflict.js`, `git-blocked.js`, `git-smart-stash.js`, `git-smart.js`, `git-stash.js`, `git-reset.js`, `git-rewrite.js`, `git-changes.js`, `git-remote.js`, `git-refs.js`, `git-compare.js`, `git-revision.js`, `git-worktree.js`, `git-heads.js`, `git-patch.js` | Operation in progress 읽기와 merge·rebase·cherry-pick·revert의 실행·판정, 충돌 파일 쓰기, Smart operation(길을 막는 파일과 막힘을 알리는 checkout, 변경을 넣어 두는 stash와 멈춘 요청의 표식, 강제 checkout과 종류별 요청), stash, reset과 하드 전 기록, 히스토리 다시 쓰기, 파일 단위 되돌리기·체리픽, pull·업데이트, 태그·이름 변경·원격, 비교·패치·가져오기, 리비전의 파일과 하위 커밋, 새 워크트리, VCS widget이 보일 브랜치, 로컬 변경의 패치와 패치 적용 |
 | `core/i18n` | `i18n.js`, `messages-*.js` | 언어 판정과 문장(`translator`, `sentence`, `formatTime`), 영역마다 하나인 문구 표 |
@@ -168,7 +168,7 @@ mods/git-tools/
 
 - `git.js`의 `makeGit(exec, on)`이 실행기를 만든다. `exec`는 인자로 받고, `on`은 git을 돌릴
   머신이다. 다른 git 모듈은 모두 이 `git`과 저장소 루트를 받는다.
-- **git 모듈은 실행기의 꼴만 안다.** 그 꼴(`READ`, `ASK_IN_C`, `outsideRepo`, `chunks`, 결과
+- **git 모듈은 실행기의 꼴만 안다.** 그 꼴(`READ`, `ASK_IN_C`, `outsideRepo`, `missingFolder`, `chunks`, 결과
   `{ ok, code, out, err }`)은 포트 `core/ports/git-port.js`에 있고, 실행기 자체(`makeGit`, `PARALLEL`,
   `recordWith`)는 out 어댑터 `adapters/out/git.js`에 있다. git 모듈은 `git-port.js`만 import하고
   `git.js`는 import하지 않는다(core 규칙이 막는다). 저장소 찾기 `repoRoot`는 git을 부르는 유스케이스라
@@ -643,9 +643,17 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   무엇이 막았는지는 종료 코드, 상태 파일, `status --porcelain=v2`, 실행 전후의 HEAD로 가른다(`settle`).
   종료 코드만으로는 알 수 없다: 빈 cherry-pick은 충돌 없는 exit 1이고, `rebase -i`의 edit은 exit 0으로
   멈춘다. git의 글은 보여 주기만 한다.
-  예외는 저장소 밖인지 하나다. 그것은 종료 코드로 갈리지 않아(다른 실패도 128) git의 글로만 알 수 있으므로,
-  그 읽기(`git-root.js` `repoRoot`, Files panel의 `repoOf`)는 `LC_ALL=C`(`ASK_IN_C`)로 물어 글이 늘 영어로 오게 한다.
+  예외는 저장소 밖인지와 폴더가 없는지 둘이다. 둘 다 종료 코드로 갈리지 않아(다른 실패도 128) git의 글로만 알 수
+  있으므로, 그 읽기(`git-root.js` `repoRoot`, 저장소 밖인지는 Files panel의 `repoOf`도)는 `LC_ALL=C`(`ASK_IN_C`)로
+  물어 글이 늘 영어로 오게 한다.
   번역이 있는 git(Homebrew 등)은 한국어 로캘에서 "깃 저장소가 아닙니다"라고 답해, 영어 글만 보면 오류 띠가 뜬다.
+- **없는 폴더는 오류가 아니라 안내다.** 지운 worktree처럼 따라가는 폴더가 없으면 Log panel과 Commit panel은
+  저장소 밖과 같은 자리에 "<폴더> 폴더가 더 이상 없습니다"를 보인다(Files panel과 같은 말). 없는 폴더에서 띄운
+  프로그램은 시작하지도 못하고, 그때 herdr의 `exec`는 "cannot run env"처럼 프로그램 이름만 대서 프로그램이
+  없다는 말로 읽힌다([플랫폼](herdr-mod-platform.md)). 그래서 `repoRoot`는 git을 그 폴더에서 띄우지 않고 `-C`로
+  폴더를 넘겨, git이 "cannot change to '<폴더>': No such file or directory"로 답하게 한다(`missingFolder`).
+  보이던 저장소의 읽기가 실패하면 Commit panel의 읽기와 Log panel의 주기 읽기는 띠를 띄우기 전에 저장소를 한 번
+  더 찾는다. 보는 사이 지운 worktree도 띠가 아니라 안내로 바뀐다.
 - **상태 파일**은 `MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`, `rebase-merge`, `rebase-apply`,
   `sequencer`를 `rev-parse --absolute-git-dir --git-path …`로 찾고, git 폴더 안에서
   `git grep --no-index`로 읽는다. 그래서 연결된 worktree에서도 맞고 읽기가 `.git` 아래를 고치지
@@ -1555,6 +1563,10 @@ mods/git-tools`가 통과한다(그 명령이 없으면 skip으로 적는다). `
   저장소 찾기와 주기 읽기, Commit panel, VCS widget, Stash tab, 비교·기록·리비전·Update Info 탭, Push dialog가
   그렇다. 표시를 되돌리지 않고 남긴 것은 그 시간이 지나면 풀리기 때문이다. 대화상자는 거절된 요청을 "결과는
   패널에 보인다"로 끝낸다(`askOwner`): 패널이 그 요청을 받았는지는 대화상자가 알 수 없다.
+- 지운 worktree에서 연 탭(Diff tab, Compare tab, History, Update Info tab, 리비전의 저장소)과 대화상자는 그 뒤의
+  읽기가 실패하면 herdr의 글을 그대로 보인다: "`herdr.exec`: cannot run git: No such file or directory (os error 2)".
+  폴더가 아니라 git이 없다는 말처럼 읽힌다. 없는 폴더를 안내로 바꾸는 것은 따라가는 폴더를 읽는 Log panel,
+  Commit panel, Files panel뿐이다.
 - 숨은 패널(Log panel, 다른 쪽이 보이는 Commit panel·Files panel)은 보이던 폴더의 감시를 그대로 쥔다. 사본마다
   하나라 늘지 않아서다. 폴더를 떠날 때만 멈춘다.
 - 머문 지 500 ms가 지난 폴더에서 시작한 읽기는 그 폴더를 떠나도 끝까지 돈다. 실행기의 줄에서 아직 시작하지 않은

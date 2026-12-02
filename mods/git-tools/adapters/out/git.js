@@ -44,7 +44,9 @@ const UNANSWERED = Symbol("unanswered");
 // that never came is { ok: false, code: -1 }. `out` is stdout exactly as git wrote it (-z
 // output and diffs depend on it); `err` is trimmed stderr, or trimmed stdout when stderr is
 // empty (hooks and some git errors print there).
-// `on`: the space's machine, null for this computer. `env`: herdr's exec has no env
+// `cwd`: the folder git starts in; null starts it where exec starts programs, for a
+// command that names its folder itself (-C). `on`: the space's machine, null for this
+// computer. `env`: herdr's exec has no env
 // option, so variables go through the `env` program. `timeout`: ms (exec's default is 30 s,
 // its cap 10 min); a command without the READ flags that names none gets WRITE_TIMEOUT.
 // record(call): gets every command that may write once it ended, { at (ms), cwd, on,
@@ -87,7 +89,7 @@ export function makeGit(exec, on, { record, wait } = {}) {
     });
   };
   const run = async (cwd, args, { timeout, env } = {}) => {
-    const options = { cwd, on };
+    const options = cwd ? { cwd, on } : { on };
     if (timeout) options.timeout = timeout;
     else if (!reads(args)) options.timeout = WRITE_TIMEOUT;
     const vars = Object.entries(env ?? {}).map(([k, v]) => `${k}=${v}`);

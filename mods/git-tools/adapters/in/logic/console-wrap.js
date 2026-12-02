@@ -21,20 +21,17 @@ const repoName = (root) => String(root ?? "").replace(/[\\/]+$/, "").split(/[\\/
 // place(row) → a command row's "[repository (machine)]".
 export const place = (r) => `[${repoName(r.root)}${r.on ? ` (${r.on})` : ""}]`;
 
-// Whether a UTF-16 unit is an East Asian wide or fullwidth character: two columns. A
-// character beyond U+FFFF (emoji, rarer CJK) is two units of one column each.
-const wide = (c) => c >= 0x1100 && (c <= 0x115f || (c >= 0x2e80 && c <= 0xa4cf && c !== 0x303f) || (c >= 0xa960 && c <= 0xa97f)
-  || (c >= 0xac00 && c <= 0xd7a3) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe10 && c <= 0xfe19)
-  || (c >= 0xfe30 && c <= 0xfe6f) || (c >= 0xff00 && c <= 0xff60) || (c >= 0xffe0 && c <= 0xffe6));
+// East Asian wide and fullwidth characters below U+10000: two columns. A character beyond
+// U+FFFF (emoji, rarer CJK) is two UTF-16 units, so the length already counts it two.
+const WIDE = /[\u1100-\u115f\u2e80-\u303e\u3040-\ua4cf\ua960-\ua97f\uac00-\ud7a3\uf900-\ufaff\ufe10-\ufe19\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]/g;
 const NON_ASCII = /[\u0080-\uffff]/;
 
-// textColumns(text) → the columns `text` takes.
+// textColumns(text) → the columns `text` takes. The wide characters are counted by what
+// replace() leaves: in QuickJS that is about ten times faster than a loop over the
+// characters, and match() is slower still (it makes a string per match).
 export function textColumns(text) {
   const s = String(text);
-  if (!NON_ASCII.test(s)) return s.length;
-  let n = s.length;
-  for (let i = 0; i < s.length; i++) if (wide(s.charCodeAt(i))) n++;
-  return n;
+  return NON_ASCII.test(s) ? 2 * s.length - s.replace(WIDE, "").length : s.length;
 }
 
 // wrapText(text, cols) → the pieces of `text` in order, each at most `cols` columns: a
@@ -43,32 +40,31 @@ export function textColumns(text) {
 export function wrapText(text, cols) {
   const s = String(text);
   if (cols < 1 || s.length * 2 <= cols) return [s];
+  const plain = !NON_ASCII.test(s);
+  let rest = plain ? s.length : textColumns(s);
+  if (rest <= cols) return [s];
   const out = [];
   let at = 0;
-  // Plain ASCII, most of what git prints: one column a character, no walk.
-  if (!NON_ASCII.test(s)) {
-    if (s.length <= cols) return [s];
-    while (s.length - at > cols) {
-      const space = s.lastIndexOf(" ", at + cols);
-      if (space > at) { out.push(s.slice(at, Math.min(space + 1, at + cols))); at = space + 1; }
-      else { out.push(s.slice(at, at + cols)); at += cols; }
+  while (rest > cols) {
+    // The most characters from `at` that fit: cols of them, fewer for each wide one. Each
+    // try drops at least half the excess, so a few tries find it.
+    let end = Math.min(s.length, at + cols);
+    if (!plain) {
+      let over = textColumns(s.slice(at, end)) - cols;
+      while (over > 0) { end -= Math.ceil(over / 2); over = textColumns(s.slice(at, end)) - cols; }
+      if (end <= at) end = at + 1;
+      const high = s.charCodeAt(end - 1);
+      if (high >= 0xd800 && high <= 0xdbff) end += end - 1 > at ? -1 : 1; // a pair stays whole
     }
-    if (at < s.length) out.push(s.slice(at));
-    return out;
-  }
-  let used = 0, afterSpace = -1; // afterSpace: the index after the piece's last space
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i), w = c < 0x1100 || !wide(c) ? 1 : 2;
-    while (used + w > cols && i > at) {
-      if (c === 32) { out.push(s.slice(at, i)); at = i + 1; used = -w; afterSpace = -1; break; }
-      let end = afterSpace > at ? afterSpace : i;
-      if (end === i && c >= 0xdc00 && c <= 0xdfff && i - 1 > at) end = i - 1; // a pair stays whole
-      out.push(s.slice(at, end));
-      used = end < i ? textColumns(s.slice(end, i)) : 0;
-      at = end; afterSpace = -1;
+    let next;
+    if (s.charCodeAt(end) === 32) { out.push(s.slice(at, end)); next = end + 1; }
+    else {
+      const space = s.lastIndexOf(" ", end - 1);
+      next = space > at ? space + 1 : end;
+      out.push(s.slice(at, next));
     }
-    used += w;
-    if (c === 32 && at <= i) afterSpace = i + 1;
+    rest -= plain ? next - at : textColumns(s.slice(at, next));
+    at = next;
   }
   if (at < s.length) out.push(s.slice(at));
   return out;
@@ -83,27 +79,56 @@ export const commandColumns = (r, width) => fit(width - 2 * PAD - 2 * GAP - (CLO
 // outputColumns(width) → the columns for an output line in a list `width` px wide.
 export const outputColumns = (width) => fit(width - INDENT - PAD);
 
-// wrapRows(rows, width) → { rows, from }: consoleRows' rows with each command and output
-// cut into pieces that fit a list `width` layout px wide, and for each of them the index of
-// the row it came from. A command's later pieces are command rows with `more: true`. A
-// row that fits is the same object.
-export function wrapRows(rows, width) {
-  const out = [], from = [], cols = outputColumns(width), byPlace = new Map();
-  const forCommand = (r) => {
-    const key = `${r.root}\n${r.on}`;
-    if (!byPlace.has(key)) byPlace.set(key, commandColumns(r, width));
-    return byPlace.get(key);
-  };
-  for (let i = 0; i < rows.length; i++) {
+// Characters cut in one part of a wrap (wrapSome): a part runs in one timer turn of the app,
+// which draws nothing meanwhile. Each row also counts ROW_COST.
+export const SLICE = 16000;
+const ROW_COST = 16;
+
+// wrapJob(rows, width) → a wrap of consoleRows' rows for a list `width` layout px wide, cut a
+// part at a time by wrapSome. Every field is a plain value, an array or a Map, so let-go.js
+// empties a closed screen's wrap. shown: the rows cut so far; from[k]: the index in `rows` of
+// the row shown[k] came from, which never goes down. done: every row is cut.
+export function wrapJob(rows, width) {
+  return { rows, width, cols: outputColumns(width), byPlace: new Map(), next: 0, shown: [], from: [], done: rows.length === 0 };
+}
+
+// wrapSome(job, budget) → true once every row is cut. Cuts the next rows in order until about
+// budget characters were read (whole rows). Each command and output becomes pieces that fit;
+// a command's later pieces are command rows with `more: true`. A row that fits is the same
+// object.
+export function wrapSome(job, budget = SLICE) {
+  if (job.done) return true;
+  const { rows, shown, from, byPlace } = job;
+  let i = job.next, spent = 0;
+  while (i < rows.length && spent < budget) {
     const r = rows[i];
-    const pieces = r.kind === "output" ? wrapText(r.text, cols) : r.kind === "command" ? wrapText(r.text, forCommand(r)) : null;
-    if (!pieces || pieces.length === 1) { out.push(r); from.push(i); continue; }
-    for (let n = 0; n < pieces.length; n++) {
-      out.push(r.kind === "output" ? { kind: "output", text: pieces[n] } : { ...r, text: pieces[n], more: n > 0 });
-      from.push(i);
+    let pieces = null;
+    if (r.kind === "output") pieces = wrapText(r.text, job.cols);
+    else if (r.kind === "command") {
+      const key = `${r.root}\n${r.on}`;
+      if (!byPlace.has(key)) byPlace.set(key, commandColumns(r, job.width));
+      pieces = wrapText(r.text, byPlace.get(key));
     }
+    spent += (pieces ? r.text.length : 0) + ROW_COST;
+    if (!pieces || pieces.length === 1) { shown.push(r); from.push(i); }
+    else {
+      for (let n = 0; n < pieces.length; n++) {
+        shown.push(r.kind === "output" ? { kind: "output", text: pieces[n] } : { ...r, text: pieces[n], more: n > 0 });
+        from.push(i);
+      }
+    }
+    i++;
   }
-  return { rows: out, from };
+  job.next = i;
+  if (i >= rows.length) job.done = true;
+  return job.done;
+}
+
+// wrapRows(rows, width) → { rows, from }: a whole wrap at once (wrapJob's shown and from).
+export function wrapRows(rows, width) {
+  const job = wrapJob(rows, width);
+  wrapSome(job, Infinity);
+  return { rows: job.shown, from: job.from };
 }
 
 // firstOf(from, row) → the index of the first piece of `row` (or of the first row after it

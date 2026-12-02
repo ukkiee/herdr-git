@@ -1,6 +1,11 @@
 // bun console-wrap.test.mjs: the console's soft wrap, cut by columns.
 import assert from "node:assert/strict";
-import { wrapText, textColumns, wrapRows, firstOf, place, outputColumns, commandColumns, COLUMN, PAD, INDENT, GAP } from "./console-wrap.js";
+import { execFileSync } from "node:child_process";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { wrapText, textColumns, wrapRows, wrapJob, wrapSome, SLICE, firstOf, place, outputColumns, commandColumns, COLUMN, PAD, INDENT, GAP } from "./console-wrap.js";
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 // ---- columns
 
@@ -78,8 +83,95 @@ assert.equal(firstOf(narrow.from, 2), 1 + command.length);
 assert.equal(firstOf(narrow.from, 4), narrow.rows.length - 1);
 assert.equal(firstOf(narrow.from, 5), narrow.rows.length, "past the end: the count");
 
+// ---- a part at a time
+
+// A full log (512 KiB, the most the console keeps): commands, then output lines of 10 to 300
+// characters, a quarter of them Korean, as git prints in a Korean locale.
+function fullLog() {
+  let seed = 7;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const ko = "원격 저장소에 푸시하지 못했습니다 힌트: 업데이트가 거부되었습니다. 원격에 로컬에 없는 작업이 있습니다 ";
+  const en = "remote: Enumerating objects: 15, done. fatal: unable to access 'https://example.com/org/repo.git/' ";
+  const line = (n) => { const src = rnd() < 0.25 ? ko : en; let s = ""; while (s.length < n) s += src; return s.slice(0, n); };
+  const out = [];
+  for (let chars = 0, k = 0; chars < 512 * 1024; k++) {
+    const text = "git -c core.quotepath=false push --porcelain origin refs/heads/feature/x:refs/heads/feature/x";
+    out.push({ kind: "command", id: `c${k}`, at: k * 60000, root: "/work/herdr-git", on: k % 7 ? null : "server", text });
+    chars += text.length;
+    for (let n = 1 + Math.floor(rnd() * 40); n > 0; n--) { const l = line(10 + Math.floor(rnd() * 290)); out.push({ kind: "output", text: l }); chars += l.length; }
+  }
+  return out;
+}
+
+// Cut a part at a time, a wrap is the same as cut at once, and each part stops at its budget.
+{
+  const log = fullLog();
+  for (const w of [1200, 400]) {
+    const whole = wrapRows(log, w), job = wrapJob(log, w);
+    let parts = 0;
+    for (let at = job.next; !wrapSome(job, 4000); at = job.next) {
+      parts++;
+      const read = log.slice(at, job.next).reduce((n, r) => n + r.text.length + 16, 0);
+      const last = log[job.next - 1];
+      assert.ok(read >= 4000 && read - last.text.length - 16 < 4000, `part ${parts}: ${read} characters`);
+    }
+    assert.ok(parts > 100, `${parts} parts`);
+    assert.deepEqual([job.shown, job.from], [whole.rows, whole.from], `width ${w}`);
+  }
+  const none = wrapJob([], 400);
+  assert.equal(none.done, true);
+  assert.equal(wrapSome(none), true);
+}
+
 // However narrow the list, a row keeps some columns.
 assert.equal(outputColumns(0), 8);
 assert.equal(commandColumns(cmd, 0), 8);
+
+// ---- speed
+
+// A part runs in one timer turn of the app, which draws nothing meanwhile. Measured without the
+// JIT on a full log, as a ratio to a plain loop of 2,000,000 steps measured in the same run, as
+// diff-syntax.test.mjs does for the Diff tab's paint: the app's engine took 100–120 ms for that
+// loop, so a median part stays near 5 ms there and the longest near 10. The measure always runs in node --jitless;
+// without node on the PATH, or with a "node" that is bun, it prints a skip line instead.
+{
+  const code = `
+    import { wrapJob, wrapSome, SLICE } from ${JSON.stringify(pathToFileURL(join(here, "console-wrap.js")).href)};
+    ${fullLog.toString()}
+    const log = fullLog();
+    const median = (xs) => xs.slice().sort((a, b) => a - b)[xs.length >> 1];
+    const t = performance.now();
+    let s = 0;
+    for (let i = 0; i < 2000000; i++) s += i;
+    const loop = performance.now() - t;
+    const out = { loop, bun: typeof Bun !== "undefined", cases: [] };
+    for (const width of [1200, 400]) {
+      const parts = [];
+      let total = Infinity;
+      for (let round = 0; round < 3; round++) {
+        const job = wrapJob(log, width), t0 = performance.now();
+        for (let done = false; !done;) { const t1 = performance.now(); done = wrapSome(job); parts.push(performance.now() - t1); }
+        total = Math.min(total, performance.now() - t0);
+      }
+      out.cases.push({ width, total, median: median(parts), worst: Math.max(...parts), parts: parts.length / 3 });
+    }
+    console.log(JSON.stringify(out));`;
+  const node = process.versions.bun ? "node" : process.execPath;
+  let measured;
+  try {
+    measured = execFileSync(node, ["--jitless", "--input-type=module", "-e", code], { encoding: "utf8" });
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    console.log("skip: cutting without the JIT needs node on the PATH");
+  }
+  const result = measured && JSON.parse(measured);
+  if (result?.bun) console.log("skip: cutting without the JIT needs node, and node on the PATH is bun");
+  else if (result) {
+    for (const c of result.cases) {
+      console.log(`cutting without the JIT, width ${c.width} (${c.parts} parts of ${SLICE}): ${c.total.toFixed(1)} ms, a part ${c.median.toFixed(2)} ms (worst ${c.worst.toFixed(2)}), the loop ${result.loop.toFixed(1)} ms`);
+      assert.ok(c.median <= result.loop / 20 && c.worst <= result.loop / 10, `width ${c.width}: a part took ${c.median} ms (worst ${c.worst}), the loop ${result.loop} ms`);
+    }
+  }
+}
 
 console.log("console-wrap: ok");

@@ -25,8 +25,8 @@ import { panelFrame, iconButton, notice, notify, broadcast, skeleton, skeletonSi
 import { readConsole, CONSOLE_EVENT, appSetting, saveAppSetting } from "../../out/app-files.js";
 import { consoleRows, afterClear } from "../../out/git-console.js";
 import { formatDay } from "../../../core/i18n/i18n.js";
-import { spawnOrUndo } from "../logic/later.js";
-import { wrapRows, firstOf, place, TEXT_SIZE, PAD, INDENT, GAP } from "../logic/console-wrap.js";
+import { spawnOrUndo, oneTimer } from "../logic/later.js";
+import { wrapJob, wrapSome, firstOf, place, TEXT_SIZE, PAD, INDENT, GAP } from "../logic/console-wrap.js";
 import { TOOLS_WIDTH } from "../panels/log-branches.js";
 
 const ROW_H = 20;
@@ -49,7 +49,9 @@ export default class Console {
     this.clearedAt = null; // Clear All: what newest was then; only later records show
     this.wrap = false; // Soft-Wrap
     this.width = 0; // the list's width in layout px, 0 until drawn
-    this.wrapped = null; // { rows, width, shown, from }: this.rows as cut for that width
+    this.wrapped = null; // the last cut that finished (console-wrap.js wrapJob): what Soft-Wrap draws
+    this.cutting = null; // a cut under way, of this.rows for this.width
+    this.cutter = oneTimer(); // the next part of that cut
     this.load(cx);
     this.loadWrap(cx);
   }
@@ -57,43 +59,66 @@ export default class Console {
   // The language changed (main.js): a failure the console worded is worded again (ui.js reworded).
   spoke() { this.error = reworded(this.error, this.t); }
 
-  // The rows the list draws: this.rows, or with Soft-Wrap on and the width known, its
-  // rows cut to fit (worked out again only when the rows or the width changed).
-  shown() {
-    if (!this.wrap || !this.width) return this.rows;
-    const w = this.wrapped;
-    if (w && w.rows === this.rows && w.width === this.width) return w.shown;
-    const cut = wrapRows(this.rows, this.width);
-    this.wrapped = { rows: this.rows, width: this.width, shown: cut.rows, from: cut.from };
-    return cut.rows;
+  // What the list draws: { shown, from }, from[k] being the index in this.rows of the row
+  // shown[k] came from (null: shown is this.rows). With Soft-Wrap on, the last cut that
+  // finished: until the next one lands (rewrap) it may be of an older read or width.
+  view() {
+    return this.wrap && this.wrapped ? this.wrapped : { shown: this.rows, from: null };
   }
 
   // The newest line is in view: new lines keep it so. Scrolled up, the view stays put.
-  atEnd() { return this.list.top >= this.list.limit(this.shown().length); }
+  atEnd() { return this.list.top >= this.list.limit(this.view().shown.length); }
 
-  // Soft-Wrap turned or the width changed (`change` does it): the row at the top stays at
-  // the top, or the end stays in view.
+  // What the list draws changes (`change` does it): the row at the top stays at the top, or
+  // the end stays in view.
   reflow(change, cx) {
-    const end = this.atEnd(), before = this.shown();
-    const top = before === this.rows ? this.list.top : this.wrapped.from[this.list.top] ?? this.rows.length;
+    const end = this.atEnd(), before = this.view();
+    const top = before.from ? before.from[this.list.top] ?? this.rows.length : this.list.top;
     change();
-    const after = this.shown();
-    this.list.scrollTo(end ? after.length : after === this.rows ? top : firstOf(this.wrapped.from, top), after.length);
+    const after = this.view();
+    this.list.scrollTo(end ? after.shown.length : after.from ? firstOf(after.from, top) : top, after.shown.length);
     cx.notify();
+  }
+
+  // With Soft-Wrap on, this.rows are cut for this.width a part per timer turn (console-wrap.js
+  // wrapSome): a 512 KiB log cut at once took over 100 ms in the app on a slow machine, past
+  // render's limit. The first part is cut at once, so a short log lands at once; until a long
+  // one lands, the list keeps what it drew.
+  rewrap(cx) {
+    const w = this.wrapped;
+    if (!this.wrap || !this.width || (w && w.rows === this.rows && w.width === this.width)) { this.cutting = null; return; }
+    const job = this.cutting;
+    if (!job || job.rows !== this.rows || job.width !== this.width) this.cutting = wrapJob(this.rows, this.width);
+    this.cutMore(cx);
+  }
+
+  cutMore(cx) {
+    const job = this.cutting;
+    if (!job) return;
+    if (!wrapSome(job)) { this.cutter.after(cx, 0, (cx) => this.cutMore(cx)); return; }
+    this.cutting = null;
+    this.reflow(() => { this.wrapped = job; }, cx);
+  }
+
+  // Soft-Wrap turned, here or by another console. Off, the cut goes with it.
+  setWrap(on, cx) {
+    if (on === this.wrap) return;
+    if (on) { this.wrap = true; this.rewrap(cx); cx.notify(); return; }
+    this.cutting = null;
+    this.reflow(() => { this.wrap = false; this.wrapped = null; }, cx);
   }
 
   // Soft-Wrap as saved (at start, and when another console turned it).
   loadWrap(cx) {
     cx.spawn(async (cx) => {
-      const on = (await appSetting(WRAP_KEY, false)) === true;
-      if (on !== this.wrap) this.reflow(() => { this.wrap = on; }, cx);
+      this.setWrap((await appSetting(WRAP_KEY, false)) === true, cx);
     });
   }
 
   // The Soft-Wrap button: turned here at once, then saved, then the other consoles told.
   turnWrap(cx) {
     const on = !this.wrap;
-    this.reflow(() => { this.wrap = on; }, cx);
+    this.setWrap(on, cx);
     cx.spawn(async () => {
       const r = await saveAppSetting(WRAP_KEY, on);
       if (r.ok) broadcast({ type: WRAP_EVENT });
@@ -113,9 +138,10 @@ export default class Console {
         this.newest = newestAt(r.entries);
         this.rows = consoleRows(afterClear(r.entries, this.clearedAt));
         this.error = null;
+        this.rewrap(cx);
       } else this.error = readFailure(this.t, { msg: { key: "console.readFailed", args: { err: r.err } } });
       this.loaded = true;
-      if (follow) { const n = this.shown().length; this.list.scrollTo(n, n); }
+      if (follow) { const n = this.view().shown.length; this.list.scrollTo(n, n); }
       if (this.again) { this.again = false; this.load(cx); }
       cx.notify();
     });
@@ -131,7 +157,7 @@ export default class Console {
   }
 
   toEnd(cx) {
-    const n = this.shown().length;
+    const n = this.view().shown.length;
     this.list.scrollTo(n, n);
     cx.notify();
   }
@@ -141,6 +167,7 @@ export default class Console {
     if (this.newest === null) return;
     this.clearedAt = this.newest;
     this.rows = [];
+    this.rewrap(cx);
     this.list.scrollTo(0, 0);
     cx.notify();
   }
@@ -176,8 +203,10 @@ export default class Console {
       .child(iconButton("console-clear", "clear", t, { title: this.t("console.clear"), disabled: !this.rows.length, onClick: (_e, cx) => this.clear(cx) }));
   }
 
-  render() {
-    const t = theme(), now = new Date(), rows = this.shown();
+  render(cx) {
+    // A cut whose next part found no timer goes on from a later draw.
+    if (this.cutting && !this.cutter.busy()) this.cutter.after(cx, 0, (cx) => this.cutMore(cx));
+    const t = theme(), now = new Date(), rows = this.view().shown;
     const body = !this.loaded ? skeleton(t, undefined, this.listSize ??= skeletonSize("console-wait"))
       : this.error ? notice(this.error, t)
       : !this.rows.length ? notice(this.t(this.clearedAt === null ? "console.empty" : "console.cleared"), t)
@@ -190,7 +219,7 @@ export default class Console {
           .on_size_change((size, cx) => {
             // Window px, as the size comes, made layout px, as console-wrap.js counts in.
             const width = size.width / (settings()?.zoom || 1);
-            if (width !== this.width) this.reflow(() => { this.width = width; }, cx);
+            if (width !== this.width) { this.width = width; this.rewrap(cx); }
           })
           .child(body)));
     // In the Git panel the layout pads the block left and right only: the gap to the status

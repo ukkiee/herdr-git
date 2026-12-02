@@ -11,30 +11,41 @@ let installed = null;
 // recordWith(fn | null): installs the recorder for runners made without one.
 export function recordWith(fn) { installed = typeof fn === "function" ? fn : null; }
 
-// The first line of the err of each failed command a recorder took, newest last, at most
-// KEPT_FAILURES: what an error strip looks for in its text before it offers the Git
-// console (inConsole). A read's failure, a check made before git ran and a record the
-// recorder refused are not in the console, so their words are not here. One list for
-// all copies, like `installed`: the console is one file for all of them.
+// For each of the newest KEPT_FAILURES failed commands a recorder took, the first line of
+// its stderr and of its stdout: what an error strip looks for in its text before it offers
+// the Git console (inConsole). Both, as a strip may hold only one: the text a dialog gets
+// is cut at 4,000 characters, so a hook that printed at length leaves only the start of
+// its stdout there. A line under SHORTEST characters ("error", "FAILED") would be found
+// in most strips, so it isn't kept. A READ read's failure, a check made before git ran
+// and a record the recorder refused are not in the console, so their words are not here.
+// Module state, though a copy's state otherwise lives on its instance: the copy that ran a
+// write records its failure, and the strip showing it may be another copy's (a dialog
+// whose write the panel ran, another Commit panel told of a failed push). Where copies
+// don't share module code, each sees only the failures it ran: those strips go without
+// the link, and no strip gets a wrong one.
 const KEPT_FAILURES = 20;
 const FAILURE_CHARS = 200;
+const SHORTEST = 10;
 const failures = [];
 
+// The first line of `text` with words in it, trimmed and cut at FAILURE_CHARS.
+const firstLine = (text) => String(text ?? "").split("\n").map((line) => line.trim()).find(Boolean)?.slice(0, FAILURE_CHARS) ?? "";
+
 function keepFailure(call) {
-  const err = String(call.stderr ?? "").trim() || String(call.stdout ?? "").trim();
-  const first = err.split("\n").map((line) => line.trim()).find(Boolean)?.slice(0, FAILURE_CHARS);
-  if (!first) return;
-  const at = failures.indexOf(first);
+  const lines = [firstLine(call.stderr), firstLine(call.stdout)].filter((line) => line.length >= SHORTEST);
+  if (!lines.length) return;
+  const key = lines.join("\n");
+  const at = failures.findIndex((kept) => kept.join("\n") === key);
   if (at >= 0) failures.splice(at, 1);
-  failures.push(first);
+  failures.push(lines);
   if (failures.length > KEPT_FAILURES) failures.shift();
 }
 
-// inConsole(text) → whether `text` holds the first line of a failed command's err that a
-// recorder took: an error strip showing it has a record in the Git console to point at.
+// inConsole(text) → whether `text` holds a line kept for a failed command a recorder took:
+// an error strip showing it has a record in the Git console to point at.
 export function inConsole(text) {
   const s = String(text ?? "");
-  return s !== "" && failures.some((words) => s.includes(words));
+  return s !== "" && failures.some((lines) => lines.some((line) => s.includes(line)));
 }
 
 // A command that only looks starts with the READ flags (git.read): the console leaves it out.

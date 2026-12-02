@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { makeGit, recordWith, inConsole, PARALLEL } from "./git.js";
 import { READ } from "../../core/ports/git-port.js";
+import { remoteFailure } from "../../core/app/git-remote.js";
+import { translator } from "../../core/i18n/i18n.js";
 
 const root = realpathSync(mkdtempSync(`${tmpdir()}/git-tools-`));
 // Same shape as herdr's exec: resolves with { code, stdout, stderr }, rejects when it can't start.
@@ -149,9 +151,9 @@ const git = makeGit(exec, null);
 }
 
 // An error strip offers the Git console only for a failure the console has (inConsole):
-// the first line of a failed write's err the recorder took, found anywhere in the strip's
-// text (after the repository's name, inside a sentence of ours). A failed read, a write
-// that worked and a record the recorder refused leave nothing to find.
+// the first line of a failed write's stderr or stdout the recorder took, found anywhere in
+// the strip's text (after the repository's name, inside a sentence of ours). A failed READ
+// read, a write that worked and a record the recorder refused leave nothing to find.
 {
   const kept = makeGit(exec, null, { record: () => {} });
   const failed = await kept(repo, ["checkout", "-q", "no-such-branch-for-console"]);
@@ -174,26 +176,62 @@ const git = makeGit(exec, null);
   assert.equal(lost.ok, false);
   assert.equal(inConsole(lost.err), false, "a record the recorder refused");
 
-  const worked = await kept(repo, ["branch", "console-worked"]);
-  assert.equal(worked.ok, true);
-  sh(repo, "git branch -D console-worked");
+  // A write that worked and printed (push's "To …") is recorded, not kept.
+  const pushed = makeGit(() => Promise.resolve({ code: 0, stdout: "Everything up-to-date for console", stderr: "To origin-for-console\n   1111111..2222222  main -> main" }), null, { record: () => {} });
+  assert.equal((await pushed(repo, ["push"])).ok, true);
+  assert.equal(inConsole("To origin-for-console"), false, "a write that worked");
+  assert.equal(inConsole("Everything up-to-date for console"), false, "a write that worked, its stdout");
+
+  // A pre-push hook that printed at length: the push's words (remoteFailure: the hook's
+  // stdout, then git's stderr), cut at 4,000 characters for a dialog, hold the start of its
+  // stdout and not git's stderr. Either first line finds it.
+  const hookLines = Array.from({ length: 80 }, (_, n) => `pre-push check ${n} of 80 for console: still running the slow suite`);
+  const hooked = makeGit(() => Promise.resolve({ code: 1, stdout: hookLines.join("\n"), stderr: "error: failed to push some refs to 'origin-for-console'" }), null, { record: () => {} });
+  const refusedPush = await hooked(repo, ["push"]);
+  const dialogText = remoteFailure(translator("en"), refusedPush, "push").err.slice(0, 4000);
+  assert.ok(!dialogText.includes("failed to push some refs"), "the cut text has no stderr");
+  assert.equal(inConsole(dialogText), true, "its stdout's first line");
+  assert.equal(inConsole("error: failed to push some refs to 'origin-for-console'"), true, "its stderr's first line");
+  assert.equal(inConsole(hookLines[1]), false, "only the first line of each");
 
   // Exec's own failure (the program couldn't start) counts: it is recorded with code -1.
   const down = makeGit(() => Promise.reject(new Error("cannot run env for console")), null, { record: () => {} });
   assert.equal(inConsole((await down(repo, ["fetch"])).err), true);
   assert.equal(inConsole((await down.read(repo, ["status"])).err), true, "the same words as a recorded failure");
 
-  // A failure with no words is never kept: it would be found in every text.
+  // A failure with no words is never kept: it would be found in every text. Nor is a first
+  // line under 10 characters, found in most strips.
   const silent = makeGit(() => Promise.resolve({ code: 1, stdout: "", stderr: "" }), null, { record: () => {} });
   await silent(repo, ["update-ref", "-d", "refs/x"]);
   assert.equal(inConsole("anything at all"), false);
+  const terse = makeGit(() => Promise.resolve({ code: 1, stdout: "FAILED", stderr: "error: no" }), null, { record: () => {} });
+  await terse(repo, ["update-ref", "-d", "refs/x"]);
+  assert.equal(inConsole("error: not a git repository; FAILED"), false, "nine characters and fewer");
+  const ten = makeGit(() => Promise.resolve({ code: 1, stdout: "", stderr: "error: ten" }), null, { record: () => {} });
+  await ten(repo, ["update-ref", "-d", "refs/x"]);
+  assert.equal(inConsole("repo: error: ten"), true, "ten characters");
 
-  // The newest 20 are kept: the oldest goes first, one seen again moves to the end.
+  // Each line is trimmed and the first with words counts; a long one is cut at 200
+  // characters, so a strip that shows its start finds it.
+  const padded = makeGit(() => Promise.resolve({ code: 1, stdout: "", stderr: "   \n   error: indented failure for console   \nmore" }), null, { record: () => {} });
+  await padded(repo, ["update-ref", "-d", "refs/x"]);
+  assert.equal(inConsole("repo: error: indented failure for console"), true, "trimmed");
+  const longLine = `error: ${"long failure for console ".repeat(15)}`;
+  const long = makeGit(() => Promise.resolve({ code: 1, stdout: "", stderr: longLine }), null, { record: () => {} });
+  await long(repo, ["update-ref", "-d", "refs/x"]);
+  assert.ok(longLine.length > 300, String(longLine.length));
+  assert.equal(inConsole(`${longLine.slice(0, 200)}…`), true, "the first 200 characters");
+
+  // The newest 20 are kept: the oldest goes first, one seen again moves to the end and
+  // takes one place, however often it is seen.
   const many = (n) => makeGit(() => Promise.resolve({ code: 1, stdout: "", stderr: `error: failure number ${n} for console\nhint: more` }), null, { record: () => {} });
   for (let n = 0; n < 20; n++) await many(n)(repo, ["merge", "x"]);
   assert.equal(inConsole("error: failure number 0 for console"), true);
   assert.equal(inConsole(failed.err), false, "pushed out by twenty newer");
   await many(0)(repo, ["merge", "x"]);
+  await many(0)(repo, ["merge", "x"]);
+  await many(0)(repo, ["merge", "x"]);
+  assert.equal(inConsole("error: failure number 1 for console"), true, "one place for one seen again");
   await many(20)(repo, ["merge", "x"]);
   assert.equal(inConsole("error: failure number 0 for console"), true, "seen again, it stays");
   assert.equal(inConsole("error: failure number 1 for console"), false);

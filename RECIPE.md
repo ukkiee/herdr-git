@@ -1418,10 +1418,12 @@ The rules and their reasons are in `docs/design.md` (section 4); what a person s
 - git's words go in the error strip of the panel or dialog where it happened, and what
   was read before stays. A machine that can't be reached shows the same way; the next
   poll tries again. An error strip has `View in Console` only when the console has the
-  failure: when the strip's text holds the first line of git's error from a failed
-  command the console recorded, one of the last 20 (`git.js` `inConsole`). The console
-  records no reads, so a read's failure, a check made before git ran and the Files
-  panel's own errors have none. It opens or picks the Git console tab; a console tab it
+  failure: when the strip's text holds the first line of the stderr or of the stdout,
+  10 characters or more, of one of the last 20 failed commands the console recorded
+  (`git.js` `inConsole`). Both, as a dialog's text is cut at 4,000 characters and a
+  pre-push hook that printed at length leaves only its stdout there. The console records
+  no reads made with the `READ` flags, so such a read's failure, a check made before git
+  ran and the Files panel's own errors have none. It opens or picks the Git console tab; a console tab it
   picks reads the log again and shows its end, where the failed command is, even if it
   was scrolled up (it posts `{ type: "console-end" }`).
 - On every screen, and in the work the Commit panel runs for a dialog, a git command whose
@@ -1935,7 +1937,7 @@ repositories):
 
 | file | exports |
 |---|---|
-| `git.js` | `makeGit(exec, on, { record, wait })` → `git(cwd, args, { timeout, env })` → `{ ok, code, out, err }` and `git.read` (with the screen's clock `wait(ms, ring) → stop`, a command whose answer hasn't come 5 s past its timeout is given up on: a read is asked once more, then it is `git did not answer in N s.`; an answer takes its ring back), `PARALLEL` (4: the git commands one runner keeps going at once; the rest wait their turn, and one Herdr refuses for too many execs at once is tried again after one of the runner's own ends, five runs at most), `recordWith(fn)` (the recorder for runners made without one), `inConsole(text)` (whether `text` holds the first line of git's error from one of the last 20 failed commands a recorder took: an error strip's View in Console) |
+| `git.js` | `makeGit(exec, on, { record, wait })` → `git(cwd, args, { timeout, env })` → `{ ok, code, out, err }` and `git.read` (with the screen's clock `wait(ms, ring) → stop`, a command whose answer hasn't come 5 s past its timeout is given up on: a read is asked once more, then it is `git did not answer in N s.`; an answer takes its ring back), `PARALLEL` (4: the git commands one runner keeps going at once; the rest wait their turn, and one Herdr refuses for too many execs at once is tried again after one of the runner's own ends, five runs at most), `recordWith(fn)` (the recorder for runners made without one), `inConsole(text)` (whether `text` holds the first line of the stderr or the stdout, 10 characters or more, of one of the last 20 failed commands a recorder took: an error strip's View in Console) |
 | `git-port.js` | `READ` (the flags of a command that only looks), `chunks(paths, cost?)` (a path list split to fit one command each), `ASK_IN_C` (the C locale for a read told by git's words), `outsideRepo(r)` (whether such a read failed for being outside a repository) |
 | `git-root.js` | `repoRoot(git, folder)` |
 | `read-turns.js` | `readTurns({ stuck, now, most })` → `{ start, ask, again, busy, stuck, use, end, drop }` (a screen's repeated read: going only for `stuck` ms after it starts, a newer one may always start, up to `most` going at once through `ask`, the asks past it kept as one that `again` starts once a read ends; an answer is dropped only when a newer one was used), `pageAt(list, skip, page)` (the list with a page read from `skip` after it, or null when the list no longer ends there: a next page answered twice is placed once), `STUCK` (80 s) |
@@ -4212,7 +4214,8 @@ commit `main` lacks)
      follow at once. A `Today` row stands over today's commands, and records from earlier
      days sit under a row with their date (`Yesterday` for the day before).
 236. Make a git-tools write fail (a commit whose pre-commit hook prints a line and exits
-     1): its error strip has View in Console, which opens or picks
+     1, or a push from the Push dialog whose pre-push hook prints 80 lines and exits 1):
+     its error strip has View in Console, which opens or picks
      the Console tab, scrolled to its end: the failed command and its exit code show even
      if the tab had been scrolled up. A read's failure (Refresh a `Compare` tab after
      deleting one of its branches) shows git's words without View in Console.

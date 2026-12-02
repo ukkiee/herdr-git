@@ -816,8 +816,8 @@ function showConsole() {
 // What was read before stays on screen above it. "View in Console" opens the Git
 // console, where a failed write's whole command and output are kept, and shows only
 // when the console has the failure the text holds (git.js inConsole): it records no
-// reads, so a read's failure, a check made before git ran or the Files panel's own
-// error would open it on older, unrelated lines.
+// READ reads, so such a read's failure, a check made before git ran or the Files
+// panel's own error would open it on older, unrelated lines.
 export function errorStrip(id, text, t, onDismiss) {
   return h_flex().id(id).w_full().flex_none().max_h(120).gap(8).px(10).py(6).items_start().border_t(1).border_color(t.border).bg(t.raised)
     .child(div().flex_1().min_w(0).child(scrollText(`${id}-text`, text, t, { maxHeight: 108 })))

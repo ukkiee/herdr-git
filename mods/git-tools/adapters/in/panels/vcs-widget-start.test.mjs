@@ -14,7 +14,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 
 async function loadModule(file) {
-  const text = readFileSync(join(here, file), "utf8");
+  // A checkout with CRLF line ends (git's autocrlf) reads as one with LF.
+  const text = readFileSync(join(here, file), "utf8").replace(/\r\n/g, "\n");
   const names = [], values = [];
   const imports = [...text.matchAll(/^import \{([^}]*)\} from "([^"]+)";\n/gm)];
   for (const [, list, from] of imports) {
@@ -35,23 +36,25 @@ async function loadModule(file) {
 
 const { VcsWidget } = await loadModule("view-vcs-widget.js");
 
-// A widget on a host whose where() is `at.now`. Timers wait in `timers` until ring() runs
-// them; a periodic timer or a read (spawn) fails the test.
+// A widget on a host whose where() is `at.now`. Timers wait in `timers` ({ ms, fn }) until
+// ringNow() runs those set for 0 ms (and the 0 ms ones they set), or ring() runs them all;
+// a periodic timer or a read (spawn) fails the test.
 function start(at) {
   const timers = [];
   const cx = {
     notified: 0,
     notify() { this.notified++; },
     timer: {
-      after(_ms, fn) { timers.push(fn); return { cancel() {} }; },
+      after(ms, fn) { timers.push({ ms, fn }); return { cancel() {} }; },
       every() { throw new Error("a periodic timer: not part of this test"); },
     },
     spawn() { throw new Error("a read: not part of this test"); },
   };
   const widget = new VcsWidget();
   widget.init({ where: () => at.now });
-  const ring = () => { while (timers.length) timers.shift()(cx); };
-  return { widget, cx, timers, ring };
+  const ring = () => { while (timers.length) timers.shift().fn(cx); };
+  const ringNow = () => { for (let i; (i = timers.findIndex((t) => t.ms === 0)) >= 0;) timers.splice(i, 1)[0].fn(cx); };
+  return { widget, cx, timers, ring, ringNow };
 }
 
 const startingUp = { folder: null, on: null, space: undefined, loading: true };
@@ -70,22 +73,22 @@ const startingUp = { folder: null, on: null, space: undefined, loading: true };
 }
 
 // The reading ends with no folder, and nothing else changes: the next render takes it up in a
-// timer (render starts no work itself), concludes and asks to be drawn, once.
+// 0 ms timer (render starts no work itself), concludes and asks to be drawn, once.
 {
   const at = { now: startingUp };
-  const { widget, cx, ring } = start(at);
+  const { widget, cx, ringNow } = start(at);
   widget.refresh(cx);
   at.now = { ...startingUp, loading: false };
   cx.notified = 0;
   widget.catchUp(cx);
   assert.equal(widget.read, false, "render itself concludes nothing");
-  ring();
+  ringNow();
   assert.equal(widget.read, true, "no folder once Herdr is done is the answer: the block shrinks");
   assert.equal(widget.pending, false);
   assert.equal(cx.notified, 1, "drawn now: the context is unchanged, so nothing else would redraw it");
   // Later renders and polls neither ask again nor draw again.
   widget.catchUp(cx);
-  ring();
+  ringNow();
   widget.refresh(cx);
   assert.equal(cx.notified, 1);
 }
@@ -104,11 +107,11 @@ const startingUp = { folder: null, on: null, space: undefined, loading: true };
 // first answer (read once it has stayed DWELL ms, not here).
 {
   const at = { now: startingUp };
-  const { widget, cx, timers } = start(at);
+  const { widget, cx, ringNow } = start(at);
   widget.refresh(cx);
   at.now = { folder: "/w/repo", on: null, space: "s1", loading: false };
   widget.catchUp(cx);
-  timers.shift()(cx);
+  ringNow();
   assert.equal(widget.pending, false);
   assert.equal(widget.read, false);
 }

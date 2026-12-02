@@ -4,7 +4,7 @@
 // .child() they throw in render, and the window keeps its last picture under "could not be
 // re-rendered"; put in a string (a tooltip, a template, a t(...) argument) they read
 // "[object Object]", or their text with a URL's credentials. ui.js imports herdr, so no
-// test can draw a screen; this one reads the screens' code instead.
+// test draws every screen; this one reads the screens' code instead.
 //
 // A holder is a field or a local that may hold prepared words: a field of a class given one
 // of those calls (or another holder), the same field of a host or screen

@@ -636,8 +636,10 @@ export default class LogDetails {
     const { host } = this, t = theme(), tr = host.t;
     this.dark = darkLook();
     this.follow(cx);
-    if (!host.repo) return div();
-    if ((!this.commit && !this.many) || !this.text) return notice(tr("log.selectCommit"), t);
+    // While the panel still looks for its repository (log-frame.js) this asks for a commit
+    // too, as it does while the list is read, so nothing changes here once it is found;
+    // once git couldn't be reached it is empty, like the other columns.
+    if (host.frame.waiting || (!this.commit && !this.many) || !this.text) return div().id("log-details-notice").size_full().child(notice(host.frame.empty ? "" : tr("log.selectCommit"), t));
     const n = this.rows.length, loading = !this.info;
     // The tree is as tall as its rows, up to its share of the column; the message takes
     // the rest. Before the column is measured: a guess that the first frame corrects.

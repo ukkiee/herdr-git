@@ -80,9 +80,38 @@
   바탕과 대비가 같은 비율로 남는다. 깜빡임은 목록 전체에 건 Herdr의 `.loop("opacity", …)` 하나라
   다시 그리기가 없다.
   읽기 전에 그리는 동작이 저장소 없이 돌 수 있으면 흐리게 두고 누름을 받지 않는다(Commit panel의
-  양식). 그 양식은 툴팁과 오류 띠도 그리지 않는다. 아직 읽지 않은 폴더를 두고 "저장소가 아님",
+  양식, `ui.js` `faded`). 그 양식은 툴팁과 오류 띠도 그리지 않는다. 아직 읽지 않은 폴더를 두고 "저장소가 아님",
   "수정할 커밋이 없음"이라 하거나 지난 저장소의 커밋 오류를 보일 수 있기 때문이다. 써 둔 메시지는
   남는다. VCS widget 팝업의 동작 줄은 위젯이 자기 저장소로 돌리므로 바로 누를 수 있다.
+  Log panel은 저장소를 찾는 동안에도 세 칸을 세운다(`log-frame.js`). Branch tree와 Commit list는
+  스켈레톤, Commit details는 커밋을 고르라는 안내다. 두 필터 줄은 `faded`로 흐리게, 누름과 툴팁
+  없이 둔다: 그사이 바꾼 값은 아직 모르는 저장소에 걸리고, 필터 팝업은 읽을 저장소가 없다. 필터
+  줄은 값도 그리지 않는다(칩은 이름, 검색칸은 placeholder): 값은 떠난 저장소의 것이고 다른
+  저장소를 찾으면 비워진다. Branch tree 필터칸은 자기 글자를 둔다. 키도 받지 않게 두 입력칸은
+  Input 대신 글자로 그린다(`ui.js` `heldText`). 덮개는 마우스만 막아, 이미 키보드를 쥔 입력칸이나
+  Tab으로 간 입력칸은 Enter로 검색을 걸 수 있기 때문이다. 덮개는 hover도 막지 않아, 그 안의 칩과
+  단추는 손 모양과 hover 색 없이 그린다(`iconButton`의 `inert`). 저장소가 있어야 하는 Fetch와 Go
+  to Hash는 끄고, 저장소와 상관없는 단추(Refresh, Hide, 그래프·표시 옵션, Branch tree의
+  숨기기·설정과 펼치기·접기)는 그대로 누른다. 그사이 접은 것은 처음 읽은 트리에 남고, Collapse All은
+  그 트리의 브랜치 폴더까지 접는다(`foldFolders`). 접힘은 폴더를 옮길 때만 지우므로, 그사이 설정을
+  바꿔 트리를 다시 읽어도 남는다. 처음 찾기가 git에 닿지 못하면 칸을 빈 채로 두고 오류 띠가 이유를
+  말한다. 칸 대신 도구 줄과 안내를 그리는 것은 저장소가 아닌 폴더뿐이다. 저장소는 거의 늘
+  찾아지므로, 찾은 뒤에 칸이 움직이지 않는 쪽을 고른 것이다.
+  폴더를 옮기면 `render`가 건 0 ms 타이머의 `refresh`가 저장소를 비우고(`setRepo(null)`) 머문 뒤 다시
+  찾는다. 저장소가 없는 동안 Log panel의 쓰기 길은 모두 저장소가 없을 때처럼 멈추므로, 찾기가 답하기
+  전에는 Log panel이 어느 저장소에도 쓰지 않는다. 도구 줄의 VCS widget은 자기 저장소를 따로 찾고
+  기억하며(`view-vcs-widget.js`), 그 쓰기는 위젯이 보이는 저장소(기억에서 꺼낸 것이든 찾은 것이든)로
+  간다. 다른 저장소나 저장소 밖, 다른 machine으로 옮기면 그 자리에서 다시 그리기를 요청해 떠난
+  저장소의 커밋을 지운다. 보이는 저장소 안의 `cd`(그 root나 아래 폴더, 같은 machine: `log-frame.js`
+  `inRepo`)도 저장소를 비우지만, 다시 그리기는 기억한 화면을 꺼냈을 때만 따로 요청한다. 고른 커밋이
+  없으면 창은 찾기가 답할 때까지 마지막 그림을 두고, 그사이 다른 일로 그려지는 다음 그림부터는 칸별
+  스켈레톤일 수 있다. 커밋을 골라 두었으면 저장소를 비우며 고른 커밋을 풀고 Commit details가 다시
+  그리기를 요청해(`setRepo`), 기억한 화면이 없으면 곧바로 칸별 스켈레톤이 된다. 찾은 root가
+  다르면(submodule) 그 저장소를 보인다. `inRepo`는 경로를 그대로 견주므로 링크로 닿은 폴더(/tmp와
+  /private/tmp)는 다른 폴더다. Windows 경로만은 git이 `/`, 터미널이 `\`로 적으므로 `\`를 `/`로 바꾸고
+  대소문자 없이 견준다. 도구 줄은 단추 폭과 검색칸의 최소 폭(96px)을 먼저 두고, VCS widget이 그
+  나머지에서 260px까지, 필터 줄이 남은 폭에서 420px까지 가진다. 패널 폭(`log-root`)은 창 픽셀로
+  오므로 zoom으로 나눠 레이아웃 단위로 센다.
 - **space 탭**: 비교 탭 (`view-compare-files.js`의 작업 트리·로컬·버전 세 모드,
   `view-compare-branches.js`), 비교 탭이 여는 파일 diff와 읽기 전용 파일 (`compare-diff`,
   `compare-file`), 리비전의 저장소 (`view-revision-tree.js`), 여기까지의 기록 (`view-history-tab.js`),
@@ -137,7 +166,7 @@ mods/git-tools/
 | `adapters/in/tabs` | `view-diff.js`, `view-console.js`, `view-compare-files.js`, `view-compare-branches.js`, `view-revision-tree.js`, `view-history-tab.js`, `view-update-info.js`, `view-icon-sheet.js` | 탭 화면: Diff tab, Git console, 비교 탭, 리비전의 저장소 보기, 기록, Update Info tab, Icon sheet |
 | `adapters/in/dialogs` | 나머지 `view-*.js`(34개) | 대화상자와 팝업. 팝업은 `view-menu.js`, `view-vcs-popup.js`, `view-vcs-ops.js`, `view-go-to-hash.js`, `view-checkout-ref.js` |
 | `adapters/in/shared` | `ui.js`, `serve-actions.js`, `space-tabs.js` | `ui.js`: 저장소 찾기, 행·버튼·체크박스, 보이는 행만 그리는 `WindowedList`, 창과 메뉴 열기, 툴팁(`tip`), Progress bar, 로딩 스켈레톤(`skeleton`), `uiGlyph`·`iconButton`, 쓰기 잠금과 창 요청의 화면 쪽, git-tools 탭의 저장소 기록, 실패 띠의 "콘솔에서 보기". 창이 패널에 요청하는 쓰기의 표(`SERVE_ACTIONS`), 종류마다 하나인 space 탭 |
-| `adapters/in/logic` | `graph.js`, `read-turns.js`, `later.js`, `one-at-a-time.js`, `icon-theme.js`, `icon-theme-data.js`, `files-tree.js`, `editor-language.js`, `conflicts-model.js`, `merge-revisions-model.js`, `log-menus.js`, `log-select.js`, `log-options.js`, `vcs-ops.js`, `ui-icons.js`, `pick-notes.js`, `ui-size.js`, `focus-repo.js`, `let-go.js`, `skeleton.js`, `recent.js`, `popup-press.js`, `hand-over.js`, `diff-colors.js`, `diff-syntax.js`, `facts-cache.js`, `diff-popup.js`, `shared-text.js` | 화면 쪽 순수 계산과 데이터: 그래프 배치, 되풀이하는 읽기의 차례, 타이머·작업으로 미룬 일과 머문 폴더 판정, 한 번에 하나만 도는 느린 읽기, 아이콘 고르기와 생성한 아이콘 규칙, Files panel의 줄·표시·찾기 순위·키, 미리보기의 구문 색, 두 충돌 창이 보일 것과 켜질 것, Log panel의 메뉴·툴바 표, 여러 커밋 고르기, 그래프·표시 옵션 값, VCS Operations popup의 항목, UI icon 대응, Cherry-Pick·Revert 결과의 알림, 메뉴 너비·팝업 자리·창이 자리를 채우는지·위젯 블록 폭, 패널이 따를 저장소와 탭 기록, 닫히는 화면이 쥔 데이터 비우기, 로딩 스켈레톤의 행과 조각 자리, 떠난 폴더의 기억(최근 N개)과 Commit list의 첫 묶음, 팝업을 닫은 누름과 여는 누름 가르기, 여는 쪽이 읽은 것을 팝업에 넘기기, Diff tab의 행 색과 구문 색, 커밋 메뉴가 읽은 편집 사실의 기억, Diff popup의 여는 값과 나가는 길, 공유 값에 싣는 실패 글(자격 증명 가림과 4,000자 자르기)과 화면에 보이는 git 글의 자격 증명 가림 |
+| `adapters/in/logic` | `graph.js`, `read-turns.js`, `later.js`, `one-at-a-time.js`, `icon-theme.js`, `icon-theme-data.js`, `files-tree.js`, `editor-language.js`, `conflicts-model.js`, `merge-revisions-model.js`, `log-menus.js`, `log-frame.js`, `log-select.js`, `log-options.js`, `vcs-ops.js`, `ui-icons.js`, `pick-notes.js`, `ui-size.js`, `focus-repo.js`, `let-go.js`, `skeleton.js`, `recent.js`, `popup-press.js`, `hand-over.js`, `diff-colors.js`, `diff-syntax.js`, `facts-cache.js`, `diff-popup.js`, `shared-text.js` | 화면 쪽 순수 계산과 데이터: 그래프 배치, 되풀이하는 읽기의 차례, 타이머·작업으로 미룬 일과 머문 폴더 판정, 한 번에 하나만 도는 느린 읽기, 아이콘 고르기와 생성한 아이콘 규칙, Files panel의 줄·표시·찾기 순위·키, 미리보기의 구문 색, 두 충돌 창이 보일 것과 켜질 것, Log panel의 메뉴·툴바 표, Log panel이 저장소를 찾는 동안 그릴 칸과 옮김이 보이는 저장소 안인지, 여러 커밋 고르기, 그래프·표시 옵션 값, VCS Operations popup의 항목, UI icon 대응, Cherry-Pick·Revert 결과의 알림, 메뉴 너비·팝업 자리·창이 자리를 채우는지·위젯 블록 폭, 패널이 따를 저장소와 탭 기록, 닫히는 화면이 쥔 데이터 비우기, 로딩 스켈레톤의 행과 조각 자리, 떠난 폴더의 기억(최근 N개)과 Commit list의 첫 묶음, 팝업을 닫은 누름과 여는 누름 가르기, 여는 쪽이 읽은 것을 팝업에 넘기기, Diff tab의 행 색과 구문 색, 커밋 메뉴가 읽은 편집 사실의 기억, Diff popup의 여는 값과 나가는 길, 공유 값에 싣는 실패 글(자격 증명 가림과 4,000자 자르기)과 화면에 보이는 git 글의 자격 증명 가림 |
 
 저장소 루트에는 레이아웃 변환 `layout.mjs`, 설치 `install.mjs`, 키 `keys.json`, 린트 설정
 `.oxlintrc.json`이 있고, `tools/`에 아이콘 생성기 `gen-icon-theme.mjs`와 검사 스크립트가 있다. 각 모듈의 책임과 함정은 그 파일의 머리 주석에 있다.
@@ -161,7 +190,8 @@ mods/git-tools/
   `git-log.js`의 `formatTime(…, "en")`, `git-remote.js`·`git-rollback.js`·`git-snapshot.js`의
   `sentence(t, …)`. 문구 표와 `i18n.js`는 herdr를 모르는 순수 코드라 core에 있어도 의존 방향이 깨지지 않는다.
 - **테스트는 모듈 옆에 있다.** `x.test.mjs`는 `x.js`와 같은 폴더다. 여러 파일을 보는 테스트는 그것이 보는
-  쪽에 둔다: 패널 소스를 읽거나 돌리는 `commit-move.test.mjs`·`commit-press.test.mjs`·`vcs-widget-start.test.mjs`는 `adapters/in/panels`,
+  쪽에 둔다: 패널 소스를 읽거나 돌리는 `commit-move.test.mjs`·`commit-press.test.mjs`·`vcs-widget-start.test.mjs`와
+  Log panel을 그려 보는 `log-wait.test.mjs`는 `adapters/in/panels`,
   화면 전체를 훑는 `failure-fields.test.mjs`·`first-reads.test.mjs`·`screen-fields.test.mjs`·`tab-storage.test.mjs`·`ui-ids.test.mjs`는
   `adapters/in/shared`, `git-operation-*.test.mjs`·`git-rewrite-fixup.test.mjs`는 `core/app`. 설치는
   테스트를 복사하지 않는다(아래 "설치와 레이아웃").
@@ -227,7 +257,9 @@ mods/git-tools/
   사용자의 `log.showSignature`가 켜져 있으면 git이 서명된 커밋의 검증 줄을 `log`·`show`가 낼 글
   앞에 붙여, 정해진 꼴로 읽는 출력이 깨진다.
 - 판단은 git 모듈과 순수 모듈(`core/`, `adapters/in/logic`)에 둔다. 되살릴지, 누구를 걸지, 어떤 아이콘인지, 어느 언어인지를
-  화면이 정하지 않는다. 화면에는 자동 테스트가 없기 때문이다.
+  화면이 정하지 않는다. 화면의 모양과 동작에는 자동 테스트가 없기 때문이다(화면 모듈을 돌리는 테스트 둘은
+  정해진 몇 장면만 본다: `log-wait.test.mjs`는 Log panel이 그린 요소와 옮김의 다시 그리기를,
+  `vcs-widget-start.test.mjs`는 앱을 켤 때 VCS widget이 다시 그리기를 청하는지를).
 
 ### 사본과 상태
 
@@ -370,7 +402,10 @@ mods/git-tools/
   - **꺼낸 그 자리에서 다시 그리기를 요청한다**(`cx.notify()`, Log panel은 `redraw`). 상태만 바꾸고
     읽기가 끝날 때 그리면, 창은 그때까지 떠난 폴더의 그림을 둔다. 폴더를 옮기는 `refresh`는 `render`가 건
     타이머에서 돌므로 그 안에서 요청해도 된다. Commit panel이 `render`에서 꺼낼 때는 그 그림이 곧
-    꺼낸 것이라 요청하지 않는다.
+    꺼낸 것이라 요청하지 않는다. Log panel은 보이는 저장소 밖으로 옮기면 꺼낸 것이 없어도 요청한다:
+    비운 칸을 그리지 않으면 처음 가는 저장소에서 창은 머묾 대기와 저장소 찾기가 끝날 때까지 떠난
+    저장소의 커밋을 둔다(`log-wait.test.mjs`가 센다). 보이는 저장소 안의 `cd`는 요청하지 않는다(Log
+    panel의 기다림 문단).
   - **옮긴 직후 누른 쓰기는 쓰지 않고 다시 읽는다**(Commit panel). 그래도 포커스가 옮긴 뒤 다음
     그림까지는 떠난 폴더의 양식이 화면에 있다: `render`나 `refresh`가 옮김을 받기 전에는 `host.repo`가
     아직 떠난 저장소이고, `render` 밖의 `refresh`(주기 읽기, 감시)가 받으면 다음 그림 전까지
@@ -1119,7 +1154,7 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   화면의 `spoke`). git의 글만인 실패는 언어와 상관없어 받은 값 그대로 둔다.
 - 준비된 값은 객체라 `.child()`에 그대로 넘기면 render가 예외로 끝나 창이 마지막 그림에 멈추고, 문자열
   자리(툴팁, 문자열 잇기, `t(…)`의 인자)에 넣으면 `[object Object]`가 된다. `ui.js`는 herdr를 import해
-  테스트가 화면을 그릴 수 없으므로, `failure-fields.test.mjs`가 화면 소스를 훑는다: 준비된 값을 받는 필드와
+  모든 화면을 그려 볼 수는 없으므로, `failure-fields.test.mjs`가 화면 소스를 훑는다: 준비된 값을 받는 필드와
   지역 변수, 그것을 넘겨받는 메서드 인자가 참·거짓 판단(`if`, `!`, `?:`의 조건, `&&`의 왼쪽, 비교),
   `shown`·`inConsole`, 그리고 `errorStrip`·`scrollText`·`notice`의 인자로만 쓰이는지 본다. `||`·`??`·`?:`로
   넘어가는 값도 그 값을 받는 호출이 그 셋이어야 하고, 템플릿의 `${…}`나 `+` 옆에는 올 수 없다. 같은
@@ -1547,7 +1582,9 @@ Herdr는 mod를 QuickJS로 돌린다. JIT가 없고, 한 호출이 너무 오래
 - **`render` 한 번의 시간 한도.** Herdr는 50 ms 남짓 걸린 `render`를 끊고 마지막으로 그린 화면 위에
   "This view could not be re-rendered … interrupted" 띠를 보인다([플랫폼](herdr-mod-platform.md)).
   QuickJS에서는 작은 객체 3만 개를 만드는 데만 그만큼 걸린다. 그래서 `render`가 하는 일은 저장소
-  크기와 상관없이 보이는 행 수만큼이어야 한다. Branch tree의 행은 읽기, 거르기, 접기, 즐겨찾기,
+  크기와 상관없이 보이는 행 수만큼이어야 한다. Log panel의 `frame`은 패널의 상태만 읽고 패널이
+  어디인지(`location()`, 모든 space·탭·pane을 읽는다)는 묻지 않는다: 부품이 그림 한 번에 수십 번
+  묻기 때문이다(`log-wait.test.mjs`가 한 그림의 `location()`을 센다). Branch tree의 행은 읽기, 거르기, 접기, 즐겨찾기,
   설정이 바뀔 때 만들고(`branch-order.js`의 `treeRows`), 태그 행은 그려질 때만 하나씩 만든다.
   `readTags`는 이름만 읽어 git의 출력을 한 번 나눈다. VCS widget 팝업은 행을 답, 찾기 글자, 접기,
   언어가 바뀔 때만 다시 만들고, 접힌 묶음은 개수만 센다. ref 32,056개(태그 30,300, 원격 브랜치
@@ -1657,13 +1694,35 @@ Herdr는 mod를 QuickJS로 돌린다. JIT가 없고, 한 호출이 너무 오래
   쓰기 잠금·"로드 중"이 풀리지 않음, 사본이 사건을 다시 받지 못함, 폴더가 없는 곳에서 `late()`가 굳어 헛
   읽기가 되풀이됨.
   화면 전체(main.js로 만든 Log·Commit·VCS widget·Files 사본)를 빠르게 옮기며 남은 작업을 세는 테스트는 없다.
-  화면 모듈은 `gpui-kit`을 import해서 bun이나 node가 불러오지 못하기 때문이다.
+  화면 모듈은 `gpui-kit`을 import해서 그대로는 bun이나 node가 불러오지 못하기 때문이다(아래 Log panel
+  테스트의 가짜 모듈은 타이머와 작업을 돌리지 않는다).
   다만 `vcs-widget-start.test.mjs`는 VCS widget 모듈의 글을 그 import를 인자로 받는 함수로 바꿔 돌린다:
   불러올 수 있는 모듈은 진짜로, 나머지(`herdr`, `gpui-*`, `ui.js`, 대화상자)는 부르면 던지는 대역으로 준다.
   앱을 켤 때 폴더 없이 레이아웃 읽기가 끝나면 다음 `render`의 `catchUp`이 타이머에서 결론 내고 주기 읽기
   없이 다시 그리기를 청하는지 본다.
+- **가짜 Herdr 모듈로 그려 보는 Log panel.** `log-wait.test.mjs`는 bun의 모듈 플러그인으로
+  `gpui-kit`·`gpui-base`·`herdr` 자리에 어떤 호출이든 받는 가짜를 넣고 진짜 Log panel을 만들어, 첫
+  찾기의 답이 오기 전, git에 닿지 못한 찾기 뒤, 저장소가 아닌 폴더에서 그린다(Log tab도). 가짜 요소는
+  받은 id·폭·처리기와 자식으로 붙은 요소를 적고, 검사는 `render`가 돌려준 요소에서 닿는 것만 읽는다.
+  그 id로 세 칸과 스켈레톤, 흐린 필터 줄이 있는지, 기다리는 동안 두 필터 입력칸이 Input으로 그려지지
+  않는지, Fetch 둘·Go to Hash·검색칸 토글이 클릭을 받지 않고 두 필터 줄이 누름을 막는 덮개 아래
+  있는지(찾은 뒤에는 그 단추들이 클릭을 받는지) 본다. 옮길 때마다 저장소가 비는지와 `refresh`가 다시
+  그리기를 요청하는지 센다: 다른 저장소, 이름이 앞만 같은 폴더, 다른 machine, 기억한 폴더, 커밋을 골라
+  둔 `cd`는 요청하고, 고른 것 없이 보이는 저장소 안으로 가는 `cd`(Windows 경로 포함)는 요청하지
+  않는다. 떠난 폴더의 기억이 그 폴더의 키로만 남는지, zoom 1.5에서 패널 폭이 나눈 값인지, 안쪽 600px
+  칸에서 위젯의 최대 폭(`max_w`), 필터 줄의 최소 폭(`min_w`)과 단추 폭의 합이 칸에 들고 필터 줄의 최소
+  폭이 검색칸의 최소 폭 이상인지(찾은 뒤에는 긴 브랜치 이름의 위젯과 함께), 기다리는 동안 누른
+  Collapse All이 그사이의 설정 변경을 지나 첫 트리에 남고 브랜치 폴더까지 접는지, 한 그림이
+  `location()`을 패널과 위젯 몫으로 두 번 넘게 읽지 않는지(가짜 `spaces()`를 센다)도 본다. 타이머와
+  작업은 받기만 하고 돌리지 않아 git을 부르지 않는다. 모양과 색은 보지 않는다.
+  잡는 실패: 저장소 없이 그리다 던짐, 부품이 저장소 없이 빈 요소를 돌려 칸이 나중에 생김, 만든 요소를
+  트리에 붙이지 않음, 옮긴 폴더에 떠난 저장소의 커밋이 남음, 옮긴 뒤 찾기 전에 저장소가 남아 쓰기가
+  떠난 저장소로 감, 흐린 필터가 키나 누름을 받음, 기다리는 동안 저장소에 기대는 단추가 클릭을 받음,
+  좁은 칸에서 단추가 밀려 잘림(위젯 때문에도), 좁은 칸에서 위젯이 검색칸 자리까지 가져감, 기다리는
+  동안 접은 것이 설정 변경이나 첫 트리에서 풀림, zoom에서 패널 폭이 틀림, `frame`이 `location()`을
+  읽어 큰 창에서 `render`가 끊김.
 - **앱에서 눈으로만 볼 수 있는 것.** 그려진 모양과 색, 클릭·키·창의 동작, 창과 패널 사이의 요청,
-  원격 space, 큰 저장소의 체감 속도, 한국어 문장이 자연스러운지. 화면에는 자동 테스트가 없어서
+  원격 space, 큰 저장소의 체감 속도, 한국어 문장이 자연스러운지. 이것들에는 자동 테스트가 없어서
   바꿀 때마다 사람이 다시 본다. 확인 절차는 RECIPE의 "Done when"에 있다.
 
 **전체 오프라인 검사:** `bun tools/check.mjs`가 한 번에 돌린다. 저장소의 `*.test.mjs`(루트의
@@ -1671,7 +1730,7 @@ Herdr는 mod를 QuickJS로 돌린다. JIT가 없고, 한 호출이 너무 오래
 `docs.test.mjs`)를 이 스크립트를 돌린 런타임으로 하나씩 돌려 모두 exit 0이고, `herdr-app check
 mods/git-tools`가 통과한다(그 명령이 없으면 skip으로 적는다). `bun run check`는 그 앞에 린트
 (`bun run lint`)를 돌린다. 테스트는 node 내장 모듈(`node:assert/strict` 등)만 쓰므로 bun과 node 어느
-쪽으로도 돈다. CI는 린트와 전체 검사를 bun으로 돌린 뒤, 설치 쪽 테스트(`layout.test.mjs`,
+쪽으로도 돈다. `log-wait.test.mjs`만 bun의 모듈 플러그인을 써서 node에서는 `skip: …`을 찍고 건너뛴다. CI는 린트와 전체 검사를 bun으로 돌린 뒤, 설치 쪽 테스트(`layout.test.mjs`,
 `install.test.mjs`)를 node로 한 번 더 돌린다. 사용자는 bun 없이 node로 설치하기 때문이다.
 
 **느린 엔진의 예산:** `icon-theme.test.mjs`가 테스트를 돌린 런타임과 상관없이 JIT를 끈 node
@@ -1742,6 +1801,14 @@ mods/git-tools`가 통과한다(그 명령이 없으면 skip으로 적는다). `
 - 폴더를 옮긴 뒤 500 ms 동안은 기억한 화면(또는 스켈레톤)만 보이고 새로고침도 그 끝까지 미뤄진다. 기억한
   화면의 Commit panel에서 그사이 누른 커밋은 기억한 목록과 Included로 그 폴더의 저장소에 쓴다(옮긴 직후의
   읽기가 끝나기 전에 누를 때와 같다).
+- Log panel은 폴더를 옮긴 첫 그림을 떠난 저장소로 그린다. 옮김은 그 그림의 `render`가 건 0 ms 타이머의
+  `refresh`가 받기 때문이다(떠난 폴더의 감시와 읽기를 멈추는 일이라 `render`에서 못 한다). 그 타이머는 그
+  그림을 그린 차례에 걸려, 사람이 그 그림을 보고 누를 때는 이미 저장소를 비웠다. 보이는 저장소 안의
+  `cd`는 고른 커밋이 없으면 다시 그리지 않아, 창은 찾기가 답할 때까지 그 저장소의 마지막 그림을
+  둔다(그사이 다른 일로 그려지면 칸별 스켈레톤). submodule로 `cd`해도 그때는 찾기가 답할 때까지 보이는
+  것이 바깥 저장소의 행이다. 커밋을 골라 두었으면 기억한 화면이 없는 어느 `cd`든 고른 커밋을 풀며 곧바로
+  칸별 스켈레톤이 된다. 그 그림 위의 Log panel 쓰기 단추와 메뉴는 저장소가 없을 때처럼 아무것도 쓰지
+  않는다.
 
 - 다시 불러오기와 닫힌 화면의 껍데기는 힙을 돌려주지 않는다(5절). 다시 불러올 때는 옛 사본의 `close`가
   불리지 않아 비울 기회가 없다. 메뉴나 창의 답을 기다리던 사본이 닫히면 그 기다림이 붙잡은 것도 남는다

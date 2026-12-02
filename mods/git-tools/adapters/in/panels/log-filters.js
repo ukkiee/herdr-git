@@ -26,12 +26,14 @@ import { h_flex, v_flex, InputState, Input, Popover } from "gpui-base";
 import { theme, props } from "herdr";
 import { resolveCommit } from "../../../core/app/git-log.js";
 import { filterArgs, isHash, isDate, readMe, userOf, readBranchNames, readAuthors, matchAuthors, DATE_PRESETS, datePreset, dateText } from "../../../core/app/git-log-filter.js";
-import { tip as tipOn, uiGlyph, darkLook, icon, iconButton, sentence, WindowedList, readFailure, reworded } from "../shared/ui.js";
+import { tip as tipOn, uiGlyph, darkLook, icon, iconButton, sentence, faded, heldText, WindowedList, readFailure, reworded } from "../shared/ui.js";
 import { MENU_CHECK } from "../logic/ui-size.js";
 import { oneTimer } from "../logic/later.js";
 
 const EMPTY = { text: "", regex: false, matchCase: false, users: [], since: "", until: "", dateLabel: "", path: "" };
 const POPUP_W = 260, ITEM = 26, BRANCH_ROWS = 10, USER_ROWS = 10;
+// The search box's least width, which the Log toolbar keeps free before the VCS widget's.
+export const SEARCH_MIN = 96;
 // How many repositories the User popup keeps the last author list of, to show at once
 // on the next opening while it reads them again.
 const AUTHORS_SEEN = 8;
@@ -640,20 +642,23 @@ export default class LogFilters {
       .child(div().px(8).pb(3).text_size(11).text_color(t.dim).child(this.host.t("log.pathHint")));
   }
 
-  // One filter's button, with its popup. value: what is in force, "" when nothing.
+  // One filter's button, with its popup. value: what is in force, "" when nothing (always
+  // while waiting: render).
   // tip: the tooltip's text after the label, when the value is only a summary.
   filter(name, label, value, content, t, narrow, tip = value) {
-    const open = this.open === name, set = Boolean(value);
+    const waiting = this.host.frame.waiting, open = this.open === name && !waiting, set = Boolean(value);
     const chip = h_flex().id(`log-filter-${name}`).h(24).flex_none().pl(7).pr(set ? 4 : 5).gap(3).items_center().rounded(5).text_size(12)
-      .cursor_pointer().text_color(set ? t.foreground : t.muted)
+      .text_color(set ? t.foreground : t.muted)
+      // Faded while waiting: no hand and no hover look over the cover (ui.js faded).
+      .when(!waiting, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)))
       .when(open || set, (el) => el.bg(t.selected))
       // A long value is cut short in the button: the tooltip has all of it.
       .when(set && !open, (el) => tipOn(el, `${label}: ${tip}`))
-      .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .when(set && !narrow, (el) => el.child(div().flex_none().text_color(t.muted).child(`${label}:`)))
       .child(div().max_w(narrow ? 84 : 150).truncate().child(set ? value : label))
       .when(!set, (el) => el.child(uiGlyph("dropdown", { dark: darkLook(t.background) })));
     return h_flex().flex_none().items_center()
+      // Closed while waiting: its rows may still be the repository left's.
       .child(Popover.new(`log-filter-${name}-popup`).open(open)
         .on_open_change((opened, cx) => {
           if (opened) this.show(name, cx);
@@ -666,26 +671,32 @@ export default class LogFilters {
       .when(set, (el) => el.child(iconButton(`log-filter-${name}-clear`, "x", t, { title: this.host.t("log.clearFilter", { label }), size: 18, onClick: (_e, cx) => this.clear(name, cx) })));
   }
 
+  // While the panel still looks for its repository (log-frame.js) the row stands faded and
+  // empty, and takes no presses or keys, without tooltips: its popups would read no
+  // repository, and a value set here would go to whichever one is found. No value shows
+  // then, the Branch filter's included: they are the repository left's, gone when another
+  // one is found (follow). The search box is its placeholder (ui.js heldText).
   render(cx) {
-    const { host } = this, t = theme(), v = this.values, tr = host.t;
-    if (!host.repo) return div();
+    const { host } = this, t = theme(), tr = host.t, waiting = host.frame.waiting, v = waiting ? EMPTY : this.values;
+    const said = (title) => (waiting ? undefined : title);
     this.follow(cx);
     // Not here: render may not make the redraw new inputs need. A timer the host refuses
     // leaves nothing set: the next render tries again (later.js).
     if (this.inputsLang !== host.lang) this.relabeling.after(cx, 1, (cx) => { if (this.inputsLang !== this.host.lang) { this.makeInputs(); cx.notify(); } });
     const narrow = (host.listWidth ?? 9999) < 760;
-    return h_flex().id("log-filters").size_full().min_w(0).gap(4).items_center().overflow_hidden()
-      .child(h_flex().id("log-search").flex_1().min_w(96).max_w(300).h(24).pl(6).pr(2).gap(4).items_center().rounded(5).border_1()
-        .border_color(this.focused === "search" ? t.accent : t.input).bg(t.background)
-        .cursor_text().on_mouse_down("left", stop)
+    const row = h_flex().id("log-filters").size_full().min_w(0).gap(4).items_center().overflow_hidden()
+      .child(h_flex().id("log-search").flex_1().min_w(SEARCH_MIN).max_w(300).h(24).pl(6).pr(2).gap(4).items_center().rounded(5).border_1()
+        .border_color(this.focused === "search" && !waiting ? t.accent : t.input).bg(t.background)
+        .when(!waiting, (el) => el.cursor_text()).on_mouse_down("left", stop)
         .child(uiGlyph("search").text_color(t.dim))
-        .child(Input.new(this.search).flex_1().min_w(0).h_full().text_size(12).text_color(t.foreground))
-        .child(iconButton("log-search-regex", "regex", t, { title: tr("log.regex"), size: 20, active: v.regex, onClick: (_e, cx) => this.toggle("regex", cx) }))
-        .child(iconButton("log-search-case", "case-sensitive", t, { title: tr("log.matchCase"), size: 20, active: v.matchCase, onClick: (_e, cx) => this.toggle("matchCase", cx) })))
-      .child(this.filter("branch", tr("log.branch"), host.branch ?? "", this.branchPopup(t), t, narrow))
-      .child(this.filter("user", host.t("filters.user"), this.userValue(), this.userPopup(t), t, narrow, v.users.map((e) => this.entryLabel(e)).join(", ")))
+        .child(waiting ? heldText("", tr("log.textOrHash"), t, 12) : Input.new(this.search).flex_1().min_w(0).h_full().text_size(12).text_color(t.foreground))
+        .child(iconButton("log-search-regex", "regex", t, { title: said(tr("log.regex")), size: 20, active: v.regex, inert: waiting, onClick: (_e, cx) => this.toggle("regex", cx) }))
+        .child(iconButton("log-search-case", "case-sensitive", t, { title: said(tr("log.matchCase")), size: 20, active: v.matchCase, inert: waiting, onClick: (_e, cx) => this.toggle("matchCase", cx) })))
+      .child(this.filter("branch", tr("log.branch"), waiting ? "" : host.branch ?? "", this.branchPopup(t), t, narrow))
+      .child(this.filter("user", host.t("filters.user"), waiting ? "" : this.userValue(), this.userPopup(t), t, narrow, v.users.map((e) => this.entryLabel(e)).join(", ")))
       .child(this.filter("date", tr("log.date"), dateText(tr, v), this.datePopup(t), t, narrow))
       .child(this.filter("path", tr("log.path"), v.path, this.pathPopup(t), t, narrow))
-      .when(this.any(), (el) => el.child(iconButton("log-filter-clear", "filter-x", t, { title: tr("log.clearAllFilters"), onClick: (_e, cx) => this.clearAll(cx) })));
+      .when(!waiting && this.any(), (el) => el.child(iconButton("log-filter-clear", "filter-x", t, { title: tr("log.clearAllFilters"), onClick: (_e, cx) => this.clearAll(cx) })));
+    return waiting ? faded("log-filters-wait", row).size_full().min_w(0) : row;
   }
 }

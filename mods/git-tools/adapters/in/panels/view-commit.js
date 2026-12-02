@@ -165,17 +165,20 @@ export default class CommitView {
     // The head's "Commit | Stash" tabs and the Stash tab (commit-stash-tab.js).
     this.stashTab = new StashTab();
     this.stashTab.init(this);
-    this.refresh(cx);
+    // The first read starts from a timer, not from init: see firstLook. render takes the
+    // folder up meanwhile (move) and reads nothing on a first move.
+    cx.timer.after(0, (cx) => this.refresh(cx));
     cx.timer.after(FIRST_LOOK, (cx) => this.firstLook(cx));
     // The watch can miss things (a remote space has none at all), so the timer stays on.
     cx.timer.every(POLL, (cx) => this.refresh(cx));
   }
 
-  // The panel's first read, started as it opens, has been seen to get no answer at all when
-  // the git-tools layout is switched back to: neither git's answer nor the runner's clock
-  // comes, and while that read counts as going (read-turns.js STUCK) every poll waits for it
-  // and the panel stays on "Loading…". So a first read still going, before any answer was
-  // shown, is given up and made again once.
+  // A read started straight from init, when the git-tools layout is switched back to, has
+  // been seen to get no answer at all: neither git's answer nor the runner's clock comes
+  // (docs/herdr-mod-platform.md), and while that read counts as going (read-turns.js STUCK)
+  // every poll waits for it and the panel stays on "Loading…". The first read starts from a
+  // timer for that; should it still go unanswered, before any answer was shown, it is given
+  // up and made again once.
   firstLook(cx) {
     if (this.read || !this.reads.busy()) return;
     this.reads.drop();

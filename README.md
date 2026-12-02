@@ -32,7 +32,9 @@ cd herdr-git && node install.mjs
 - on macOS, also puts a Git button and the VCS widget beside the tab bar.
 
 If your `main` layout isn't shaped the way it expects, it says which part is missing and
-changes nothing.
+changes nothing. It also stops, changing nothing, when the app home's `mods/git-tools` is a
+link or this clone's own mod folder (with `HERDR_APP_HOME` set to the clone, say): a copy
+there would delete the clone's tests.
 
 Everything lives in that `git-tools` layout, a copy of Herdr's `main`. Herdr's own layout
 and its Changes and Files panels are left as they are. What the mod runs and writes is
@@ -359,8 +361,6 @@ the system language, restart Herdr. git's own messages are shown as git writes t
 - **Herdr's status bar leaves out the branch** while a git-tools tab is shown or a Diff pane
   kept beside has the focus: Herdr reads the branch from the focused pane's terminal, and
   these panes have none. The VCS widget still shows the branch of the repository they show.
-- **Coming back from another layout**, the Log panel, the Commit panel and the VCS widget
-  can stay empty for about 6 seconds.
 - **No menu bar menu**: the Git menu is the VCS Operations popup (`cmd-shift-v`), and it
   **opens only while the Commit panel or the Log panel shows**.
 - **At most one button per notification**, so a rebase stopped to edit says where to go

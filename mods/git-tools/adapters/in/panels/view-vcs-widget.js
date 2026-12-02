@@ -8,7 +8,8 @@
 // Git button (layout.mjs, props.view "vcs-widget"): the default export below. Elsewhere
 // the Log panel draws it at the left end of the Commit list's toolbar (view-log.js).
 // Both make a VcsWidget part with a host:
-//   where() → { folder, on }      the folder it follows (ui.js location)
+//   where() → { folder, on, loading? }  the folder it follows (ui.js location); loading: none
+//                                 yet because Herdr is still reading the layout it would come from
 //   bus, lang, t, locks           as main.js sets them on a screen
 //   setBusy(work, cx, repo)       the write lock (ui.js takeWrite), as the panels have it
 //   noteDeleted(repo, deleted)?   a branch deleted from the popup (the Log panel's Restore notice)
@@ -67,6 +68,7 @@ export class VcsWidget {
     this.prefs = null; // the favorite branches read with it, for the popup's order
     this.op = null; // readOperation's result, null when not read
     this.read = false; // a read has answered once (a repository or not), or there is no folder
+    this.pending = false; // no folder, while Herdr is still reading the layout one would come from
     this.context = null;
     this.reads = readTurns();
     this.watching = null; // the repository its git folder watch belongs to (watch)
@@ -84,7 +86,7 @@ export class VcsWidget {
   // ---- reading
 
   refresh(cx) {
-    const { folder, on } = this.host.where(), context = this.contextKey();
+    const { folder, on, loading } = this.host.where(), context = this.contextKey();
     // A change that lands while this folder is read is read once that read ends. Another
     // folder doesn't wait, nor does anything once the read in flight is stuck (read-turns.js).
     if (context === this.context && this.reads.busy()) { this.again = true; return; }
@@ -102,7 +104,13 @@ export class VcsWidget {
       // until then. Never called from render (catchUp takes a move up in a timer).
       cx.notify();
     }
-    if (!folder) { this.read = true; return; }
+    // No folder while Herdr is still reading its layout (the app just started) is no answer
+    // yet: the block keeps its waiting bar at the width it had instead of shrinking to
+    // nothing until the folder comes (catchUp asks again once the reading is over).
+    this.pending = !folder && Boolean(loading);
+    // Once Herdr is done without a folder, that is the answer, drawn now: the folder never
+    // came, so the context is unchanged and nothing else redraws the waiting bar.
+    if (!folder) { if (!this.pending && !this.read) { this.read = true; cx.notify(); } return; }
     // A folder moved to is read once it has stayed DWELL ms: one passed through is never read.
     if (this.stay.hold(cx, (cx) => this.refresh(cx))) return;
     // A write running there would be seen half done: read once it ends (catchUp).
@@ -154,10 +162,11 @@ export class VcsWidget {
     return true;
   }
 
-  // The block's first read, started as it opens, has been seen to get no answer at all when
-  // the git-tools layout is switched back to: neither git's answer nor the runner's clock
-  // comes, and while that read counts as going (read-turns.js STUCK) every poll waits for it
-  // and the widget stays empty. So a first read still going is given up and made again once.
+  // A read started straight from init, when the git-tools layout is switched back to, has
+  // been seen to get no answer at all: neither git's answer nor the runner's clock comes
+  // (docs/herdr-mod-platform.md), and while that read counts as going (read-turns.js STUCK)
+  // every poll waits for it and the widget stays empty. The block's first read starts from a
+  // timer for that; should it still go unanswered, it is given up and made again once.
   firstLook(cx) {
     if (!this.reads.busy()) return;
     this.reads.drop();
@@ -195,15 +204,19 @@ export class VcsWidget {
     if (e.type === "changed" && (!e.root || !this.repo || e.root === this.repo.root)) this.refresh(cx);
   }
 
-  // From render: another folder to follow, or a read held back by a write that has ended,
-  // taken up in a timer (render may not start work).
+  // From render: another folder to follow, a missing folder Herdr has finished loading
+  // without, or a read held back by a write that has ended, taken up in a timer (render may
+  // not start work).
   catchUp(cx) {
     if (this.catching.busy()) return;
-    const moved = this.contextKey() !== this.context || this.stay.late();
-    const waiting = this.waiting && !(this.repo && readBlocked(this.host, this.repo));
-    if (!moved && !waiting) return;
-    // A timer the host refuses leaves nothing set: the next render tries again (later.js).
-    this.catching.after(cx, 0, (cx) => this.refresh(cx));
+    const due = () => this.contextKey() !== this.context || this.stay.late()
+      || (this.pending && !this.host.where().loading)
+      || (this.waiting && !(this.repo && readBlocked(this.host, this.repo)));
+    if (!due()) return;
+    // Asked again when the timer rings: the block's first read (init) may have taken the
+    // folder up meanwhile, and a second read would only repeat it. A timer the host refuses
+    // leaves nothing set: the next render tries again (later.js).
+    this.catching.after(cx, 0, (cx) => { if (due()) this.refresh(cx); });
   }
 
   // ---- writes
@@ -385,7 +398,10 @@ export default class VcsWidgetBlock {
     this.held = null;
     this.widget = new VcsWidget();
     this.widget.init(this, { who: "vcs.widget" });
-    this.widget.refresh(cx);
+    // From a timer, not from init: see VcsWidget.firstLook. The widget's catchUp (render) sets
+    // a timer at 0 too, and which of the two rings first is not promised: the one that rings
+    // second finds the folder taken up and reads nothing.
+    cx.timer.after(0, (cx) => { if (this.widget.contextKey() !== this.widget.context) this.widget.refresh(cx); });
     cx.timer.after(FIRST_LOOK, (cx) => this.widget.firstLook(cx));
     cx.timer.every(POLL, (cx) => this.widget.refresh(cx));
   }

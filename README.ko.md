@@ -29,7 +29,9 @@ cd herdr-git && node install.mjs
 - [키](#키)를 더합니다.
 - macOS에서는 탭 바 옆에 Git 버튼과 VCS widget도 둡니다.
 
-`main` 레이아웃의 구조가 예상과 다르면 어느 부분이 없는지 알리고 아무것도 바꾸지 않습니다.
+`main` 레이아웃의 구조가 예상과 다르면 어느 부분이 없는지 알리고 아무것도 바꾸지 않습니다. 앱 홈의
+`mods/git-tools`가 링크이거나 이 클론의 mod 폴더 자체일 때도(예: `HERDR_APP_HOME`을 클론으로 둔
+경우) 아무것도 바꾸지 않고 멈춥니다. 그곳에 복사하면 클론의 테스트가 지워지기 때문입니다.
 
 모두 Herdr의 `main`을 복사한 이 `git-tools` 레이아웃 안에 있습니다. Herdr의 원래 레이아웃과
 Changes·Files 패널은 그대로 둡니다. mod가 실행하고 쓰는 것은
@@ -334,8 +336,6 @@ git update-ref -d refs/git-tools/deleted-branches
 - **git-tools 탭이 보이거나 옆에 둔 Diff pane에 포커스가 있으면 Herdr 상태 바에서 브랜치가
   빠집니다.** Herdr는 포커스된 pane의 터미널에서 브랜치를 읽는데, 이 pane들에는 터미널이
   없습니다. VCS 위젯은 그 화면이 보이는 저장소의 브랜치를 계속 보여 줍니다.
-- **다른 레이아웃에서 돌아오면** Log panel, Commit panel, VCS 위젯이 6초쯤 비어 있을 수
-  있습니다.
 - **메뉴 막대 메뉴가 없습니다.** Git 메뉴는 VCS 작업 팝업(`cmd-shift-v`)이고, **Commit panel이나
   Log panel이 보일 때만 열립니다**.
 - **알림에는 버튼을 하나까지만** 달 수 있어서, 편집을 위해 멈춘 리베이스 알림은 계속·중단 버튼

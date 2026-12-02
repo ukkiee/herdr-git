@@ -161,8 +161,8 @@ mods/git-tools/
   `git-log.js`의 `formatTime(…, "en")`, `git-remote.js`·`git-rollback.js`·`git-snapshot.js`의
   `sentence(t, …)`. 문구 표와 `i18n.js`는 herdr를 모르는 순수 코드라 core에 있어도 의존 방향이 깨지지 않는다.
 - **테스트는 모듈 옆에 있다.** `x.test.mjs`는 `x.js`와 같은 폴더다. 여러 파일을 보는 테스트는 그것이 보는
-  쪽에 둔다: 패널 소스를 읽는 `commit-move.test.mjs`·`commit-press.test.mjs`는 `adapters/in/panels`,
-  화면 전체를 훑는 `screen-fields.test.mjs`·`space-tab-reads.test.mjs`·`tab-storage.test.mjs`·`ui-ids.test.mjs`는
+  쪽에 둔다: 패널 소스를 읽거나 돌리는 `commit-move.test.mjs`·`commit-press.test.mjs`·`vcs-widget-start.test.mjs`는 `adapters/in/panels`,
+  화면 전체를 훑는 `first-reads.test.mjs`·`screen-fields.test.mjs`·`tab-storage.test.mjs`·`ui-ids.test.mjs`는
   `adapters/in/shared`, `git-operation-*.test.mjs`·`git-rewrite-fixup.test.mjs`는 `core/app`. 설치는
   테스트를 복사하지 않는다(아래 "설치와 레이아웃").
 
@@ -473,8 +473,12 @@ Herdr의 내장 `main` 레이아웃은 구조 변경을 받지 않는다. 그래
 - **설치는 node로 돈다**(`node install.mjs`). 쓰는 사람에게 bun을 요구하지 않으려는 것이다. 그래서
   `install.mjs`와 `layout.mjs`는 node 내장 모듈만 쓰고, 그 테스트(`install.test.mjs`, `layout.test.mjs`)는
   bun과 node 둘 다에서 돈다(CI가 node로 한 번 더 돌린다).
-- `install.mjs`는 앞의 세 검사(`main.json`이 있는지, 변환 가능, Herdr 실행 중) 가운데 하나라도
-  실패하면 `Nothing was changed.`로 멈춘다. `git-tools.json`과 `keys.json`은 임시 파일에 다
+- `install.mjs`는 앞의 네 검사(`main.json`이 있는지, 변환 가능, Herdr 실행 중, 설치 자리) 가운데
+  하나라도 실패하면 `Nothing was changed.`로 멈춘다. 설치 자리는 앱 홈의 `mods/git-tools`가 링크가
+  아니고, 폴더 정체(장치와 inode)로 견줘 저장소의 mod와 같지도, 그것을 품지도, 그 안에 있지도
+  않아야 한다. 경로 글자로 견주면 대소문자만 다른 이름이나 같은 곳의 다른 경로(macOS의
+  `/System/Volumes/Data/…`)를 놓친다. 복사는 원본에 없는 모듈을 테스트까지 지우므로, 저장소의 mod 위에 복사하면 테스트가
+  사라진다. `git-tools.json`과 `keys.json`은 임시 파일에 다
   쓴 뒤 이름을 바꿔 덮는다(`writeWhole`). `keys.json`에는 비어 있는 키만 더한다.
 - **mod 폴더는 내용이 다른 파일만 쓴다**(`layout.mjs`의 `copyChanged`). Herdr는 mod 폴더의
   파일이 하나 저장될 때마다 모든 사본을 다시 불러오고, 이 mod는 파일이 2,500개가 넘는다.
@@ -1127,6 +1131,19 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   (`git-heads.js`의 `widgetFace`가 무엇을 보일지 정한다). 최근 브랜치는 HEAD reflog의
   `checkout: moving from X to Y`에서 최대 5개, 지금 있는 로컬 브랜치만이다. 팝업은 380×520 고정이고
   거르면 항목만 준다.
+- **앱을 켤 때의 "폴더 없음"은 답이 아니다.** 앱을 켠 직후에는 Herdr가 이 컴퓨터의 레이아웃을 다 읽을
+  때까지 `spaces()`가 비어 따를 폴더가 없다([플랫폼](herdr-mod-platform.md)). 위젯 블록이 그것을 "폴더
+  없음"의 답으로 받으면 빈 위젯을 그려 블록이 4px로 접히고, 폴더가 온 뒤의 스켈레톤 막대는 그 4px에 그려져
+  안 보이다가 첫 답에서야 넓어진다. 탭 줄이 한 번 밀렸다 돌아오는 것이다. 그래서 `location()`이 폴더가
+  없을 때 Herdr가 아직 읽는 중인지(`loading`, `focus-repo.js`의 `layoutLoading`)를 함께 주고, 위젯은
+  그동안 `read`를 켜지 않아 스켈레톤 막대가 레이아웃이 기억한 폭을 지킨다. 읽는 중인지는 `machines()`의
+  `layout`으로 가른다: 활성 space가 있으면 그 머신이 `loading`일 때, 없으면 어느 머신이든 `loading`이거나
+  목록이 비었을 때다. Herdr가 첫 읽기가 끝나면(실패해도) `loading`을 거두므로 막대가 남지 않는다. 다 읽은
+  뒤에도 폴더가 없으면 접힌다. 읽기가 끝나는 것은 다음 `render`의 `catchUp`이 보고, 다시 그려지지
+  않으면 10초 주기 읽기가 본다. 그 답은 그 자리에서 `cx.notify()`로 그린다: 폴더가 오지 않아 맥락이 그대로라
+  다른 무엇도 스켈레톤 막대를 다시 그리지 않는다. 시간 상한은 두지 않았다: 짧으면 느린 시작에 접힘이 돌아오고, 길면
+  Herdr의 신호와 같아진다. Log panel 안의 위젯은 `read`로 그리지 않아(첫 답 전에는 아무것도 없음) 보이는
+  차이가 없고, Commit panel과 Log panel은 폴더가 없으면 아무것도 결론 내지 않고 스켈레톤에 남는다.
 - VCS Operations popup의 항목 표는 `vcs-ops.js`의 `VCS_OPS`, 처리는 `view-vcs-ops.js`의 `VCS_ACTIONS`다.
   처리가 없는 항목은 보이지 않는다. 지금은 모든 항목에 처리가 있고, `vcs-ops.test.mjs`가 처리 없는
   항목이 없는지 본다. 보이는 앞 10개에 1~9·0이 붙고, 꺼진 항목의 번호는 아무것도 고르지
@@ -1608,6 +1625,10 @@ Herdr는 mod를 QuickJS로 돌린다. JIT가 없고, 한 호출이 너무 오래
   읽기가 되풀이됨.
   화면 전체(main.js로 만든 Log·Commit·VCS widget·Files 사본)를 빠르게 옮기며 남은 작업을 세는 테스트는 없다.
   화면 모듈은 `gpui-kit`을 import해서 bun이나 node가 불러오지 못하기 때문이다.
+  다만 `vcs-widget-start.test.mjs`는 VCS widget 모듈의 글을 그 import를 인자로 받는 함수로 바꿔 돌린다:
+  불러올 수 있는 모듈은 진짜로, 나머지(`herdr`, `gpui-*`, `ui.js`, 대화상자)는 부르면 던지는 대역으로 준다.
+  앱을 켤 때 폴더 없이 레이아웃 읽기가 끝나면 다음 `render`의 `catchUp`이 타이머에서 결론 내고 주기 읽기
+  없이 다시 그리기를 청하는지 본다.
 - **앱에서 눈으로만 볼 수 있는 것.** 그려진 모양과 색, 클릭·키·창의 동작, 창과 패널 사이의 요청,
   원격 space, 큰 저장소의 체감 속도, 한국어 문장이 자연스러운지. 화면에는 자동 테스트가 없어서
   바꿀 때마다 사람이 다시 본다. 확인 절차는 RECIPE의 "Done when"에 있다.
@@ -1641,8 +1662,19 @@ mods/git-tools`가 통과한다(그 명령이 없으면 skip으로 적는다). `
   돌리는 작업은 시계를 건네고, Files panel의 읽기(`files-data.js`, 화면 밖 모듈 함수)만 건네지 않아 그런
   호출을 끝없이 기다린다. 답이 왜 사라지는지(약속이 안 풀리는지, 기다리던 작업이 버려지는지)는 가르지 않았다.
   다른 레이아웃에서 돌아온 사본이 첫 그리기 전에 부른 호출은 시계도 울리지 않아 이 상한이 닿지 않는다
-  ([플랫폼](herdr-mod-platform.md)). 열리자마자 읽는 Log panel, Commit panel, VCS widget 블록은 6초(`FIRST_LOOK`)
-  뒤에도 끝나지 않은 첫 읽기를 한 번 다시 하므로, 그런 왕복 뒤 6초쯤 비어 있다. 한 누름이 다른 팝업을
+  ([플랫폼](herdr-mod-platform.md)). 그래서 열리자마자 읽는 패널(Log panel, Commit panel, VCS widget 블록,
+  Files panel)은 첫 읽기를 타이머(`cx.timer.after(0)`)에서 시작해 그 틈을 피한다. Log panel, Commit panel,
+  VCS widget 블록은 6초(`FIRST_LOOK`) 뒤에도 끝나지 않은 첫 읽기를
+  한 번 다시 하는 안전망을 두어, 타이머에서 시작한 읽기마저 답을 잃는 다른 계기가 있으면 그때 6초쯤 빈다.
+  시계도 `FIRST_LOOK`도 없는 Files panel은 그런 계기에 답이 올 때까지 스켈레톤이다. Log panel과 VCS widget
+  블록은 `init`의 첫 읽기 타이머와 `render`의 `catchUp`이 둘 다 0 ms 타이머를 걸고, 같은 지연의 두 타이머가
+  어느 순서로 울릴지는 정해져 있지 않다. 그래서 둘 다 울릴 때 폴더를 이미 맡았는지 다시 보아, 어느 쪽이 먼저
+  울려도 두 번 읽지 않는다. Commit panel의 `render`는 첫 이동에서 읽지 않는다. Files panel은 `init`에서 폴더를
+  맡아, 첫 그리기 전에 포커스가 옮겨 가지 않았으면 `render`가 타이머를 걸지 않는다. 옮겨 갔으면 첫 읽기 타이머가
+  그 이동을 먼저 맡을 수 있고 그때 `render`의 타이머는 할 일이 없으므로, 첫 읽기 타이머가 다시 그린다.
+  `first-reads.test.mjs`가 소스에서 `init`에서 읽는(`refresh`나 `this.load`를 부르는) 패널이 타이머의 콜백
+  안에서만 읽고 그중 하나가 0 ms인지 본다(타이머 호출의 인자 자리에서 부른 읽기는 곧바로 읽는 것으로 친다). 다른
+  이름의 읽기와 부품이 자기 `init`에서 띄우는 읽기는 보지 않는다. 한 누름이 다른 팝업을
   닫으며 VCS widget 팝업을 여는 경우도 같은 틈이라, 이 팝업은 첫 읽기를 타이머(`cx.timer.after(0)`)에서
   시작하고 6초 뒤에도 한 번도 읽지 못했으면 한 번 다시 읽는다. 자기 팝업이 열린 채 위젯을 누르면 팝업을
   닫기만 하고 새로 열지 않는다(`popup-press.js`). 팝업의 답이 그 누름보다 먼저 위젯에 닿을 수 있어, 답이
@@ -1652,7 +1684,7 @@ mods/git-tools`가 통과한다(그 명령이 없으면 skip으로 적는다). `
   화면들은 첫 읽기를 타이머(`cx.timer.after(0)`)에서 시작하고, 6초 뒤에도 한 번도 읽지 못했으면 한 번 다시
   읽는다(`FIRST_LOOK`). 읽는 중 표시는 `readTurns`라 답 없는 읽기가 새로고침을 막지 않고, 늦게 온 옛 답은
   먼저 보인 새 답을 덮지 않는다. 새로고침이 없는 리비전의 저장소 탭은 트리를 한 번 보이면 뒤에 온 답을
-  버려, 사람이 연 폴더를 다시 접지 않는다. `space-tab-reads.test.mjs`가 소스에서 `init`의 `this.load(`가 모두
+  버려, 사람이 연 폴더를 다시 접지 않는다. `first-reads.test.mjs`가 소스에서 `init`의 `this.load(`가 모두
   타이머 안에 있는지, `cx.timer.after(0)`과 `FIRST_LOOK` 타이머가 읽는지, `readTurns`로 읽기 순번을 받는지
   본다. 동작 자체는 node로 잡을
   이음매가 없어 실제 창에서 확인한다. 타이머에서 시작한 첫 읽기마저 답을 잃는 다른 계기가 있으면 그 탭은

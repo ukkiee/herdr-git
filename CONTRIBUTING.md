@@ -40,8 +40,9 @@ dependency (a dev one).
   `core` ← `adapters/out`: the lint fails a `core/` import of `herdr`, `gpui-*` or
   `adapters/`, and any import cycle. Screens may import out adapters directly.
 - **Decisions go in the git and pure modules** (`core/`, `adapters/in/logic`), not in the
-  screens, because what the screens look like and do has no automated tests (one test only
-  draws the Log panel, to see that it draws).
+  screens, because what the screens look like and do has no automated tests (two tests run
+  screen modules, each in a few set scenes: one draws the Log panel, one starts the VCS
+  widget).
 - **Before writing mod code**, read Herdr's mod authoring guide, `AGENTS.md` in Herdr's app
   home (`~/.config/herdr-app`).
 

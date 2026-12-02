@@ -40,6 +40,21 @@ export function whereFocused({ space, focused, panes = [], tabs = {} } = {}) {
   return { folder: pane?.cwd || f?.cwd || space?.folder || null, on, ...at };
 }
 
+// layoutLoading({ space, machines }) → whether Herdr is still reading the layout a folder
+// would come from, so that whereFocused finding none says nothing yet. When the app
+// starts, spaces() is empty until this computer's layout is read, and another machine's
+// spaces come with its own layout.
+//   space: the active space, or none. machines: Herdr's machines() ({ name, layout }, name
+//   null for this computer; layout "loading" until its first read ends, failed or not).
+//   With an active space only its machine counts. Without one, any machine still loading
+//   counts, and so does an empty list: the window may yet land on any of them.
+export function layoutLoading({ space, machines } = {}) {
+  const list = Array.isArray(machines) ? machines : [];
+  const loading = (m) => m?.layout === "loading";
+  if (space) return list.some((m) => loading(m) && (m.name ?? null) === (space.machine ?? null));
+  return list.length === 0 || list.some(loading);
+}
+
 // newPanes(before, after) → the ids of this mod's panes in `after` and not in `before`.
 export function newPanes(before = [], after = []) {
   const had = new Set(before.map((p) => p.pane));

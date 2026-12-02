@@ -39,8 +39,9 @@ oxlint를 설치합니다.
   `main.js`, `mod.json`, `icons/`는 mod 루트에 둡니다. import는 `adapters/in` → `core` ←
   `adapters/out` 방향으로만 갑니다. `core/`가 `herdr`, `gpui-*`, `adapters/`를 import하거나
   import가 순환하면 린트가 실패합니다. 화면은 out 어댑터를 바로 import해도 됩니다.
-- **판단은 git 모듈과 순수 모듈**(`core/`, `adapters/in/logic`)에 둡니다. 화면에는 자동
-  테스트가 없기 때문입니다.
+- **판단은 git 모듈과 순수 모듈**(`core/`, `adapters/in/logic`)에 둡니다. 화면의 모양과
+  동작에는 자동 테스트가 없기 때문입니다(화면 모듈을 돌리는 테스트 둘은 정해진 몇 장면만 봅니다:
+  하나는 Log panel을 그리고, 하나는 VCS widget을 시작합니다).
 - **mod 코드를 쓰기 전에** Herdr 앱 홈(`~/.config/herdr-app`)의 `AGENTS.md`, Herdr의 mod
   작성 안내를 읽으세요.
 
@@ -73,7 +74,7 @@ oxlint를 설치합니다.
 
 ## Herdr에서 확인하기
 
-화면에는 자동 테스트가 없으니 바꾼 것을 앱에서 직접 봅니다. 무엇을 볼지는
+화면의 모양과 동작에는 자동 테스트가 없으니 바꾼 것을 앱에서 직접 봅니다. 무엇을 볼지는
 [RECIPE.md](RECIPE.md)의 "Done when"에 있습니다.
 
 1. Herdr가 켜진 채로 클론에서 `node install.mjs`를 실행합니다. 설치된 것과 다른 파일만

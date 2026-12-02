@@ -1661,8 +1661,11 @@ nothing over. `layout.test.mjs` checks that file's shape, and where the app home
 6. The first time only: `herdr-app do layout.clone '{"name":"main","as":"git-tools"}'`
    (so the person's clicks and theme pick come along).
 7. Writes `layouts/git-tools.json` (`writeLayout` in `layout.mjs`), runs
-   `herdr-app do layout.switch '{"name":"git-tools"}'`, and stops if Herdr wrote
-   `layouts/git-tools.error`, printing it.
+   `herdr-app do layout.switch '{"name":"git-tools"}'`, and stops, printing Herdr's reason,
+   if Herdr says `layouts/git-tools.json was not applied: <why>` among `herdr-app status`'s
+   errors or in the app home's `layout.error` (`layoutRefusal`). Herdr loads the layout
+   during the switch and writes that line there when it can't; a line about another layout
+   doesn't stop it.
 8. Adds the keys of `keys.json` to the app home's `keys.json` (`addKeys`, which merges
    with the pure `mergeKeys`): a key already bound in the same section, `global` or
    `terminal` is left alone and reported. When it adds any, it writes

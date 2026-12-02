@@ -58,11 +58,18 @@ const setup = ({ mainLayout = main(), keys = { global: { "cmd-q": "app.quit" } }
 const INSTALLED = ["adapters/herdr.js", "core/git.js", "icons/x.svg", "main.js", "mod.json"];
 
 // A stand-in for herdr-app: answers status, check and the two layout commands as Herdr does
-// and records each call with how its output was to be shown.
-const fakeHerdr = (home, { running = true, check = 0, refuse = null } = {}) => {
+// and records each call with how its output was to be shown. refuse: why layout.switch
+// doesn't apply the layout, said as Herdr says it, in status's errors and (unless
+// errorFile is false) in the app home's layout.error. errors: status's errors before that.
+// readable: false makes reading status fail.
+const fakeHerdr = (home, { running = true, check = 0, refuse = null, errorFile = true, errors = [], readable = true } = {}) => {
   const calls = [];
+  let refused = null;
   const herdr = (args, output) => {
     calls.push(`${args.join(" ")} [${output}]`);
+    if (args[0] === "status" && output === "read") {
+      return readable ? { code: 0, out: JSON.stringify({ layout: "git-tools", overlays: [], errors: [...errors, ...(refused ? [refused] : [])] }) } : { code: 1, out: "" };
+    }
     if (args[0] === "status") return running ? 0 : 1;
     if (args[0] === "check") return check;
     if (args[1] === "layout.clone") {
@@ -71,7 +78,10 @@ const fakeHerdr = (home, { running = true, check = 0, refuse = null } = {}) => {
       return 0;
     }
     if (args[1] === "layout.switch") {
-      if (refuse) fs.writeFileSync(`${home}/layouts/git-tools.error`, refuse);
+      if (refuse) {
+        refused = `layouts/git-tools.json was not applied: ${refuse}`;
+        if (errorFile) fs.writeFileSync(`${home}/layout.error`, refused);
+      }
       return 0;
     }
     return 2;
@@ -103,6 +113,7 @@ const snapshot = (dir) => Object.fromEntries(names(dir).map((n) => [n, fs.readFi
     `check ${paths.mod} [shown]`,
     'do layout.clone {"name":"main","as":"git-tools"} [errors]',
     'do layout.switch {"name":"git-tools"} [errors]',
+    "status [read]",
   ]);
   assert.deepEqual(names(paths.mod), INSTALLED, "the mod without its tests, subfolders included");
   assert.deepEqual(r.out, [
@@ -124,7 +135,7 @@ const snapshot = (dir) => Object.fromEntries(names(dir).map((n) => [n, fs.readFi
   const again = fakeHerdr(paths.home);
   const r2 = run(paths, again.herdr);
   assert.equal(r2.code, 0);
-  assert.deepEqual(again.calls, ["status [quiet]", `check ${paths.mod} [shown]`, 'do layout.switch {"name":"git-tools"} [errors]']);
+  assert.deepEqual(again.calls, ["status [quiet]", `check ${paths.mod} [shown]`, 'do layout.switch {"name":"git-tools"} [errors]', "status [read]"]);
   assert.deepEqual(r2.out, [
     "0 files updated, 5 already the same.",
     "Layout git-tools is shown. cmd-shift-l switches layouts; Herdr's main is unchanged.",
@@ -346,6 +357,26 @@ if (caseInsensitive) {
   assert.equal(r.code, 1);
   assert.deepEqual(r.out.slice(1), ["Herdr refused the new layout:", "node `git-log`: unknown field"]);
   assert.equal(fs.readFileSync(`${paths.home}/keys.json`, "utf8"), keysBefore);
+}
+
+// The refusal said in status only (no layout.error), or in layout.error only (status not
+// read): either one stops the install.
+for (const [what, options] of [["status", { errorFile: false }], ["layout.error", { readable: false }]]) {
+  const paths = setup();
+  const { herdr } = fakeHerdr(paths.home, { refuse: "expected struct Header at line 9\n", ...options });
+  const r = run(paths, herdr);
+  assert.equal(r.code, 1, `refused, said in ${what} only`);
+  assert.deepEqual(r.out.slice(1), ["Herdr refused the new layout:", "expected struct Header at line 9"], `refused, said in ${what} only`);
+}
+
+// Another layout's refusal, in status and left in layout.error, isn't this install's.
+{
+  const paths = setup();
+  const other = "layouts/win98.json was not applied: unknown field\n";
+  fs.writeFileSync(`${paths.home}/layout.error`, other);
+  const r = run(paths, fakeHerdr(paths.home, { errors: [other, "mod zz: reloading failed"] }).herdr);
+  assert.equal(r.code, 0, r.out.join("\n"));
+  assert.equal(r.out[1], "Layout git-tools is shown. cmd-shift-l switches layouts; Herdr's main is unchanged.");
 }
 
 // ---- keys

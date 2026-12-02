@@ -117,17 +117,35 @@ function installPlace(fs, mod, source) {
 }
 
 // herdrApp(spawnSync) → herdr(args, output) → exit code: runs `herdr-app <args>`.
-//   output "quiet" shows nothing, "errors" only its stderr, "shown" all of it.
+//   output "quiet" shows nothing, "errors" only its stderr, "shown" all of it, and "read"
+//   shows its stderr and gives { code, out } instead, out being what it printed.
 //   A herdr-app that can't be started counts as failing (127, as a shell has it).
 export const herdrApp = (spawnSync) => (args, output) => {
-  const stdio = output === "quiet" ? "ignore" : output === "errors" ? ["ignore", "ignore", "inherit"] : "inherit";
-  const r = spawnSync("herdr-app", args, { stdio });
-  if (r.error) {
-    if (output !== "quiet") console.error(`Cannot run herdr-app: ${r.error.message}`);
-    return 127;
-  }
-  return r.status ?? 1;
+  const read = output === "read";
+  const stdio = output === "quiet" ? "ignore" : output === "errors" ? ["ignore", "ignore", "inherit"] : read ? ["ignore", "pipe", "inherit"] : "inherit";
+  const r = spawnSync("herdr-app", args, { stdio, encoding: "utf8" });
+  if (r.error && output !== "quiet") console.error(`Cannot run herdr-app: ${r.error.message}`);
+  const code = r.error ? 127 : r.status ?? 1;
+  return read ? { code, out: r.stdout ?? "" } : code;
 };
+
+// layoutRefusal({ fs, herdr, home }) → why Herdr didn't apply layouts/git-tools.json, or null.
+//   Herdr loads the layout during layout.switch. When it can't, it says
+//   "layouts/git-tools.json was not applied: <why>" among `herdr-app status`'s errors, from
+//   the app home's layout.error, which it removes once a layout applies. Both are read:
+//   status is the documented place, the file answers when status can't be read. A line
+//   about another layout is left alone: it was there before.
+export function layoutRefusal({ fs, herdr, home }) {
+  const said = `layouts/${MOD}.json was not applied: `;
+  let errors = [];
+  const status = herdr(["status"], "read");
+  if (status.code === 0) {
+    try { errors = JSON.parse(status.out).errors ?? []; } catch { errors = []; }
+  }
+  try { errors = [...errors, fs.readFileSync(`${home}/layout.error`, "utf8")]; } catch { /* none: nothing refused */ }
+  const line = errors.map((e) => String(e).replace(/\n$/, "")).find((e) => e.startsWith(said));
+  return line === undefined ? null : line.slice(said.length);
+}
 
 // install({ fs, herdr, here, home, button, log, warn }) → exit code
 //   here: this repository's folder. home: the Herdr app's home. herdr: `herdrApp` or a
@@ -190,10 +208,10 @@ export function install({ fs, herdr, here, home, button, log = console.log, warn
   }
   const switched = herdr(["do", "layout.switch", JSON.stringify({ name: MOD })], "errors");
   if (switched !== 0) return switched;
-  const refused = `${home}/layouts/${MOD}.error`;
-  if (isFile(refused)) {
+  const refused = layoutRefusal({ fs, herdr, home });
+  if (refused !== null) {
     log("Herdr refused the new layout:");
-    log(fs.readFileSync(refused, "utf8").replace(/\n$/, ""));
+    log(refused);
     return 1;
   }
   log("Layout git-tools is shown. cmd-shift-l switches layouts; Herdr's main is unchanged.");

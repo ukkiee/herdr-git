@@ -538,6 +538,10 @@ Herdr의 내장 `main` 레이아웃은 구조 변경을 받지 않는다. 그래
   여전히 그것을 불러오기 때문이다. 지우기는 모든 이름 바꾸기 뒤에 몰아서 해, 쓰기와 지우기가
   Herdr가 다시 불러오기 한 번으로 묶는 짧은 틈 안에 들게 한다. 쓰기가 실패하면 아무것도 지우지
   않는다. 앱 홈에만 있는 다른 파일(Herdr가 둔 것일 수 있다), 숨은 파일, 숨은 폴더 안은 그대로 둔다.
+- **Herdr가 거절한 레이아웃은 설치의 실패다.** 거절된 파일은 적용되지 않는데 `layout.switch`는 성공으로
+  답하므로, `install.mjs`는 전환 뒤 `herdr-app status`의 `errors`와 앱 홈의
+  `layout.error`에서 `layouts/git-tools.json was not applied: …`를 찾는다(`layoutRefusal`). 다른
+  레이아웃의 줄은 전부터 있던 것이라 보지 않는다. 그 꼴과 자리는 Herdr 0.1.4부터 같다([플랫폼](herdr-mod-platform.md)).
 - `git-tools` 레이아웃은 복제본이라 Herdr의 `main` 변경을 따라가지 않는다. Herdr를 업데이트한 뒤에는
   `node install.mjs`를 다시 돌린다.
 - `cmd-k`는 mod 명령이 아니다. 숨은 사본은 명령을 받지 못하고, 숨은 부모를 보이며 stack의 자식을

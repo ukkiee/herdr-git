@@ -72,15 +72,17 @@ export function cutMiddle(text, max, mark) {
 const SAFE = /^[A-Za-z0-9_@%+=:,./-]+$/;
 const quote = (arg) => (SAFE.test(arg) ? arg : `'${arg.replace(/'/g, "'\\''")}'`);
 
-// hideCredentials(text) → `text` with a URL's credentials as "***": over http(s) the whole
-// user part (a token often stands as the user), elsewhere only the password (ssh://git@…
-// keeps its user). The user part runs to the last @ before a space, a slash or a double
-// quote: a password may hold a ' or an @ (a hook prints what it was given), and hiding a
-// little more is safer than leaving the rest. Before any cut: a URL cut in two is no
-// longer seen as one.
+// hideCredentials(text) → `text` with a URL's credentials as "***": over ssh (a scheme with
+// an ssh part: ssh, git+ssh) only the password, as its user is a login name (ssh://git@…
+// keeps it); over any other scheme the whole user part, as a token often stands as the user
+// (https://tok@…, git+https://tok@…). The user part runs to the last @ before a space, a
+// slash or a double quote: a password may hold a ' or an @ (a hook prints what it was
+// given), and hiding a little more is safer than leaving the rest. Before any cut: a URL
+// cut in two is no longer seen as one.
 const CREDENTIALS = /\b([A-Za-z][A-Za-z0-9+.-]*):\/\/([^\s/"]+)@/g;
+const SSH = /(^|\+)ssh(\+|$)/i;
 function hideOne(all, scheme, user) {
-  if (/^https?$/i.test(scheme)) return `${scheme}://***@`;
+  if (!SSH.test(scheme)) return `${scheme}://***@`;
   const at = user.indexOf(":");
   return at < 0 ? all : `${scheme}://${user.slice(0, at)}:***@`;
 }

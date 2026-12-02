@@ -28,6 +28,11 @@ const size = (r) => r.err.length + words(r.msg).reduce((n, s) => n + s.length, 0
   // A password with a ' in it, at the end of a long output: hidden to its @.
   const quoted = shareText(`${hook}\npushing to https://user:ex'ample@example.invalid/repo\nerror: failed`, mark(en));
   assert.ok(quoted.length <= SHARED_CHARS && quoted.endsWith("\npushing to https://***@example.invalid/repo\nerror: failed") && !quoted.includes("ample@"));
+  // A token as the user of a scheme other than http(s) and ssh's: the whole user part.
+  assert.equal(shareText("fatal: git+https://ghp_TOKEN@example.com/r.git not found", mark(en)), "fatal: git+https://***@example.com/r.git not found");
+  assert.equal(shareText("git+ssh://git@example.com/r.git", mark(en)), "git+ssh://git@example.com/r.git");
+  const answer = shareAnswer("fatal: git+https://ghp_TOKEN@example.com/r.git", { key: "x", args: { err: "from git+https://ghp_TOKEN@example.com/r.git" } }, en, mark(en));
+  assert.ok(!JSON.stringify(answer).includes("ghp_TOKEN"), JSON.stringify(answer));
   // A URL right where the start is cut: hidden before the cut, so no part of it is left.
   for (let at = 1960; at < 2010; at += 7) {
     const across = `${"x".repeat(at)}https://me:ghp_SECRET999@example.com/r.git${"y".repeat(5000)}`;

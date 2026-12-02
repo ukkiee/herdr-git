@@ -45,8 +45,8 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
 }
 
 // A password or token in a URL never reaches the log, in the command or in git's output.
-// A user name without a password stays (ssh://git@…); over http(s) the whole user part
-// goes, since a token is often given as the user.
+// Over ssh a user name without a password stays (ssh://git@…); over any other scheme the
+// whole user part goes, since a token is often given as the user (git+https://tok@…).
 {
   const e = consoleEntry(call({
     args: ["remote", "set-url", "origin", "https://me:s3cret@example.com/r.git"],
@@ -55,6 +55,9 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
   assert.equal(e.command, "git remote set-url origin 'https://***@example.com/r.git'");
   assert.equal(e.output, "fatal: unable to access 'https://***@example.com/r.git/': error");
   assert.equal(consoleEntry(call({ args: ["remote", "add", "o", "ssh://git:pw@example.com/r.git"] })).command, "git remote add o 'ssh://git:***@example.com/r.git'");
+  assert.equal(consoleEntry(call({ args: ["clone", "git+https://ghp_TOKEN@example.com/r.git"] })).command, "git clone 'git+https://***@example.com/r.git'");
+  assert.equal(consoleEntry(call({ stderr: "from git+https://ghp_TOKEN@example.com/r.git and svn+https://u:pw@example.com/r" })).output, "from git+https://***@example.com/r.git and svn+https://***@example.com/r");
+  assert.equal(consoleEntry(call({ stderr: "git+ssh://git@example.com/r.git, ssh+git://git:pw@example.com/r.git" })).output, "git+ssh://git@example.com/r.git, ssh+git://git:***@example.com/r.git");
   assert.equal(consoleEntry(call({ args: ["remote", "add", "o", "ssh://git@example.com/r.git"] })).command, "git remote add o ssh://git@example.com/r.git");
   assert.equal(consoleEntry(call({ args: ["remote", "add", "o", "git@example.com:r.git"] })).command, "git remote add o git@example.com:r.git");
   // The user part runs to the last @: a password may hold a ' or an @.

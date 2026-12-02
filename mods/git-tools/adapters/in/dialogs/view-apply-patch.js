@@ -19,7 +19,7 @@ import { readPatchFiles, applyPatch, readMayBeCut, homePath } from "../../../cor
 import { stageText, dropStaged, isStaged } from "../../../core/app/git-conflict.js";
 import { openConflicts } from "./view-conflicts.js";
 import { CheckedFiles, CHECKED_SKELETON } from "./view-create-patch.js";
-import { openDialog, dialogFrame, button, iconButton, skeleton, skeletonSize, errorStrip, close, askOwner, writeBlock, sentence, notify } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, iconButton, skeleton, skeletonSize, errorStrip, close, askOwner, writeBlock, sentence, notify, failureOf, failure } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 const strings = (value) => (Array.isArray(value) ? value.filter((v) => typeof v === "string" && v) : []);
@@ -156,7 +156,7 @@ export default class ApplyPatchView {
     spawnOrUndo(cx, () => { this.running = false; }, async (cx) => {
       if (this.clipboard) {
         const staged = await stageText(exec, this.on, this.text, { dir: this.on ? null : `${appHome()}/${STAGE_DIR}` });
-        if (!staged.ok) { this.running = false; this.error = staged.err || this.t("ui.gitFailed"); cx.notify(); return; }
+        if (!staged.ok) { this.running = false; this.error = failure(staged.err || this.t("ui.gitFailed"), this.t); cx.notify(); return; }
         args.file = staged.file; args.staged = true;
       } else args.file = await this.path();
       askOwner(this, "patch-apply", args, this.who, cx, (r) => {
@@ -164,7 +164,7 @@ export default class ApplyPatchView {
         // Nobody took it: the staged file is this dialog's to remove.
         if (r.unheard && args.staged) cx.spawn(async () => { await dropStaged(exec, this.on, args.file); });
         if (r.ok) close(this.overlay);
-        else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+        else this.error = failureOf(this.t, r, "ui.gitFailed");
       });
       cx.notify();
     });

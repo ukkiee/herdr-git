@@ -19,7 +19,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { exec, theme } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { checkBranchName, createBranch, deleteBranch } from "../../../core/app/git-branch.js";
-import { openDialog, dialogFrame, button, checkbox, close, scriptedRepo, askOwner, serveRequest, writeBlock, scrollText, sentence } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, checkbox, close, scriptedRepo, askOwner, serveRequest, writeBlock, scrollText, sentence, failureOf } from "../shared/ui.js";
 
 const NAME_COMMAND = "branch-new-name:";
 
@@ -138,7 +138,7 @@ export default class BranchNewView {
       if (r.ok) { close(this.overlay); return; }
       // git refused (changes in the way of the checkout, a start point that is gone):
       // its words stay in the dialog and nothing was made.
-      this.error = sentence(this.t, r.msg, r.err);
+      this.error = failureOf(this.t, r);
       this.check(cx);
     });
   }
@@ -150,7 +150,7 @@ export default class BranchNewView {
     askOwner(this, "branch-delete", { root: this.root, on: this.on, name: this.name }, "ui.logPanel", cx, (r) => {
       this.waiting = false;
       if (r.ok) close(this.overlay);
-      else this.error = sentence(this.t, r.msg, r.err);
+      else this.error = failureOf(this.t, r);
     });
   }
 

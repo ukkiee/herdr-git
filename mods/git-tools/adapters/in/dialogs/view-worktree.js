@@ -16,7 +16,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { exec, theme, run, pickFolder } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { worktreeSources, worktreePath, createWorktree, sourceTaken } from "../../../core/app/git-worktree.js";
-import { openDialog, openMenu, dialogFrame, button, checkbox, iconButton, uiGlyph, close, askOwner, writeBlock, scrollText, sentence } from "../shared/ui.js";
+import { openDialog, openMenu, dialogFrame, button, checkbox, iconButton, uiGlyph, close, askOwner, writeBlock, scrollText, failureOf, failure } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 // openNewWorktree(host, repo, source, who): New Worktree… from the VCS widget popup
@@ -76,7 +76,7 @@ export default class NewWorktree {
     if (!this.root) return;
     cx.spawn(async (cx) => {
       const r = await worktreeSources(makeGit(exec, this.on, { wait: this.wait }), this.root);
-      if (!r.ok) { this.error = r.err; this.sources = []; cx.notify(); return; }
+      if (!r.ok) { this.error = failure(r.err, this.t); this.sources = []; cx.notify(); return; }
       this.sources = r.branches;
       const w = this.wanted;
       this.source = (w && r.branches.find((b) => b.name === w.name && b.scope === w.scope))
@@ -112,7 +112,7 @@ export default class NewWorktree {
     askOwner(this, "worktree-create", args, this.who, cx, (r) => {
       this.waiting = false;
       if (r.ok) close(this.overlay);
-      else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+      else this.error = failureOf(this.t, r, "ui.gitFailed");
     });
   }
 

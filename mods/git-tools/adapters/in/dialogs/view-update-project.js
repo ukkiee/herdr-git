@@ -25,7 +25,7 @@ import { offerSmart, tellUnstaged } from "./view-smart.js";
 import { openConflictsIfStopped } from "./view-conflicts.js";
 import { openUpdateInfo } from "../tabs/view-update-info.js";
 import { radio } from "./view-reset.js";
-import { openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence, broadcast, copyId, notify } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence, broadcast, copyId, notify, failureOf, failure } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 const COPY_KEY = "commit.copy";
@@ -184,7 +184,7 @@ export default class UpdateProjectView {
     askOwner(this, action, { root: this.root, on: this.on, who: this.who, ...args }, this.who, cx, (r) => {
       this.waiting = false;
       if (r.ok) close(this.overlay);
-      else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+      else this.error = failureOf(this.t, r, "ui.gitFailed");
     });
   }
 
@@ -207,7 +207,7 @@ export default class UpdateProjectView {
     if (this.waiting || !this.root) return;
     cx.spawn(async (cx) => {
       const tr = await readTracking(makeGit(exec, this.on, { wait: this.wait }), this.root);
-      if (!tr.ok) this.error = tr.err || this.t("ui.gitFailed");
+      if (!tr.ok) this.error = failure(tr.err || this.t("ui.gitFailed"), this.t);
       else if (!tr.branch) this.error = this.t("remote.detached");
       else if (!tr.upstream) this.error = this.t("remote.noTracked", { name: tr.branch });
       else { this.asking = { name: tr.branch, upstream: tr.upstream.name }; this.error = null; }

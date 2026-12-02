@@ -4,7 +4,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
-import { consoleEntry, readEntries, appendEntries, consoleRows, updateText, keepEnds, cutMiddle, hideCredentials, OUTPUT_CHARS, LOG_BYTES } from "./git-console.js";
+import { consoleEntry, readEntries, appendEntries, consoleRows, updateText, keepEnds, cutMiddle, hideCredentials, hideEnds, OUTPUT_CHARS, LOG_BYTES } from "./git-console.js";
 import { makeGit, inConsole } from "./git.js";
 import { push } from "../../core/app/git-push.js";
 import { remoteFailure } from "../../core/app/git-remote.js";
@@ -78,10 +78,22 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
   const long = cut.output;
   assert.ok(long.endsWith("\npushing to https://***@example.invalid/repo\nerror: failed") && !long.includes("ample@"), long.slice(-80));
   // A color code right before the URL (a hook that colors its output) doesn't hide where
-  // the scheme starts: the URL is hidden and the code kept, ssh's user too.
+  // the scheme starts: the URL is hidden and the code kept. A code that ends in a letter
+  // joins the scheme ("mssh"), so ssh's user is hidden too.
   const colored = consoleEntry(call({ stderr: `${hook}\n\x1b[31mhttps://ci:tokANSI@example.invalid/r\x1b[0m\nerror: failed` }));
   assert.ok(colored.output.endsWith("\n\x1b[31mhttps://***@example.invalid/r\x1b[0m\nerror: failed"), JSON.stringify(colored.output.slice(-80)));
-  assert.equal(said("\x1b[1;32mssh://git:pw@example.com/r\x1b[m and \x1b[2Kgit+https://tok@example.com/r"), "\x1b[1;32mssh://git:***@example.com/r\x1b[m and \x1b[2Kgit+https://***@example.com/r");
+  assert.equal(said("\x1b[1;32mssh://git:pw@example.com/r\x1b[m and \x1b[2Kgit+https://tok@example.com/r"), "\x1b[1;32mssh://***@example.com/r\x1b[m and \x1b[2Kgit+https://***@example.com/r");
+  // Nor anything else that isn't a letter right before the scheme, where no word boundary
+  // is: a terminal code ending in a digit (ESC 7), an 8-bit color code, an underscore (a
+  // URL in Markdown's _…_), a digit. At the end of a long output too.
+  for (const before of ["\x1b7", "\x9b31m", "_", "1"]) {
+    assert.equal(said(`${before}https://u:SECRET@example.com/r_`), `${before}https://***@example.com/r_`, JSON.stringify(before));
+    const end = consoleEntry(call({ stderr: `${hook}\n${before}https://u:SECRET@example.com/r_` }));
+    assert.ok(end.omitted && end.output.endsWith(`\n${before}https://***@example.com/r_`), JSON.stringify(end.output.slice(-60)));
+  }
+  // A line with a URL but no @ is passed over for the next line with one: that line is
+  // still hidden.
+  assert.equal(hideCredentials("https://example.com/r\nhttps://a:SECRET@example.com/r"), "https://example.com/r\nhttps://***@example.com/r");
   // A text with nothing to hide comes back as it is; so does one whose @ comes before its
   // "://" or on another line. Past 64 lines with an @ after a "://", the rest is hidden in
   // one pass: every line still is.
@@ -90,6 +102,30 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
   const allHidden = hideCredentials(many);
   assert.equal(allHidden, many.replace(/bot:tok\d+@/g, "***@"));
   assert.equal(hideCredentials(`https://a:b@x.example\n${many}`).startsWith("https://***@x.example\nremote: 0 https://***@"), true);
+}
+
+// hideEnds cuts before it hides: what the cut leaves of a URL with credentials on either side
+// of it is hidden too, whichever unit of the URL the cut falls on, and the parts stay within
+// max. A plain URL cut there loses its host (more than needed, never less).
+{
+  const token = "T".repeat(3000);
+  const line = `${"x".repeat(5000)} https://bot:${token}@example.com/r ${"y".repeat(5000)}`;
+  for (let max = 4000; max < line.length; max += 37) {
+    const { head, tail, omitted } = hideEnds(line, max);
+    assert.ok(omitted > 0 && head.length + 1 + tail.length <= max, String(max));
+    assert.equal(/TT|bot:/.test(head + tail), false, `${max}: ${head.slice(-40)} | ${tail.slice(0, 40)}`);
+  }
+  const at = hideEnds(`${"x".repeat(3000)}https://example.com/path ${"y".repeat(6000)}`, 6031);
+  assert.ok(at.head.endsWith("xhttps://***"), at.head.slice(-30));
+  // A cut at a line break leaves whole lines, hidden as they are.
+  const whole = hideEnds("https://ci:SECRET@example.com/r\n".repeat(400), 4000);
+  for (const kept of [...whole.head.split("\n"), ...whole.tail.split("\n").filter(Boolean)]) assert.equal(kept, "https://***@example.com/r");
+  // A user part shorter than *** grows when hidden: what goes over max is left out and counted.
+  const grow = Array.from({ length: 3000 }, () => "a://b@c").join(" ");
+  const g = hideEnds(grow, 4000);
+  assert.ok(g.head.length + 1 + g.tail.length <= 4000 && g.omitted > 20000, String(g.omitted));
+  const short = hideEnds("a://b@c ".repeat(500).trim(), 4000);
+  assert.ok(short.head.length + (short.omitted ? 1 + short.tail.length : 0) <= 4000 && !/b@/.test(short.head + short.tail));
 }
 
 // A command line of many paths is cut at 4,000 characters, its start kept: the command

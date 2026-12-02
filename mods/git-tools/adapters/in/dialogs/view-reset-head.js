@@ -16,7 +16,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { exec, theme } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { checkCommit, currentBranch } from "../../../core/app/git-reset.js";
-import { tip, openDialog, openMenu, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence, uiGlyph } from "../shared/ui.js";
+import { tip, openDialog, openMenu, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence, uiGlyph, failureOf } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 const TYPES = [
@@ -83,7 +83,7 @@ export default class ResetHeadView {
       askOwner(this, "reset", { root: this.root, on: this.on, commit: v.hash, mode: this.mode }, this.who, cx, (r) => {
         this.waiting = false;
         if (r.ok) close(this.overlay);
-        else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+        else this.error = failureOf(this.t, r, "ui.gitFailed");
       });
     });
   }

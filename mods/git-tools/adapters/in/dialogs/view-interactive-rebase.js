@@ -27,7 +27,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, TextareaState } from "gpui-base";
 import { theme, exec } from "herdr";
-import { tip, openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence, textBox, row, spacer, notice, skeleton, skeletonSize, WindowedList, fileGlyph, darkLook, strokePath, openMenu, ROW, takeEscape, notify } from "../shared/ui.js";
+import { tip, openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence, textBox, row, spacer, notice, skeleton, skeletonSize, WindowedList, fileGlyph, darkLook, strokePath, openMenu, ROW, takeEscape, notify, failureOf } from "../shared/ui.js";
 import { makeGit } from "../../out/git.js";
 import { readCommit } from "../../../core/app/git-show.js";
 import { readEditFacts, readRebaseCommits, interactiveRebase } from "../../../core/app/git-rewrite.js";
@@ -336,14 +336,14 @@ export default class InteractiveRebaseView {
     if (this.waiting || !this.root || this.writing()) return;
     if (this.editing) this.applyReword();
     const plan = this.plan();
-    if (!plan.ok) { this.error = sentence(this.t, plan.msg, plan.err); cx.notify(); return; }
+    if (!plan.ok) { this.error = failureOf(this.t, plan); cx.notify(); return; }
     if (!noopAsked && this.rows.every((r) => r.action === "drop")) { this.asking = "noop"; cx.notify(); return; }
     this.waiting = true; this.error = null;
     cx.notify();
     askOwner(this, "rebase-interactive", { root: this.root, on: this.on, commit: this.commit, steps: stepsOf(this.rows, this.messages) }, "ui.logPanel", cx, (r) => {
       this.waiting = false;
       if (r.ok) close(this.overlay);
-      else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+      else this.error = failureOf(this.t, r, "ui.gitFailed");
     });
   }
 

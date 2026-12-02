@@ -19,12 +19,11 @@ export function recordWith(fn) { installed = typeof fn === "function" ? fn : nul
 // made before git ran and a record the recorder refused are not in the console, so their
 // words are not here.
 // The lines are matched only against git's words as the runner gave them, in the copy
-// that ran git: for its own strips, and for a shared value it sends (a dialog's answer, a
-// failed push's text for other Commit panels: ui.js serveRequest, view-push.js), which
-// says whether the console has the failure.
-// A shared value's words are hidden and cut on the way (shared-text.js), so the copy that
-// shows them can't tell by matching: the shared value says so, and that copy keeps the text
-// it shows (vouchInConsole).
+// that ran git, once, when the failure comes in (ui.js failure): for its own strips, and
+// for a shared value it sends (a dialog's answer, a failed push's text for other Commit
+// panels: ui.js serveRequest, view-push.js), which says whether the console has the
+// failure. A shared value's words are hidden and cut on the way (shared-text.js), so the
+// copy that shows them doesn't match them: its strip keeps what the shared value said.
 // Module state, though a copy's state otherwise lives on its instance: a copy makes many
 // runners (one per folder, some reads one each), and a strip shows the words of any of
 // them. Where copies share module code, a strip may find another copy's failure: the
@@ -33,11 +32,21 @@ const KEPT_FAILURES = 20;
 const FAILURE_CHARS = 200;
 const SHORTEST = 10;
 const failures = [];
-// The texts shared values said are in the console, the newest KEPT_FAILURES.
-const vouched = [];
 
-// The first line of `text` with words in it, trimmed and cut at FAILURE_CHARS.
-const firstLine = (text) => String(text ?? "").split("\n").map((line) => line.trim()).find(Boolean)?.slice(0, FAILURE_CHARS) ?? "";
+// The first line of `text` with words in it, trimmed and cut at FAILURE_CHARS. Line by line
+// from the start: a failed command's output can be megabytes, and splitting all of it takes
+// the app's engine about 50 ms for 5 MB.
+function firstLine(text) {
+  const s = String(text ?? "");
+  for (let at = 0; at < s.length;) {
+    let end = s.indexOf("\n", at);
+    if (end < 0) end = s.length;
+    const line = s.slice(at, end).trim();
+    if (line) return line.slice(0, FAILURE_CHARS);
+    at = end + 1;
+  }
+  return "";
+}
 
 // One place for one text, the newest last, at most KEPT_FAILURES.
 function keep(list, item, same) {
@@ -54,32 +63,18 @@ function keepFailure(call) {
   keep(failures, lines, (kept) => kept.join("\n") === key);
 }
 
-// vouchInConsole(text, has?): what the shared value `text` came in said of it, `text`
-// exactly as a strip shows it (ui.js askOwner for a dialog's answer, view-commit.js for a
-// failed push's text): the console has that failure (has, the default), or it hasn't. Two
-// failures can read the same once hidden (URLs that differ only in their credentials), so
-// the last word on a text counts: a text said not to be in the console is no longer
-// vouched for.
-export function vouchInConsole(text, has = true) {
-  const s = String(text ?? "");
-  if (s === "") return;
-  if (has) keep(vouched, s, (kept) => kept === s);
-  else if (vouched.includes(s)) vouched.splice(vouched.indexOf(s), 1);
-}
-
-// inConsole(text) → whether `text` holds a line kept for a failed command a recorder took,
-// or is a text vouched for: an error strip showing it has a record in the Git console to
-// point at. A strip asks on every render, and a panel's own strip holds git's whole output,
-// megabytes when a hook printed much, where looking for up to 2 × KEPT_FAILURES lines takes
-// far longer than a render may (about 150 ms a megabyte in the app's engine). So a text
-// over 2 × AROUND units is looked at only in its first and last AROUND: the runner's err
-// starts with the first line kept, and a line deeper in leaves the strip without its link,
-// never with a wrong one.
+// inConsole(text) → whether `text` holds a line kept for a failed command a recorder took:
+// an error strip showing it has a record in the Git console to point at. Asked once, when
+// the failure comes in (ui.js failure), in the task that got git's answer, which may run
+// only so long: a panel's own failure holds git's whole output, megabytes when a hook printed
+// much, where looking for up to 2 × KEPT_FAILURES lines takes about 150 ms a megabyte in the
+// app's engine. So a text over 2 × AROUND units is looked at only in its first and last
+// AROUND: the runner's err starts with the first line kept, and a line deeper in leaves the
+// strip without its link, never with a wrong one.
 const AROUND = 4000;
 export function inConsole(text) {
   const s = String(text ?? "");
   if (s === "") return false;
-  if (vouched.includes(s)) return true;
   const parts = s.length > 2 * AROUND ? [s.slice(0, AROUND), s.slice(-AROUND)] : [s];
   return failures.some((lines) => lines.some((line) => parts.some((part) => part.includes(line))));
 }

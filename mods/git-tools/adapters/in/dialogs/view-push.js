@@ -37,7 +37,7 @@ import { PROTECTED, readPushPlan, readPushFiles, push } from "../../../core/app/
 import { remoteFailure } from "../../../core/app/git-remote.js";
 import { formatTime } from "../../../core/i18n/i18n.js";
 import { buildRows } from "../../../core/domain/tree.js";
-import { tip, openDialog, openMenu, dialogFrame, button, notice, skeleton, skeletonSize, errorStrip, row,icon, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, scriptedRepo, WindowedList, askOwner, serveRequest, writeBlock, sentence, broadcast, clip, grouped, shownText } from "../shared/ui.js";
+import { tip, openDialog, openMenu, dialogFrame, button, notice, skeleton, skeletonSize, errorStrip, row,icon, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, scriptedRepo, WindowedList, askOwner, serveRequest, writeBlock, sentence, broadcast, clip, grouped, shownText, failureOf } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 // openPush({ root, on, owner, lang })
@@ -100,7 +100,7 @@ export function servePush(panel, e, cx) {
 function failedAt(panel, repo, r) {
   if (r.ok) return r;
   const said = sentence(panel.t, r.msg, r.err) || panel.t("ui.gitFailed");
-  broadcast({ type: "push-failed", root: repo.root, on: repo.on ?? null, from: panel.bus.id, text: clip(said, panel.t), ...(inConsole(said) ? { inConsole: true } : {}) });
+  broadcast({ type: "push-failed", root: repo.root, on: repo.on ?? null, from: panel.bus.id, text: clip(said, panel.t), inConsole: inConsole(said) });
   return r;
 }
 
@@ -319,7 +319,7 @@ export default class PushView {
       if (r.ok) { close(this.overlay); return; }
       // The dialog stays for another try, showing the plan as it is now (it may have
       // moved, or the push may have gone partly). The commit is made either way.
-      this.error = sentence(this.t, r.msg, r.err) || this.t("dialogs.push.failed");
+      this.error = failureOf(this.t, r, "dialogs.push.failed");
       this.load(cx);
     });
   }

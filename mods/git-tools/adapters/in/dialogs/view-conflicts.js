@@ -21,7 +21,7 @@ import { readTurns } from "../logic/read-turns.js";
 import { readOperation } from "../../../core/app/git-operation.js";
 import { readVersions, remoteWriter } from "../../../core/app/git-conflict.js";
 import { heading, columns, sortFiles, controls, pick, editedSince, editedAmong, stoppedOnConflicts } from "../logic/conflicts-model.js";
-import { tip, openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence, openMenu, uiGlyph, fileGlyph, darkLook, WindowedList, ROW, takeEscape } from "../shared/ui.js";
+import { tip, openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, openMenu, uiGlyph, fileGlyph, darkLook, WindowedList, ROW, takeEscape, failureOf } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 // The dialog's size; the Commit panel's "Resolve" link opens it the same size.
@@ -131,7 +131,7 @@ export default class ConflictsView {
       this.reads.end(turn);
       if (this.reads.again()) this.load(cx);
       if (!used) return;
-      if (!op.ok) { this.error = sentence(this.t, op.msg, op.err); cx.notify(); return; }
+      if (!op.ok) { this.error = failureOf(this.t, op); cx.notify(); return; }
       this.op = op;
       this.branch = head.ok ? head.out.trim() || null : null;
       this.cols = columns(op, { branch: this.branch, stash: this.stash });
@@ -168,7 +168,7 @@ export default class ConflictsView {
     cx.notify();
     askOwner(this, action, { ...this.repo(), ...args }, this.who, cx, (r, cx) => {
       this.waiting = false; this.running = null;
-      if (!r.ok) this.error = sentence(this.t, r.msg, r.err);
+      if (!r.ok) this.error = failureOf(this.t, r);
       done?.(r);
       this.load(cx);
     });

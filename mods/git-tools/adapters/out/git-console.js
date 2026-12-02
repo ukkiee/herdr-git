@@ -24,7 +24,9 @@ const secondHalf = (code) => code >= 0xdc00 && code <= 0xdfff;
 // holds at once stays that small, as every mod shares one heap. A run of pairs goes as one
 // match, so a gap of emoji makes few.
 const SLICE = 1 << 16;
-const FIRST_HALF = /[\ud800-\udbff]/;
+// One anchored run over a slice, not a search: a search starts again at every unit, which
+// takes the app's engine about twice as long over text with no pair in it.
+const NO_FIRST_HALF = /^[^\ud800-\udbff]*/;
 const PAIR_RUNS = /(?:[\ud800-\udbff][\udc00-\udfff])+/g;
 function charsBetween(s, from, to) {
   let halves = 0;
@@ -32,7 +34,7 @@ function charsBetween(s, from, to) {
     let end = Math.min(to, at + SLICE);
     if (end < to && firstHalf(s.charCodeAt(end - 1))) end++;
     const part = s.slice(at, end);
-    if (part.search(FIRST_HALF) >= 0) halves += part.length - part.replace(PAIR_RUNS, "").length;
+    if (NO_FIRST_HALF.exec(part)[0].length < part.length) halves += part.length - part.replace(PAIR_RUNS, "").length;
     at = end;
   }
   return to - from - halves / 2;
@@ -62,21 +64,21 @@ export function keepEnds(text, max) {
   return { head: s.slice(0, end), tail: s.slice(start), omitted: charsBetween(s, end, start) };
 }
 
-// cutMiddle(text, max, mark) → `text`, or when it is over `max` characters its start and
-// end (keepEnds) with the line mark(omitted) between them, all within `max`. mark words
-// the gap in the caller's language; a longer count never makes it shorter. Where `max`
-// has no room for that line and something on each side of it, a "…" joins the start
-// and the end instead.
-export function cutMiddle(text, max, mark) {
+// cutMiddle(text, max, mark, ends?) → `text`, or when it is over `max` characters its
+// start and end (ends: keepEnds, or hideEnds to hide them too) with the line mark(omitted)
+// between them, all within `max`. mark words the gap in the caller's language; a longer
+// count never makes it shorter. Where `max` has no room for that line and something on
+// each side of it, a "…" joins the start and the end instead.
+export function cutMiddle(text, max, mark, ends = keepEnds) {
   const s = String(text ?? "");
   if (s.length <= max) return s;
   if (!(max > 0)) return "";
   const room = max - String(mark(s.length)).length - 1;
   if (room < 3) {
-    const { head, tail } = keepEnds(s, max);
+    const { head, tail } = ends(s, max);
     return `${head}…${tail}`;
   }
-  const { head, tail, omitted } = keepEnds(s, room);
+  const { head, tail, omitted } = ends(s, room);
   return `${head}\n${mark(omitted)}\n${tail}`;
 }
 
@@ -89,16 +91,15 @@ const quote = (arg) => (SAFE.test(arg) ? arg : `'${arg.replace(/'/g, "'\\''")}'`
 // keeps it); over any other scheme the whole user part, as a token often stands as the user
 // (https://tok@…, git+https://tok@…). The user part runs to the last @ before a space, a
 // slash or a double quote: a password may hold a ' or an @ (a hook prints what it was
-// given), and hiding a little more is safer than leaving the rest. A terminal color code
-// may come right before the scheme (a hook that colors its output): it ends in a letter,
-// which would hide where the scheme starts, so it is taken with the URL and kept. Before
-// any cut: a URL cut in two is no longer seen as one.
-const CREDENTIALS = /\b([A-Za-z][A-Za-z0-9+.-]*):\/\/([^\s/"]+)@/g;
-// The same, where a color code may come right before the scheme: a text holding none goes
-// through the one above, as a regex tried at every place of a long text costs more for each
-// thing it may start with.
-// oxlint-disable-next-line no-control-regex -- a color code starts with ESC
-const COLORED = /(?:(\x1b\[[0-?]*[ -/]*[@-~])|\b)([A-Za-z][A-Za-z0-9+.-]*):\/\/([^\s/"]+)@/g;
+// given), and hiding a little more is safer than leaving the rest. The scheme starts after
+// anything but a letter: a digit, an underscore or a terminal code (a hook that colors its
+// output, ESC[31m, or saves the cursor, ESC 7) may come right before it, with no word
+// boundary there. A code that ends in a letter is taken as the scheme's start ("mhttps"),
+// and the scheme is given back as it was, so the text reads the same (over ssh such a
+// scheme hides the user too). The lookbehind keeps the regex from starting again at every
+// letter of a word. A text cut in its middle goes through hideEnds, which hides what a cut
+// leaves of a URL.
+const CREDENTIALS = /(?<![A-Za-z])([A-Za-z][A-Za-z0-9+.-]*):\/\/([^\s/"]+)@/g;
 const SSH = /(^|\+)ssh(\+|$)/i;
 function hideOne(all, scheme, user) {
   // https first, without a regex: a call per URL, and a hook may print thousands.
@@ -106,11 +107,7 @@ function hideOne(all, scheme, user) {
   const at = user.indexOf(":");
   return at < 0 ? all : `${scheme}://${user.slice(0, at)}:***@`;
 }
-function hideColored(all, color, scheme, user) {
-  const before = color ?? "";
-  return before + hideOne(all.slice(before.length), scheme, user);
-}
-const hideIn = (text) => (text.indexOf("\x1b") < 0 ? text.replace(CREDENTIALS, hideOne) : text.replace(COLORED, hideColored));
+const hideIn = (text) => text.replace(CREDENTIALS, hideOne);
 
 // Lines put through the regex one at a time cost more than one pass over the text when they
 // come close together (a hook that prints a URL with an @ on each line): past LINE_PASSES
@@ -147,6 +144,49 @@ export function hideCredentials(text) {
   return from === 0 ? s : out + s.slice(from);
 }
 
+// What a cut inside a line leaves of a URL with credentials: the start of its user part at
+// the end of the part before the cut ("https://bot:to"), or the rest of it, up to its @, at
+// the start of the part after ("ken@example.com"). The regex sees neither as a URL, so each
+// is hidden as a whole user part is; a cut through a plain URL or a mail address hides a
+// little more than it needs to.
+const CUT_USER_END = /:\/\/[^\s/"]+$/;
+const CUT_USER_START = /^(:?\/{0,2})[^\s/"]+@/;
+
+// s without its last n UTF-16 units (dropEnd) or its first n (dropStart), never half of a
+// pair, and the characters that went.
+function dropEnd(s, n) {
+  let end = s.length - n;
+  if (end > 0 && firstHalf(s.charCodeAt(end - 1))) end--;
+  return [s.slice(0, end), charsBetween(s, end, s.length)];
+}
+function dropStart(s, n) {
+  let start = n;
+  if (start < s.length && secondHalf(s.charCodeAt(start))) start++;
+  return [s.slice(start), charsBetween(s, 0, start)];
+}
+
+// hideEnds(text, max) → keepEnds(text, max) with each part's credentials hidden. Cut first,
+// so hiding costs what is kept, not git's whole output: a hook that prints a token URL on
+// every line takes the app's engine about 350 ms a megabyte to hide, and one task step gets
+// about half a second. A part cut inside a line has what the cut left of a URL hidden too
+// (CUT_USER_END, CUT_USER_START). omitted counts git's characters in the gap, and the ones
+// hiding pushed out: a user part shorter than *** grows, and the parts stay within max.
+export function hideEnds(text, max) {
+  const s = String(text ?? "");
+  const kept = keepEnds(s, max);
+  if (!kept.omitted) {
+    const hidden = hideCredentials(s);
+    return hidden.length <= max ? { head: hidden, tail: "", omitted: 0 } : keepEnds(hidden, max);
+  }
+  const start = s.length - kept.tail.length;
+  let head = hideCredentials(s.charAt(kept.head.length) === "\n" ? kept.head : kept.head.replace(CUT_USER_END, "://***"));
+  let tail = hideCredentials(s.charAt(start - 1) === "\n" ? kept.tail : kept.tail.replace(CUT_USER_START, "$1***@"));
+  let omitted = kept.omitted;
+  if (head.length > kept.head.length) { const [rest, n] = dropEnd(head, head.length - kept.head.length); head = rest; omitted += n; }
+  if (tail.length > kept.tail.length) { const [rest, n] = dropStart(tail, tail.length - kept.tail.length); tail = rest; omitted += n; }
+  return { head, tail, omitted };
+}
+
 function shortened(arg) {
   const s = hideCredentials(arg), first = s.split("\n")[0];
   if (first.length > ARG_CHARS) return `${first.slice(0, ARG_CHARS)}…`;
@@ -158,14 +198,14 @@ const newId = (at) => `${Number(at).toString(36)}-${Math.random().toString(36).s
 // consoleEntry(call) → { id, at, root, on, command, code, output, omitted? }: a record of
 // one git command. call: what git.js hands its recorder ({ at, cwd, on, args, code,
 // stdout, stderr }). command: "git …" with long arguments shortened, its start kept up to
-// OUTPUT_CHARS. output: stdout then stderr, trimmed; over OUTPUT_CHARS, its start and its
-// end (keepEnds) on either side of a line break, and omitted: { after, chars } says the
+// OUTPUT_CHARS. output: stdout then stderr, trimmed, a URL's credentials hidden; over
+// OUTPUT_CHARS, its start and its end (hideEnds) on either side of a line break, and omitted: { after, chars } says the
 // gap comes after the output's first `after` lines and `chars` characters went. The
 // record holds no words for the gap: the console words it when it draws.
 export function consoleEntry(call) {
   const command = clip(["git", ...(call.args ?? []).map((arg) => quote(shortened(arg)))].join(" "), OUTPUT_CHARS);
-  const said = [call.stdout, call.stderr].map((s) => hideCredentials(s).trim()).filter(Boolean).join("\n");
-  const { head, tail, omitted } = keepEnds(said, OUTPUT_CHARS);
+  const said = [call.stdout, call.stderr].map((s) => String(s ?? "").trim()).filter(Boolean).join("\n");
+  const { head, tail, omitted } = hideEnds(said, OUTPUT_CHARS);
   const entry = { id: newId(call.at), at: call.at, root: call.cwd ?? null, on: call.on ?? null, command, code: call.code, output: omitted ? `${head}\n${tail}` : head };
   if (omitted) entry.omitted = { after: head.split("\n").length, chars: omitted };
   return entry;

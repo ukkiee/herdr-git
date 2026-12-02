@@ -28,7 +28,7 @@ import { columns, editedSince } from "../logic/conflicts-model.js";
 import { writerOn, readerOn } from "./view-conflicts.js";
 import { decide, applyNonConflicting, resolveSimple, resultText, edit } from "../../../core/domain/merge-chunks.js";
 import { paneTitles, openFile, layoutRows, chunkButtons, toolbar, countWords, seekConflict, nextFile, leftToDecide, saveQuestion, leaveQuestion, stageSave } from "../logic/merge-revisions-model.js";
-import { tip, dialogFrame, button, iconButton, close, askOwner, writeBlock, scrollText, sentence, notice, skeleton, skeletonSize, WindowedList, takeEscape } from "../shared/ui.js";
+import { tip, dialogFrame, button, iconButton, close, askOwner, writeBlock, scrollText, notice, skeleton, skeletonSize, WindowedList, takeEscape, failureOf } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 // Where a local space's result is staged for the panel: the app's own git-tools folder
@@ -123,7 +123,7 @@ export default class MergeRevisionsView {
         readVersions(this.git, this.root, path, { read: readerOn(this.on) }),
       ]);
       if (turn !== this.turn) return;
-      if (!op.ok || !v.ok) { const r = op.ok ? v : op; this.error = sentence(this.t, r.msg, r.err); cx.notify(); return; }
+      if (!op.ok || !v.ok) { const r = op.ok ? v : op; this.error = failureOf(this.t, r); cx.notify(); return; }
       const branch = head.ok ? head.out.trim() || null : null;
       this.op = op;
       this.opened = v.worktree ?? null;
@@ -211,7 +211,7 @@ export default class MergeRevisionsView {
     cx.notify();
     askOwner(this, action, { ...this.repo(), ...args }, this.who, cx, (r, cx) => {
       this.waiting = false;
-      if (!r.ok) { failed?.(r); this.error = sentence(this.t, r.msg, r.err); return; }
+      if (!r.ok) { failed?.(r); this.error = failureOf(this.t, r); return; }
       done?.(cx);
     });
   }
@@ -236,7 +236,7 @@ export default class MergeRevisionsView {
       this.waiting = true;
       cx.notify();
       const staged = await stageSave(exec, this.on, { path: this.path, text, dir: `${appHome()}/${STAGE_DIR}` });
-      if (!staged.ok) { this.waiting = false; this.error = sentence(this.t, staged.msg, staged.err); cx.notify(); return; }
+      if (!staged.ok) { this.waiting = false; this.error = failureOf(this.t, staged); cx.notify(); return; }
       this.ask("conflicts-save", staged.args, cx, (cx) => (then === "apply" ? this.goOn(cx) : this.shut()), (r) => {
         // A panel that never took the request leaves the staged file to us; one that took
         // it removes it.
@@ -304,7 +304,7 @@ export default class MergeRevisionsView {
       this.waiting = true;
       cx.notify();
       const staged = await stageSave(exec, this.on, { path: this.path, text, dir: `${appHome()}/${STAGE_DIR}` });
-      if (!staged.ok) { this.waiting = false; this.keepFailed = true; this.error = sentence(this.t, staged.msg, staged.err); cx.notify(); return; }
+      if (!staged.ok) { this.waiting = false; this.keepFailed = true; this.error = failureOf(this.t, staged); cx.notify(); return; }
       this.ask("conflicts-keep", staged.args, cx, () => this.shut(), (r) => {
         this.keepFailed = true;
         if (r.unheard) dropStaged(exec, this.on, staged.args.file);

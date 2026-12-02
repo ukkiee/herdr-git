@@ -27,7 +27,7 @@ import { makeGit } from "../../out/git.js";
 import { listSnapshots, restore, wordRestore } from "../../../core/app/git-snapshot.js";
 import { formatTime } from "../../../core/i18n/i18n.js";
 import { buildRows, checkState, toggleIncluded } from "../../../core/domain/tree.js";
-import { openDialog, dialogFrame, button, checkbox, row, notice, skeleton, skeletonSize, errorStrip, scrollText, shownText, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, scriptedRepo, sentence, WindowedList, askOwner, serveRequest, writeBlock } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, checkbox, row, notice, skeleton, skeletonSize, errorStrip, scrollText, shownText, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, scriptedRepo, sentence, WindowedList, askOwner, serveRequest, writeBlock, failureOf } from "../shared/ui.js";
 import { openDiff } from "../tabs/view-diff.js";
 import { spawnOrUndo } from "../logic/later.js";
 
@@ -212,7 +212,7 @@ export default class RestoreView {
         this.running = false;
         if (r.ok) this.result = { msg: { key: "restore.applied" }, err: "" };
         else if (PARTLY.has(r.msg?.key)) this.result = { msg: r.msg, err: r.err };
-        else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+        else this.error = failureOf(this.t, r, "ui.gitFailed");
       });
       return true;
     }
@@ -220,7 +220,7 @@ export default class RestoreView {
       this.running = false;
       if (r.ok) this.result = { msg: { key: "restore.restored", args: { n: paths.length } }, err: "" };
       else if (PARTLY.has(r.msg?.key)) this.result = { msg: r.msg, err: r.err };
-      else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+      else this.error = failureOf(this.t, r, "ui.gitFailed");
     });
     return true;
   }

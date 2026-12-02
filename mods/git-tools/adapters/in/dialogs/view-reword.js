@@ -16,7 +16,7 @@
 import { div } from "gpui-kit";
 import { v_flex, TextareaState } from "gpui-base";
 import { theme } from "herdr";
-import { openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence, textBox } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, textBox, failureOf } from "../shared/ui.js";
 
 const SHORT = 8;
 
@@ -66,7 +66,7 @@ export function askRewrite(screen, action, args, cx) {
   askOwner(screen, action, { root: screen.root, on: screen.on, ...args }, "ui.logPanel", cx, (r) => {
     screen.waiting = false;
     if (r.ok) close(screen.overlay);
-    else screen.error = sentence(screen.t, r.msg, r.err) || screen.t("ui.gitFailed");
+    else screen.error = failureOf(screen.t, r, "ui.gitFailed");
   });
 }
 

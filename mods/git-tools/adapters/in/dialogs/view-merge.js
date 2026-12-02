@@ -21,7 +21,7 @@ import { readBranches } from "../../../core/app/git-branch.js";
 import { runOperation, requestProblem } from "../../../core/app/git-operation.js";
 import { offerSmart } from "./view-smart.js";
 import { openConflictsIfStopped } from "./view-conflicts.js";
-import { openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence, openMenu, iconButton, notify } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, openMenu, iconButton, notify, failureOf } from "../shared/ui.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
 const str = (value) => (typeof value === "string" ? value : "");
@@ -206,7 +206,7 @@ export default class MergeView {
     askOwner(this, "merge-start", { root: this.root, on: this.on, who: this.who, request: this.request() }, this.who, cx, (r) => {
       this.waiting = false;
       if (r.ok) close(this.overlay);
-      else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+      else this.error = failureOf(this.t, r, "ui.gitFailed");
     });
   }
 

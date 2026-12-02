@@ -1,8 +1,11 @@
 // node shared-text.test.mjs: what a failure's words become in a shared value (a dialog's
-// answer, a failed push's text for other Commit panels): URL credentials hidden before any
-// cut, and all of it within SHARED_CHARS, a msg's words included.
+// answer, a failed push's text for other Commit panels) and on a screen (an error strip's
+// prepared failure): URL credentials hidden, a long text cut first and what the cut leaves
+// of a URL hidden too, and all of it within SHARED_CHARS or SHOWN_CHARS, a msg's words
+// included.
 import assert from "node:assert/strict";
-import { shareText, shareAnswer, shownText, shownNote, shownMemo, SHARED_CHARS } from "./shared-text.js";
+import { shareText, shareAnswer, shownText, shownNote, prepared, SHARED_CHARS, SHOWN_CHARS } from "./shared-text.js";
+import { rollbackAnswer } from "../../../core/app/git-rollback.js";
 import { sentence, translator } from "../../../core/i18n/i18n.js";
 
 const en = translator("en"), ko = translator("ko");
@@ -130,38 +133,58 @@ const size = (r) => r.err.length + words(r.msg).reduce((n, s) => n + s.length, 0
   assert.equal(leaks(shownText(colored)), false);
 }
 
-// A Rollback's skipped list goes into the answer whole and is cut once there: its start and
-// its end stay, and the gap's line counts what went.
+// A Rollback's skipped list goes into the answer whole (rollbackAnswer, what the panel
+// serves) and is cut once there: its first and last path stay, one gap line between them
+// counts what went, every character of the paths left out.
 {
-  const paths = Array.from({ length: 180 }, (_, i) => `src/some/deeper/folder/file-${i + 1}.js: local changes would be overwritten`);
-  const list = paths.join("\n");
-  const r = shareAnswer(en("ui.gitFailed"), { key: "ui.gitFailed", args: { list } }, en, mark(en));
+  const paths = Array.from({ length: 180 }, (_, i) => `src/some/deeper/folder/file-${i + 1}.js`);
+  const skipped = paths.map((path) => ({ path, reason: "local changes would be overwritten" }));
+  const list = skipped.map((s) => `${s.path}: ${s.reason}`).join("\n");
+  const served = rollbackAnswer(en, { ok: false, err: `Not rolled back:\n${list}`, msg: { key: "dialogs.rollback.notRolledBack", args: { list } }, skipped });
+  assert.equal(served.msg.args.list, list, "the panel serves the list whole");
+  assert.equal(served.changed, true);
+  const r = shareAnswer(served.err, served.msg, en, mark(en));
   const kept = r.msg.args.list.split("\n");
   assert.ok(size(r) <= SHARED_CHARS);
-  assert.equal(kept[0], paths[0]);
-  assert.equal(kept.at(-1), paths.at(-1));
-  const gap = kept.find((line) => !line.startsWith("src/"));
-  assert.ok(gap && /\d/.test(gap), String(gap));
+  assert.equal(kept[0], `${paths[0]}: local changes would be overwritten`);
+  assert.equal(kept.at(-1), `${paths.at(-1)}: local changes would be overwritten`);
+  const gaps = kept.filter((line) => !line.startsWith("src/"));
+  assert.equal(gaps.length, 1, String(gaps));
+  const left = kept.filter((line) => line.startsWith("src/")).join("\n").length - 1;
+  assert.equal(gaps[0], en("ui.omitted", { n: list.length - left }));
 }
 
-// shownMemo: a long text is hidden once while it stays among the last two long ones; a
-// short one each time, so it pushes no long one out.
-{
-  let calls = 0;
-  const shown = shownMemo({ hide: (s) => { calls++; return shownText(s); } });
-  const long = `${"x".repeat(SHARED_CHARS)}\nhttps://bot:tok@example.invalid/r`;
-  const other = `${"y".repeat(SHARED_CHARS)}\nhttps://ci:tok@example.invalid/r`;
-  for (let i = 0; i < 3; i++) {
-    assert.equal(shown(long), shownText(long));
-    assert.equal(shown("short https://a:b@example.invalid"), "short https://***@example.invalid");
-    assert.equal(shown(other), shownText(other));
+// What is not a letter right before the scheme doesn't keep a URL at the end of a long output
+// from being hidden: in a shared value, on screen and in a strip's prepared failure.
+for (const before of ["_", "1", "\x1b7", "\x9b31m", "\x1b[31m"]) {
+  const text = `${hook}\n${before}https://u:SECRET@example.invalid/r_`;
+  for (const shown of [shareText(text, mark(en)), shownText(text, mark(en)), prepared(text, true, mark(en)).shown, shareText(`${"z".repeat(SHOWN_CHARS)}\n${text}`, mark(en), SHOWN_CHARS)]) {
+    assert.ok(shown.endsWith(`\n${before}https://***@example.invalid/r_`) && !leaks(shown), JSON.stringify(shown.slice(-60)));
   }
-  assert.equal(calls, 2 + 3, "each long text once, the short one each time");
-  shown(`${"z".repeat(SHARED_CHARS)}`);
-  calls = 0;
-  shown(long);
-  assert.equal(calls, 1, "a third long text pushed the oldest out");
-  assert.equal(shown(undefined), "");
+}
+
+// A cut that falls inside a URL's credentials leaves none of them, in a shared value and on
+// screen.
+{
+  const line = `${"x".repeat(9000)}https://bot:${"S3CRET".repeat(500)}@example.invalid/r${"y".repeat(9000)}`;
+  for (let max = 3000; max < 30000; max += 211) {
+    const s = shareText(line, mark(en), max);
+    assert.ok(s.length <= max && !/S3CRET|bot:/.test(s), `${max}: ${JSON.stringify(s.slice(0, 80))}`);
+  }
+}
+
+// prepared: an error strip's failure, made once where it comes in. Its words kept whole, its
+// shown words hidden and within SHOWN_CHARS, and its link as told: a text that reads the
+// same as one the console has says no when told so.
+{
+  const big = `fatal: push refused\n${"remote: mirror https://bot:tok@example.invalid/r.git done\n".repeat(40000)}error: last line`;
+  const f = prepared(big, true, mark(en));
+  assert.equal(f.text, big);
+  assert.equal(f.inConsole, true);
+  assert.ok(f.shown.length <= SHOWN_CHARS && !f.shown.includes("tok@") && f.shown.startsWith("fatal: push refused\n") && f.shown.endsWith("\nerror: last line"));
+  assert.equal(prepared(big, false, mark(en)).inConsole, false);
+  assert.equal(prepared("short", undefined, mark(en)).inConsole, false);
+  assert.deepEqual(prepared("https://a:b@example.invalid", true, mark(en)), { text: "https://a:b@example.invalid", shown: "https://***@example.invalid", inConsole: true });
 }
 
 // shownNote: a notification's title and body hidden, the rest as given, the given one

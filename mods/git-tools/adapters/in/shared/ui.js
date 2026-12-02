@@ -18,8 +18,8 @@ import { whereFocused, noteOpened, registerTab, paneRename, ownPaneRename } from
 import { anchorPane, popupOverlay } from "../logic/diff-popup.js";
 import { watchSettled as watchFolderSettled } from "../../out/folder-watch.js";
 import { spawnOrUndo } from "../logic/later.js";
-import { inConsole, vouchInConsole } from "../../out/git.js";
-import { shareText, shareAnswer, shownText, shownNote, shownMemo } from "../logic/shared-text.js";
+import { inConsole } from "../../out/git.js";
+import { shareText, shareAnswer, shownText as shownWithin, shownNote, prepared } from "../logic/shared-text.js";
 import { en as consoleEn, ko as consoleKo } from "../../../core/i18n/messages-console.js";
 
 export const MOD = "git-tools";
@@ -341,9 +341,27 @@ export const grouped = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
 export const omittedText = (chars, tr) => words(tr)("ui.omitted", { n: grouped(chars) });
 export const clip = (text, tr) => shareText(text, (n) => omittedText(n, tr));
 
+// failure(text, tr, has?) → the failure an error strip keeps (shared-text.js prepared), or
+// null for no text; one already prepared comes back as it is. Made once, where the failure
+// comes in: a panel's own strip gets git's whole output, megabytes when a hook printed much,
+// and the strip draws only what this made (errorStrip). has: what the copy that ran git said
+// of it (a dialog's answer, a failed push's event); without it, this copy's records tell, by
+// git's words as they came (git.js inConsole). tr: the screen's t, for the gap's line.
+export function failure(text, tr, has) {
+  if (text && typeof text === "object") return text;
+  if (text == null || text === "") return null;
+  const s = String(text);
+  return prepared(s, has ?? inConsole(s), (n) => omittedText(n, tr));
+}
+
+// failureOf(tr, r, key?) → failure for a result or an answer r ({ ok: false, err, msg?,
+// inConsole? }): sentence(tr, r.msg, r.err), or tr(key) when that has no words. An answer's
+// inConsole is what the panel that ran git said (serveRequest), kept as it is.
+export const failureOf = (tr, r, key) => failure(sentence(tr, r?.msg, r?.err) || (key ? words(tr)(key) : ""), tr, typeof r?.inConsole === "boolean" ? r.inConsole : undefined);
+
 // askOwner(screen, action, args, who, cx, done)
 //   From a dialog (screen.owner, screen.bus). done(r, cx) gets the panel's answer
-//   ({ ok, err, msg?, inConsole?, … }), or { ok: false, err, unheard: true } when the panel didn't take
+//   ({ ok, err, msg?, inConsole, … }: inConsole on a failure, see serveRequest), or { ok: false, err, unheard: true } when the panel didn't take
 //   the request in time, or { ok: false, err } when the answer got lost on the way or the
 //   panel closed while it ran the write (the result is unknown then: it is never said
 //   that nothing started, and nothing is run again).
@@ -372,11 +390,6 @@ export function askOwner(screen, action, args, who, cx, done) {
   } catch (error) { lost(); throw error; }
   spawnOrUndo(cx, lost, async (cx) => {
     const r = await reply;
-    // The panel told by git's whole words whether the console has the failure; the words
-    // come hidden and cut, so the dialog's strip is told too, for the text it shows of
-    // them: sentence(screen.t, r.msg, r.err), as every dialog words its answer. A failure
-    // not in the console is told as well: another one may read the same once hidden.
-    if (r && r.ok === false) vouchInConsole(sentence(tr, r.msg, r.err), r.inConsole === true);
     if (r?.unknown) done({ ok: false, err: gone }, cx);
     else done(r ?? (gaveUp ? { ok: false, err: notTaken, unheard: true } : { ok: false, err: tr("ui.lostShownThere", { who: panel }) }), cx);
     cx.notify();
@@ -394,16 +407,16 @@ export function askOwner(screen, action, args, who, cx, done) {
 //   A failure that comes with msg (i18n.js `sentence`) is worded in the panel's language
 //   for its strip and the answer's err; the answer carries the msg on too, its words hidden
 //   and cut with err's so the whole answer stays within SHARED_CHARS (shared-text.js
-//   shareAnswer). The strip is this copy's own, not shared: it keeps git's words whole and
-//   hides a URL's credentials only when it draws them (scrollText).
-//   inConsole: true in the answer when the console has the failure, told here by those
-//   whole words (git.js inConsole): the dialog's hidden and cut ones can't tell (askOwner).
+//   shareAnswer). The strip is this copy's own, not shared: it gets the failure prepared
+//   (failure), its link told by git's words as they came (git.js inConsole).
+//   inConsole on a failed answer: whether the console has the failure, told the same way;
+//   the dialog's words come hidden and cut, so its strip keeps what this says (failureOf).
 //   screen: setBusy(label, cx, repo) → bool, writeFailed(text | null, cx), repo, bus, t.
 export function serveRequest(screen, e, label, work, cx) {
   const args = e.args ?? {}, repo = { root: args.root ?? null, on: args.on ?? null }, tr = words(screen.t);
   // Only what the dialog shows: git's whole output would sit in the saved shared value,
   // and the msg's words too (a reset's msg holds git's).
-  const answer = (r) => screen.bus.answer(e.key, { ok: Boolean(r.ok), ...shareAnswer(r.err, r.msg, tr, (n) => omittedText(n, tr)), ...(r.moved ? { moved: true } : {}), ...(r.inConsole ? { inConsole: true } : {}) });
+  const answer = (r) => screen.bus.answer(e.key, { ok: Boolean(r.ok), ...shareAnswer(r.err, r.msg, tr, (n) => omittedText(n, tr)), ...(r.moved ? { moved: true } : {}), ...(r.ok ? {} : { inConsole: r.inConsole === true }) });
   if (!repo.root) { answer({ ok: false, err: tr("ui.noRepository"), msg: { key: "ui.noRepository" } }); return; }
   if (!screen.setBusy(label, cx, repo)) {
     const why = writeBlock(screen, repo);
@@ -422,9 +435,10 @@ export function serveRequest(screen, e, label, work, cx) {
     // The panel may show another repository by now: its strip is that one's, so a success
     // here leaves it alone and a failure comes with this repository's folder name.
     const err = r.ok ? null : sentence(tr, r.msg, r.err) || tr("ui.gitFailed");
-    if (sameRepo(repo, screen.repo)) screen.writeFailed(err, cx);
-    else if (err) screen.writeFailed(fromRepo(screen, repo, err), cx);
-    answer({ ok: r.ok, moved: r.moved, err: r.ok ? "" : err, msg: r.ok ? undefined : r.msg, inConsole: !r.ok && inConsole(err) });
+    const has = !r.ok && inConsole(err);
+    if (sameRepo(repo, screen.repo)) screen.writeFailed(failure(err, tr, has), cx);
+    else if (err) screen.writeFailed(failure(fromRepo(screen, repo, err), tr, has), cx);
+    answer({ ok: r.ok, moved: r.moved, err: r.ok ? "" : err, msg: r.ok ? undefined : r.msg, inConsole: has });
     cx.notify();
   });
 }
@@ -752,9 +766,15 @@ export function progressBar(id, t, { label, title, state }) {
         .loop("left", { from: 0, to: Math.max(0, width - piece), period: SLIDE })));
 }
 
-// git's words as a screen draws them, a URL's credentials hidden (shared-text.js shownText),
-// a long text's hidden form kept across renders (shownMemo): scrollText and notice.
-const shownWords = shownMemo();
+// shownText(text, tr?) → git's words as a screen draws them: a URL's credentials hidden and
+// a long text cut to SHOWN_CHARS first (shared-text.js shownText), the gap worded in tr.
+export const shownText = (text, tr) => shownWithin(text, (n) => omittedText(n, tr));
+
+// What scrollText and notice draw of `said`: a prepared failure's shown words (failure), or a
+// string as shownText shows it. A string is the screen's own words or a read's failure,
+// short; one that is long is cut before it is hidden, so it costs a render no more than
+// SHOWN_CHARS does.
+const drawn = (said) => (said && typeof said === "object" ? said.shown : shownText(said));
 
 // Centered words for an empty, loading or not-a-repository state, or a read's failure (git's
 // words, shown as scrollText shows them). t: the theme.
@@ -764,7 +784,7 @@ export function notice(text, t, { busy = false } = {}) {
   const said = text === "Loading…" ? words()("ui.loading") : text;
   return h_flex().size_full().min_h(0).items_center().justify_center().gap(8).p(16).text_color(t.dim)
     .when(busy, (el) => el.child(svg(icon("spinner")).size(14).flex_none().spin(900)))
-    .child(div().min_w(0).child(shownWords(said)));
+    .child(div().min_w(0).child(drawn(said)));
 }
 
 // skeleton(t, specs, size) → faint rows in place of a list still being read: the screen's
@@ -813,13 +833,13 @@ function skeletonPiece(p, t) {
 export const notRepository = (folder, tr, { gone = false } = {}) => words(tr)(gone ? "ui.folderGone" : "ui.notRepository", { folder: folder || words(tr)("ui.thisFolder") });
 
 // Text that is as tall as it needs, up to maxHeight, and scrolls past that: git's words in
-// an error strip or a dialog, a URL's credentials shown hidden while the screen keeps them
-// whole. The area that scrolls is a plain overflow_y_scroll()
+// an error strip or a dialog, a prepared failure (failure) or a string (see drawn). The
+// area that scrolls is a plain overflow_y_scroll()
 // with its bar laid over it: overflow_y_scrollbar() wraps its element, and the area inside
 // the wrapper, given only a maximum height, grows with its text and has nothing to scroll.
 export function scrollText(id, text, t, { maxHeight, color } = {}) {
   return div().relative().w_full().min_w(0)
-    .child(div().id(id).w_full().max_h(maxHeight).overflow_y_scroll().text_size(12).text_color(color ?? t.ansi1).child(shownWords(text)))
+    .child(div().id(id).w_full().max_h(maxHeight).overflow_y_scroll().text_size(12).text_color(color ?? t.ansi1).child(drawn(text)))
     .child(Scrollbar.vertical(id).absolute().inset_0());
 }
 
@@ -842,16 +862,15 @@ function showConsole() {
 // git's own words under a panel or inside a dialog, with a way to dismiss them.
 // What was read before stays on screen above it. "View in Console" opens the Git
 // console, where a failed write's whole command and output are kept, and shows only
-// when the console has the failure the text holds (git.js inConsole; a shared value's
-// text, hidden and cut, by what the copy that ran git said of it): it records no
-// READ reads, so such a read's failure, a check made before git ran or the Files
-// panel's own error would open it on older, unrelated lines. The link is decided on the
-// text as the screen keeps it, git's whole words in the copy that ran git; scrollText
-// shows it with a URL's credentials hidden.
-export function errorStrip(id, text, t, onDismiss) {
+// when the strip's failure says the console has it (failure: told once, where it came in,
+// by the copy that ran git): it records no READ reads, so such a read's failure, a check
+// made before git ran or the Files panel's own error would open it on older, unrelated
+// lines. said: a prepared failure, or a string (the screen's own words, a read's failure),
+// which has no link; scrollText draws either.
+export function errorStrip(id, said, t, onDismiss) {
   return h_flex().id(id).w_full().flex_none().max_h(120).gap(8).px(10).py(6).items_start().border_t(1).border_color(t.border).bg(t.raised)
-    .child(div().flex_1().min_w(0).child(scrollText(`${id}-text`, text, t, { maxHeight: 108 })))
-    .when(inConsole(text), (el) => el.child(div().id(`${id}-console`).flex_none().text_size(12).text_color(t.accent).cursor_pointer().hover((s) => s.underline())
+    .child(div().flex_1().min_w(0).child(scrollText(`${id}-text`, said, t, { maxHeight: 108 })))
+    .when(said?.inConsole === true, (el) => el.child(div().id(`${id}-console`).flex_none().text_size(12).text_color(t.accent).cursor_pointer().hover((s) => s.underline())
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); showConsole(); })
       .child(words()("vcs-ops.viewInConsole"))))
@@ -861,10 +880,7 @@ export function errorStrip(id, text, t, onDismiss) {
 // notify(n): Herdr's notification, its title and body as a screen shows git's words (a URL's
 // credentials hidden, shared-text.js shownNote). The mod's screens notify through here: the
 // lint stops an import of Herdr's notify anywhere else.
-export function notify(n) { herdrNotify(shownNote(n)); }
-
-// shownText, for the few texts a screen draws outside scrollText.
-export { shownText };
+export function notify(n) { herdrNotify(shownNote(n, (count) => omittedText(count, words()))); }
 
 // noteBar(id, text, t, { action, onDismiss }): a one-line notice where the error strip
 // goes (under a panel's body), in the ordinary text color: something that went right

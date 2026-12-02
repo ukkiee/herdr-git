@@ -12,7 +12,7 @@ import { div } from "gpui-kit";
 import { v_flex, InputState, Input } from "gpui-base";
 import { theme } from "herdr";
 import { renameBranch } from "../../../core/app/git-refs.js";
-import { openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, sentence } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, close, askOwner, writeBlock, scrollText, failureOf } from "../shared/ui.js";
 
 // openRenameBranch({ root, on, name, owner, lang }): name: the local branch's full short
 // name ("feature/login"). owner: the opening panel's bus id.
@@ -64,7 +64,7 @@ export default class RenameBranchView {
     askOwner(this, "branch-rename", { root: this.root, on: this.on, from: this.from, to: this.to() }, "ui.logPanel", cx, (r) => {
       this.waiting = false;
       if (r.ok) close(this.overlay);
-      else this.error = sentence(this.t, r.msg, r.err);
+      else this.error = failureOf(this.t, r);
     });
   }
 

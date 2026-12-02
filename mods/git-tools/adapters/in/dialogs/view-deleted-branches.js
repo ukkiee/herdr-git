@@ -25,7 +25,7 @@ import { makeGit } from "../../out/git.js";
 import { readDeletedBranches, restoreBranches } from "../../../core/app/git-branch.js";
 import { formatTime } from "../../../core/i18n/i18n.js";
 import { checkState } from "../../../core/domain/tree.js";
-import { tip, openDialog, dialogFrame, button, checkbox, row, notice, skeleton, skeletonSize, errorStrip,scrollText, shownText, uiGlyph, darkLook, close, scriptedRepo, sentence, WindowedList, askOwner, serveRequest, writeBlock } from "../shared/ui.js";
+import { tip, openDialog, dialogFrame, button, checkbox, row, notice, skeleton, skeletonSize, errorStrip,scrollText, shownText, uiGlyph, darkLook, close, scriptedRepo, sentence, WindowedList, askOwner, serveRequest, writeBlock, failureOf } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 const SHORT = 7; // a hash as the Branch tree's HEAD row shows it
@@ -166,7 +166,7 @@ export default class DeletedBranchesView {
       // A success comes back without msg (serveRequest): every branch asked for came back.
       if (r.ok) this.result = { msg: { key: "branches.restored", args: { n: branches.length } }, err: "" };
       else if (["branches.notAllRestored", "branches.notAllUpstream", "branches.notAllRestoredUpstream"].includes(r.msg?.key)) this.result = { msg: r.msg, err: r.err };
-      else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+      else this.error = failureOf(this.t, r, "ui.gitFailed");
       this.load(cx);
     });
     return true;

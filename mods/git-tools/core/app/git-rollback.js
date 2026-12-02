@@ -149,6 +149,16 @@ export function wordRollback(t, r) {
   return { key: msg.key, args };
 }
 
+// rollbackAnswer(t, r) → the result a panel serves for rollback's r: r with its msg worded in
+// t (wordRollback), as the dialog gets the msg, not the skipped list, and changed, as a
+// rollback that failed may have rolled some files back. The list stays whole: the shared
+// value cuts it once (shared-text.js shareAnswer), keeping its start and its end and
+// counting the paths between.
+export function rollbackAnswer(t, r) {
+  const msg = wordRollback(t, r);
+  return { ...r, ...(msg ? { msg } : {}), changed: true };
+}
+
 // Brings deleted `paths` back from HEAD without removing or overwriting anything:
 // { ok, skipped } (on a failed git call, the failure plus the paths skipped so far).
 // The index entry goes back to HEAD's first (`restore --staged` leaves the disk alone),

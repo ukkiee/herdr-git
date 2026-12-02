@@ -25,7 +25,7 @@ import { failureText } from "../../../core/app/git-remote.js";
 import { buildRows, folderKeys } from "../../../core/domain/tree.js";
 import { pickNotes, commitsOf, noteText } from "../logic/pick-notes.js";
 import { openConflicts } from "./view-conflicts.js";
-import { openDialog, dialogFrame, button, iconButton, row, notice, errorStrip, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, WindowedList, askOwner, writeBlock, sentence, broadcast, copyId, notify } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, iconButton, row, notice, errorStrip, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, WindowedList, askOwner, writeBlock, sentence, broadcast, copyId, notify, failureOf } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
@@ -216,7 +216,7 @@ export default class SmartView {
     askOwner(this, mode === "force" ? "smart-force" : "smart-run", { root: this.root, on: this.on, request: this.request, who: this.who }, this.who, cx, (r) => {
       this.running = null;
       if (r.ok) close(this.overlay);
-      else this.error = sentence(this.t, r.msg, r.err) || this.t("ui.gitFailed");
+      else this.error = failureOf(this.t, r, "ui.gitFailed");
     });
   }
 

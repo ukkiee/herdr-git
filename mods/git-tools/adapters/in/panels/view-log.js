@@ -87,6 +87,9 @@ const store = (column, width) => { try { localStorage.setItem(column.key, String
 // chosen folder or for a repository with `gittools.scripted` set (ui.js scriptedRepo).
 // Fetch is one of them: it moves remote branches and prunes the gone ones.
 const WRITES = new Set(["branches-checkout", "branches-delete", "details-checkout-revision", "log-fetch", "branches-fetch", "log-restore-branch"]);
+// The commands that run while the panel waits for its repository (route): they act on no
+// row, pick or repository, as the buttons still pressable then.
+const WAITING_COMMANDS = new Set(["refresh", "focus", "log-focus", "branches-focus", "details-focus", "branches-expand-all", "branches-collapse-all"]);
 
 // What each menu and toolbar item of the Log panel does (log-menus.js has the items, their
 // order and names). An item shows only when it is here. Each gets (host, target, cx):
@@ -610,7 +613,7 @@ export default class LogView {
     const { folder, on } = this.where(), context = this.contextKey();
     if (context !== this.context) {
       const left = this.context, kept = this.remember();
-      this.context = context; this.error = null; this.writeError = null; this.notRepo = false; this.missing = false; this.read = false;
+      this.context = context; this.moved = false; this.error = null; this.writeError = null; this.notRepo = false; this.missing = false; this.read = false;
       this.lost = false; this.lostMark = null; this.jumpTurn++;
       this.finding.drop();
       this.setRepo(null, cx);
@@ -803,6 +806,9 @@ export default class LogView {
   }
 
   route(name, cx) {
+    // While the panel waits nothing drawn is this folder's (log-frame.js): only what acts on
+    // no row, pick or repository runs then.
+    if (this.frame.waiting && !WAITING_COMMANDS.has(name)) return;
     if (name === "refresh") this.refresh(cx);
     else if (name === "focus") this.list.handle.focus();
     else if (name === "log-fetch") this.fetch(cx);
@@ -883,13 +889,17 @@ export default class LogView {
   }
 
   body(cx, t) {
-    const c = this.columns(), loading = this.list.loading || this.finding.busy(), writing = this.writeBlock();
+    const c = this.columns(), frame = this.frame, loading = this.list.loading || this.finding.busy();
     this.listWidth = c.list;
-    const tools = this.items("logTools", { writing, picked: this.picks.picked.size, repo: !this.frame.waiting }), widget = this.drawsWidget();
-    // The buttons keep their room first, and the widget its widest: the filter row keeps
-    // FILTERS_MIN of what is left, so the search box stays wide enough to read, or all of
-    // it in a narrow column.
-    const room = c.list - TOOLBAR_PAD * 2 - tools.length * (ICON_BUTTON + TOOLBAR_GAP) - (widget ? WIDGET_MAX + TOOLBAR_GAP : 0);
+    // While waiting nothing of a repository counts here: no commits picked, no write running.
+    const writing = frame.waiting ? null : this.writeBlock();
+    const tools = this.items("logTools", { writing, picked: frame.waiting ? 0 : this.picks.picked.size, repo: !frame.waiting }), widget = this.drawsWidget();
+    // The buttons keep their room first. The widget takes at most WIDGET_MAX of what they
+    // leave, and the filter row keeps FILTERS_MIN of the rest, so the search box stays wide
+    // enough to read, or all of it in a narrow column.
+    const left = c.list - TOOLBAR_PAD * 2 - tools.length * (ICON_BUTTON + TOOLBAR_GAP);
+    const widest = widget ? Math.max(0, Math.min(WIDGET_MAX, left - TOOLBAR_GAP)) : 0;
+    const room = left - (widget ? widest + TOOLBAR_GAP : 0);
     // A plain flex row: its children stretch to the panel's height.
     return div().id("log-columns").flex().flex_1().min_h(0).w_full()
       // Dragged from the whole body: moves only arrive while the pointer is over it.
@@ -905,7 +915,7 @@ export default class LogView {
         .when(!c.hidden, (el) => el.child(this.split("log-split-branches", "branches", t))))
       .child(v_flex().id("log-center").flex_1().min_w(0).h_full().min_h(0)
         .child(toolbar(t)
-          .when(widget, (el) => el.child(div().id("log-vcs-widget").flex_none().max_w(WIDGET_MAX).min_w(0).child(this.widget.render(cx))))
+          .when(widget, (el) => el.child(div().id("log-vcs-widget").flex_none().max_w(widest).min_w(0).child(this.vcsWidget(cx, frame))))
           // A running write is named by the progress strip under the panel.
           .child(div().id("log-filter-box").flex_1().min_w(Math.min(FILTERS_MIN, Math.max(0, room))).h_full().child(this.filters.render(cx)))
           .children(tools.map((it) => this.toolButton(it, t, it.id === "log.refresh" && loading))))
@@ -915,9 +925,19 @@ export default class LogView {
         .child(div().id("log-details").flex_none().w(c.details).h_full().min_h(0).overflow_hidden().child(this.details.render(cx))));
   }
 
-  // A Log toolbar item as a button (LOG_BUTTONS).
+  // The VCS widget in the toolbar, once it has taken up the folder the panel shows. While
+  // the panel waits, or the widget hasn't followed it yet, the slot stays empty: the
+  // widget's face, its Continue and Abort included, would still be the folder left's. It
+  // is only told to follow, as its render does (a timer takes the move up).
+  vcsWidget(cx, frame) {
+    if (!frame.waiting && this.widget.context === this.context) return this.widget.render(cx);
+    this.widget.catchUp(cx);
+    return div().id("log-vcs-widget-wait");
+  }
+
+  // A Log toolbar item as a button (LOG_BUTTONS). No write of a repository spins while waiting.
   toolButton(it, t, spinning = false) {
-    const busy = spinning || (it.work !== null && this.writingHere()?.key === it.work);
+    const busy = spinning || (!this.frame.waiting && it.work !== null && this.writingHere()?.key === it.work);
     return logButton(it.id, t, { title: this.itemTitle(it), disabled: it.disabled, busy, onClick: (_e, cx) => this.run(it.id, null, cx) });
   }
 

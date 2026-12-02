@@ -15,14 +15,18 @@
 //          left's repository and rows are still in place
 // and what each means:
 //   columns  the three columns stand; false only for a folder outside any repository
-//   waiting  no repository to act on yet: what would act on one is off, the filters faded
-//            and taking no presses
+//   waiting  no repository to act on yet, or none of what the parts hold is this folder's:
+//            the parts draw, and take through presses, keys and commands, nothing of a
+//            repository (rows, picks, the branch limit, the filter values, the VCS
+//            widget's face); what would act on one is off, the filters faded
 //   empty    the search ended without a repository because git or the machine couldn't be
 //            reached: the columns show nothing, not a skeleton, while the error strip says
 //            why and the poll asks again
-//   moved    the parts draw their skeletons over what they hold, the folder left's: the
-//            first frame on a folder moved to shows none of it, also when that folder is
-//            remembered (its view comes with the next frame, once refresh recalls it)
+//   moved    a waiting too: the first frame on a folder moved to shows none of what the
+//            parts hold, the folder left's, also when that folder is remembered (its view
+//            comes with the next frame, once refresh recalls it). The panel's own strips
+//            (an error, a write running, the Restore notice) read it, being the folder
+//            left's then and this folder's while it is only waiting
 export function logFrame({ repo, notRepo, read, moved = false }) {
   if (moved) return { columns: true, waiting: true, empty: false, moved: true };
   if (repo) return { columns: true, waiting: false, empty: false, moved: false };

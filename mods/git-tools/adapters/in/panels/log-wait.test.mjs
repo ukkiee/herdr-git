@@ -3,8 +3,9 @@
 // Herdr's modules, which only the app has: here bun's module plugin puts stand-ins in their
 // place, elements that take any call and note the ids they are given, and the panel is
 // drawn as it is before its first search answers, after one that couldn't reach git, and
-// outside a repository; on the first frame after a move; in a narrow column. Nothing is
-// read: the timers and tasks it asks for never run.
+// outside a repository; on the first frame after a move, with the folder left's picks,
+// branch limit, filter values and operation in progress still held; in a narrow column.
+// Nothing is read: the timers and tasks it asks for never run.
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -25,9 +26,10 @@ const ANY = new Proxy(function () {}, {
   construct: () => ANY,
 });
 
-// The ids given to elements since the last draw, the min_w given to an element after its
-// id, and the input states drawn as Inputs (the ones that take the keyboard).
-let ids = [], mins = new Map(), inputs = [];
+// Since the last draw: the ids given to elements; the min_w and max_w given to an element
+// after its id; the ids of elements given a key handler or a click handler; the texts
+// drawn; the input states drawn as Inputs (the ones that take the keyboard).
+let ids = [], mins = new Map(), maxes = new Map(), keyed = new Set(), clicked = new Set(), texts = [], inputs = [];
 function element() {
   let name = null;
   const self = new Proxy({}, {
@@ -36,6 +38,10 @@ function element() {
       if (k === "when") return (on, fn) => (on ? fn(self) : self);
       if (k === "id") return (id) => { name = String(id); ids.push(name); return self; };
       if (k === "min_w") return (w) => { if (name) mins.set(name, w); return self; };
+      if (k === "max_w") return (w) => { if (name) maxes.set(name, w); return self; };
+      if (k === "on_key_down") return () => { if (name) keyed.add(name); return self; };
+      if (k === "on_click") return () => { if (name) clicked.add(name); return self; };
+      if (k === "child") return (c) => { if (typeof c === "string") texts.push(c); return self; };
       return () => self;
     },
   });
@@ -86,12 +92,14 @@ let notified = 0;
 const cx = new Proxy({}, { get: (_t, k) => (k === "timer" ? TIMER : k === "notify" ? () => { notified++; } : k === "then" ? undefined : ANY) });
 function panel(props) {
   const log = new Log();
-  log.bus = ANY; log.locks = ANY; log.wait = () => () => {}; log.lang = "en"; log.t = translator("en");
+  // No write runs anywhere: no copy holds a repository's lock.
+  log.bus = ANY; log.locks = new Proxy({}, { get: (_t, k) => (k === "holder" ? () => null : k === "then" ? undefined : ANY) });
+  log.wait = () => () => {}; log.lang = "en"; log.t = translator("en");
   log.init(props, cx);
   return log;
 }
 function draw(log) {
-  ids = []; mins = new Map(); inputs = [];
+  ids = []; mins = new Map(); maxes = new Map(); keyed = new Set(); clicked = new Set(); texts = []; inputs = [];
   log.render(cx);
   return new Set(ids);
 }
@@ -101,6 +109,16 @@ function found(log, root) {
   log.context = log.contextKey();
 }
 const has = (seen, list) => list.filter((id) => !seen.has(id));
+const COMMIT = { hash: "a".repeat(40), parents: [], subject: "A change", author: "A", email: "a@example.com", date: 0, time: 0, refs: [] };
+// The VCS widget on `key`'s folder, showing a branch, or an operation in progress on it.
+function widgetOn(log, key, name, op = null) {
+  log.widget.context = key;
+  log.widget.heads = { ok: true, head: { branch: name }, current: { name, ahead: 1, behind: 0 } };
+  log.widget.op = op;
+}
+const WIDGET = ["vcs-widget", "vcs-widget-progress", "vcs-widget-next", "vcs-widget-stop"];
+// A button with a tooltip takes a second id, its own with a suffix (ui.js tip).
+const pressable = (id) => [...clicked].some((c) => c === id || c.startsWith(`${id}~`));
 const COLUMNS = ["log-columns", "log-branches", "log-branch-tree", "log-branch-tools", "log-center", "log-details"];
 
 for (const props of [{ view: "log" }, { view: "log", folder: "/somewhere" }]) {
@@ -142,48 +160,108 @@ for (const props of [{ view: "log" }, { view: "log", folder: "/somewhere" }]) {
 }
 
 // The first frame after a move, drawn before refresh takes the move up in a timer: none of
-// the folder left's rows, the columns waiting.
+// the folder left's rows, commit shown or strips, the columns waiting.
 {
   const log = panel({ view: "log", folder: "/b" });
   found(log, "/a");
   log.context = JSON.stringify(["/a", null]);
   log.list.read = true;
-  log.list.add({ commits: [{ hash: "a".repeat(40), parents: [], subject: "A change", author: "A", email: "a@example.com", date: 0, time: 0, refs: [] }] }, true);
+  log.list.add({ commits: [COMMIT] }, true);
+  log.branches.read = true;
+  log.details.commit = COMMIT; log.details.describe();
   log.error = "a's error";
-  const seen = draw(log);
+  log.deleted = { repo: { root: "/a", on: null }, name: "gone-a", hash: "b".repeat(40) };
+  log.busy = { key: "log.fetching" }; log.held = log.repo;
+  let seen = draw(log);
   assert.ok(!seen.has("log-commit-0"), "the first frame after a move shows none of the folder left's commits");
   assert.deepEqual(has(seen, [...COLUMNS, "commit-list-wait", "branch-tree-wait", "log-filters-wait"]), [], "and the columns waiting");
-  assert.ok(!seen.has("log-error"), "nor the folder left's error");
-  // The same rows on their own folder are drawn.
+  assert.ok(seen.has("branch-tree-wait"), "nor the folder left's branches");
+  assert.ok(seen.has("log-details-notice"), "nor the folder left's commit in Commit details");
+  assert.deepEqual(["log-error", "log-progress", "log-deleted"].filter((id) => seen.has(id)), [], "nor the folder left's error, write or deleted branch");
+  // The same state on its own folder is drawn, so the checks above can fail.
   found(log, "/a");
   log.fixed = { folder: "/a", on: null }; log.context = log.contextKey();
-  assert.ok(draw(log).has("log-commit-0"), "the folder's own commits are drawn");
+  seen = draw(log);
+  assert.ok(seen.has("log-commit-0"), "the folder's own commits are drawn");
+  assert.deepEqual(["branch-tree-wait", "log-details-notice"].filter((id) => seen.has(id)), [], "its tree and its commit in Commit details");
+  assert.deepEqual(has(seen, ["log-error", "log-progress", "log-deleted"]), [], "its error, write and deleted branch");
 }
 
-// A narrow column: the toolbar's buttons keep their room, the filter row takes what is
-// left. 600px inside the card with the Branch tree shown leaves the Commit list 375px.
+// The first frame after a move is a waiting like any other: with A's commit picked, the
+// list limited to A's branch, a search and a path filter set and a merge in progress in A, B's first frame
+// draws none of them and takes no Cherry-Pick press or tree key. The panel follows the
+// focused pane, which here shows no folder: B.
+{
+  const log = panel({ view: "log" });
+  found(log, "/a");
+  const left = JSON.stringify(["/a", null]);
+  log.list.read = true;
+  log.list.add({ commits: [COMMIT] }, true);
+  log.select(COMMIT.hash, cx);
+  log.branch = "feature-a";
+  log.filters.values.text = "fix"; log.filters.search.set_value("fix"); log.filters.values.path = "src";
+  widgetOn(log, left, "feature-a", { kind: "merge", branch: "feature-a", conflicts: [] });
+  log.context = left;
+  let seen = draw(log);
+  assert.equal(log.picks.picked.size, 1, "A's commit is still picked when B is first drawn");
+  assert.deepEqual(WIDGET.filter((id) => seen.has(id)), [], "B's first frame: no widget face, no Continue or Abort");
+  assert.ok(!pressable("log-cherry-pick"), "B's first frame: Cherry-Pick takes no press");
+  assert.ok(!keyed.has("log-branch-list"), "B's first frame: the Branch tree takes no keys");
+  assert.deepEqual(texts.filter((s) => ["feature-a", "fix", "src"].includes(s)), [], "B's first frame: neither A's branch limit, its search nor its Path filter");
+  // The same state on A's own folder is drawn, so the checks above can fail.
+  log.context = log.contextKey(); log.widget.context = log.context;
+  seen = draw(log);
+  assert.deepEqual(has(seen, WIDGET), [], "on A: the widget's face with Continue and Abort");
+  assert.ok(pressable("log-cherry-pick") && keyed.has("log-branch-list"), "on A: Cherry-Pick and the tree's keys");
+  assert.ok(texts.includes("feature-a") && texts.includes("src"), "on A: the Branch and Path filters' values");
+}
+
+// While waiting, only the commands that act on no row, pick or repository run.
+{
+  const log = panel({ view: "log", folder: "/b" });
+  const routed = [];
+  log.branches.command = (name) => routed.push(name);
+  for (const name of ["branches-checkout", "branches-toggle", "branches-collapse-all"]) log.route(name, cx);
+  assert.deepEqual(routed, ["branches-collapse-all"], "waiting: a row's command does nothing");
+  found(log, "/b");
+  log.route("branches-toggle", cx);
+  assert.deepEqual(routed, ["branches-collapse-all", "branches-toggle"], "found: it runs");
+}
+
+// A narrow column: the toolbar's buttons keep their room, the VCS widget takes at most what
+// they leave, the filter row the rest. 600px inside the card with the Branch tree shown
+// leaves the Commit list 375px. Found, the widget shows a long branch name.
 for (const state of ["waiting", "found"]) {
   const log = panel({ view: "log" });
-  if (state === "found") found(log, "/a");
+  if (state === "found") { found(log, "/a"); widgetOn(log, log.context, "feature/a-branch-name-much-wider-than-the-column-has-room-for"); }
   log.width = 600;
   const seen = draw(log), c = log.columns();
   const buttons = ["log-graph-options", "log-refresh", "log-fetch", "log-cherry-pick", "log-display-options", "log-go-to-hash", "log-hide"].filter((id) => seen.has(id));
   assert.ok(c.showBranches && buttons.includes("log-hide"), `narrow, ${state}: the Branch tree and Hide shown`);
-  const need = 6 * 2 + mins.get("log-filter-box") + buttons.length * (24 + 2);
-  assert.ok(need <= c.list, `narrow, ${state}: the filter row's least width and ${buttons.length} buttons need ${need}px of ${c.list}`);
+  assert.ok(seen.has("log-vcs-widget") && (state === "waiting" || seen.has("vcs-widget")), `narrow, ${state}: the widget's slot, and once found its face`);
+  const need = 6 * 2 + maxes.get("log-vcs-widget") + 2 + mins.get("log-filter-box") + buttons.length * (24 + 2);
+  assert.ok(need <= c.list, `narrow, ${state}: the widget's widest, the filter row's least width and ${buttons.length} buttons need ${need}px of ${c.list}`);
 }
 
-// Collapse All pressed while the panel looks for the repository holds on the first tree; a
-// repository after another one starts unfolded.
+// Collapse All pressed while the panel looks for the repository holds on the first tree,
+// through a settings change that reloads the tree meanwhile; a repository after another
+// one starts unfolded, and so does another folder.
 {
   const log = panel({ view: "log", folder: "/b" });
+  log.context = log.contextKey();
+  log.branches.reload(cx); // the move to /b: setRepo(null) reloads the tree with no repository
   log.branches.collapseAll(cx);
+  log.branches.useSettings({ ...log.branches.settings, mine: true }, cx);
   found(log, "/b");
   log.branches.reload(cx);
-  assert.deepEqual([...log.branches.collapsed].sort(), ["local", "remote", "tags"], "folded while looking, folded once found");
+  assert.deepEqual([...log.branches.collapsed].sort(), ["local", "remote", "tags"], "folded while looking, through Show My Branches, folded once found");
   log.repo = { git: ANY, root: "/c", on: null, folder: "/c" };
   log.branches.reload(cx);
   assert.equal(log.branches.collapsed.size, 0, "another repository starts unfolded");
+  log.branches.collapseAll(cx);
+  log.repo = null; log.context = JSON.stringify(["/d", null]);
+  log.branches.reload(cx);
+  assert.equal(log.branches.collapsed.size, 0, "another folder starts unfolded");
 }
 
 // A move to a folder with nothing remembered is drawn at once: the folder left's commits

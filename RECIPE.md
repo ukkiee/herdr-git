@@ -254,13 +254,19 @@ and the notice: `<folder> is not in a git repository.` or `<folder> no longer ex
 While the panel looks for the folder's repository (from its first frame, and on a folder
 moved to that it doesn't remember) the three columns stand as they will once it is found:
 the Branch tree's and the Commit list's skeletons, `Select commit to view changes` in
-Commit details, both filter rows at half opacity, taking no presses or typing (the two
-boxes show their text without a caret) and showing no tooltips, and Fetch and Go to Hash
-off, with no hand or hover look over them. Refresh, Hide, Graph Options, Display Options
-and the Branch tree's Hide Git Branches, Show My Branches, settings, Expand All and
-Collapse All work: what they fold holds on the first tree. When that search can't reach
-git the columns stay empty under the error strip. The first frame on any folder moved to
-is drawn so too, with none of the folder left's commits, branches or strips, also on a
+Commit details, both filter rows at half opacity, taking no presses or typing and showing
+no tooltips, hand or hover look, and Fetch and Go to Hash off. Nothing
+of a repository shows or acts then: the filter row shows no values (its buttons their
+names, the search box its placeholder; the Branch tree's filter keeps its own text,
+without a caret), no commit is picked (Cherry-Pick off), the VCS widget's place in the
+toolbar is empty, the Branch tree takes no keys, and of the commands only `refresh`,
+`focus`, `log-focus`, `branches-focus`, `details-focus`, `branches-expand-all` and
+`branches-collapse-all` run. Refresh, Hide, Graph Options, Display Options and the Branch
+tree's Hide Git Branches, Show My Branches, settings, Expand All and Collapse All work:
+what they fold holds on the first tree, a settings change meanwhile included. When that
+search can't reach git the columns stay empty under the error strip. The first frame on
+any folder moved to is such a wait too, showing nothing the folder left showed (its
+commits, branches, picks, branch limit, filter values, widget or strips), also on a
 folder the panel remembers: its view comes with the next frame.
 
 **Branch tree** (12.5px text):
@@ -300,8 +306,9 @@ folder the panel remembers: its view comes with the next frame.
 **Commit list** (the middle column):
 
 - **Toolbar**, 34px, holding the **filter row** (below), then Refresh, Fetch (`fetch`),
-  and Hide (`x`). The buttons keep their width in a narrow column: the filter row keeps
-  420px of what they leave, all of it when that is less.
+  and Hide (`x`). The buttons keep their width in a narrow column: the VCS widget, where
+  the toolbar has it, takes at most 260px of what they leave, and the filter row keeps
+  420px of the rest, all of it when that is less.
 - **Progress bar**, at the Log panel's bottom while a write runs on this repository: the
   write's label, the panel's own (`Fetching…`, `Checking out…`, `Creating branch…`,
   `Deleting…`) or another screen's (`Committing…`, `Pushing…`), over a bar sliding back
@@ -1062,7 +1069,7 @@ Diff popup changes nothing: they follow what had the focus under it.
   - Click a group or folder: folds it. Typing in the filter shows matching names
     (anywhere in the name, any case) with everything unfolded.
   - Keys (after a click): ↑ ↓ PageUp PageDown Home End move the cursor, ← folds or goes up,
-    → unfolds, Enter does what a click does.
+    → unfolds, Enter does what a click does. None while the panel looks for its repository.
   - Right-click: Checkout (disabled on the current branch), New Branch from '…'…, Delete
     (local, not current).
   - **Checkout**: a local branch switches. A remote branch `origin/x` switches to local
@@ -1834,7 +1841,7 @@ description of its rows, `skeleton.js`, or none for the plain shape; `size`, a
 `skeletonSize(id)` the screen keeps, one per list, where the list remembers its measured
 height; anything else is an error), `skeletonSize` (from `skeleton.js`), `faded(id, el)`
 (`el` at half opacity under a cover, element id `id`, that stops left and right presses:
-what waits for its screen's repository, drawn without its tooltips), `heldText(state,
+what waits for its screen's repository, drawn without its tooltips), `heldText(value,
 placeholder, t, size)` (an input's text, or its placeholder, as plain text: a faded field
 takes no keys), `TOOLBAR_PAD`, `TOOLBAR_GAP`, `ICON_BUTTON` (a toolbar's padding and gap and an
 `iconButton`'s size, for a screen sharing a toolbar's width out), `notRepository`, `errorStrip`, `scrollText`, `dialogFrame`, `close`,
@@ -2034,7 +2041,8 @@ A command that changes a repository runs only where it can't reach the person's 
 work: in a copy opened with `props.folder` (a dialog: opened from one, `chosen`), or for
 a repository with `git config --local gittools.scripted true` (`scriptedRepo`, asked
 when the command arrives). Elsewhere it does nothing. Commands that only move, fold,
-filter or read run everywhere.
+filter or read run everywhere, but not in a Log panel looking for its repository (see
+its waiting paragraph).
 
 - `refresh`: Commit panel, Log panel, Diff tab, Push dialog. `focus`: Commit panel,
   Rollback dialog, Diff tab, Log panel (Herdr sends it only to a mod whose `mod.json`
@@ -4406,8 +4414,11 @@ and `b.txt` and a new file `c.txt`)
      tree fills in without another click.
 274. With the Log panel shown, move the focused tab to a repository the panel hasn't shown
      (`cd` there): from the first frame there it shows the three columns with their
-     skeletons and none of the folder left's commits, and the columns don't move when the
-     commits come. At 600px inside the card, with the Branch tree shown, Hide is whole
-     while the panel looks and once it has found the repository.
+     skeletons and none of the folder left's commits, picks, branch limit or filter
+     values, and the columns don't move when the commits come. Where the toolbar has the
+     VCS widget, a merge left in progress in the folder left shows no Continue or Abort on
+     the first frame. At 600px inside the card, with the Branch tree shown, Hide is whole
+     while the panel looks and once it has found the repository, the widget on a long
+     branch name included.
      In the round trip of 273 the panel shows the three columns from its first frame. On a
      folder outside any repository it ends on the toolbar and the notice.

@@ -741,19 +741,18 @@ export function progressBar(id, t, { label, title, state }) {
 // faded(id, el) → `el` drawn before its screen has found the repository it would act on:
 // at half opacity, under a cover (element id `id`) that stops left and right presses, so
 // nothing in it acts on no repository or on the one left. The cover doesn't stop hovers:
-// draw `el` without its tooltips, hands and hover looks (iconButton's `inert`). Nor keys: an Input in `el` keeps the keyboard it has, and
-// a Tab can still reach it, so draw its text instead (heldText). Size the returned element
-// as `el` would be sized.
+// draw `el` without its tooltips, hands and hover looks (iconButton's `inert`). Nor keys:
+// an Input in `el` keeps the keyboard it has, and a Tab can still reach it, so draw its
+// text instead (heldText). Size the returned element as `el` would be sized.
 export function faded(id, el) {
   return div().relative().child(el.opacity(0.5))
     .child(div().id(id).absolute().inset_0().on_mouse_down("left", stop).on_mouse_down("right", stop));
 }
 
-// heldText(state, placeholder, t, size) → an InputState's text as plain text, for a field
-// drawn faded: no caret, no keys, so its change and submit don't fire. The placeholder
-// when it is empty, as the Input draws it.
-export function heldText(state, placeholder, t, size) {
-  const value = state.value();
+// heldText(value, placeholder, t, size) → an input's text as plain text, for a field drawn
+// faded: no caret, no keys, so its change and submit don't fire. The placeholder when
+// `value` is empty, as the Input draws it.
+export function heldText(value, placeholder, t, size) {
   return div().flex_1().min_w(0).truncate().text_size(size).text_color(value ? t.foreground : t.muted).child(value || placeholder);
 }
 

@@ -633,23 +633,24 @@ export default class LogFilters {
       .child(div().px(8).pb(3).text_size(11).text_color(t.dim).child(this.host.t("log.pathHint")));
   }
 
-  // One filter's button, with its popup. value: what is in force, "" when nothing.
+  // One filter's button, with its popup. value: what is in force, "" when nothing (always
+  // while waiting: render).
   // tip: the tooltip's text after the label, when the value is only a summary.
   filter(name, label, value, content, t, narrow, tip = value) {
-    const open = this.open === name, set = Boolean(value), waiting = this.host.frame.waiting;
+    const waiting = this.host.frame.waiting, open = this.open === name && !waiting, set = Boolean(value);
     const chip = h_flex().id(`log-filter-${name}`).h(24).flex_none().pl(7).pr(set ? 4 : 5).gap(3).items_center().rounded(5).text_size(12)
       .text_color(set ? t.foreground : t.muted)
       // Faded while waiting: no hand and no hover look over the cover (ui.js faded).
       .when(!waiting, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)))
       .when(open || set, (el) => el.bg(t.selected))
       // A long value is cut short in the button: the tooltip has all of it.
-      .when(set && !open && !waiting, (el) => tipOn(el, `${label}: ${tip}`))
+      .when(set && !open, (el) => tipOn(el, `${label}: ${tip}`))
       .when(set && !narrow, (el) => el.child(div().flex_none().text_color(t.muted).child(`${label}:`)))
       .child(div().max_w(narrow ? 84 : 150).truncate().child(set ? value : label))
       .when(!set, (el) => el.child(uiGlyph("dropdown", { dark: darkLook(t.background) })));
     return h_flex().flex_none().items_center()
       // Closed while waiting: its rows may still be the repository left's.
-      .child(Popover.new(`log-filter-${name}-popup`).open(open && !waiting)
+      .child(Popover.new(`log-filter-${name}-popup`).open(open)
         .on_open_change((opened, cx) => {
           if (opened) this.show(name, cx);
           else if (name === "user" && this.open === name && !this.userClosing()) this.refocusUser(cx);
@@ -658,15 +659,17 @@ export default class LogFilters {
         .trigger(chip)
         .content(content))
       // Beside the trigger, not inside it: a press on the x must not open the popup.
-      .when(set, (el) => el.child(iconButton(`log-filter-${name}-clear`, "x", t, { title: waiting ? undefined : this.host.t("log.clearFilter", { label }), size: 18, inert: waiting, onClick: (_e, cx) => this.clear(name, cx) })));
+      .when(set, (el) => el.child(iconButton(`log-filter-${name}-clear`, "x", t, { title: this.host.t("log.clearFilter", { label }), size: 18, onClick: (_e, cx) => this.clear(name, cx) })));
   }
 
   // While the panel still looks for its repository (log-frame.js) the row stands faded and
-  // takes no presses or keys, without tooltips: its popups would read no repository, and a
-  // value set here would go to whichever one is found. The search box shows its text then
-  // (ui.js heldText).
+  // empty, and takes no presses or keys, without tooltips: its popups would read no
+  // repository, and a value set here would go to whichever one is found. No value shows
+  // then, the Branch filter's included: they are the repository left's, gone when another
+  // one is found (follow), and a move's first frame still holds them. The search box is its
+  // placeholder (ui.js heldText).
   render(cx) {
-    const { host } = this, t = theme(), v = this.values, tr = host.t, waiting = host.frame.waiting;
+    const { host } = this, t = theme(), tr = host.t, waiting = host.frame.waiting, v = waiting ? EMPTY : this.values;
     const said = (title) => (waiting ? undefined : title);
     this.follow(cx);
     // Not here: render may not make the redraw new inputs need. A timer the host refuses
@@ -678,14 +681,14 @@ export default class LogFilters {
         .border_color(this.focused === "search" && !waiting ? t.accent : t.input).bg(t.background)
         .when(!waiting, (el) => el.cursor_text()).on_mouse_down("left", stop)
         .child(uiGlyph("search").text_color(t.dim))
-        .child(waiting ? heldText(this.search, tr("log.textOrHash"), t, 12) : Input.new(this.search).flex_1().min_w(0).h_full().text_size(12).text_color(t.foreground))
+        .child(waiting ? heldText("", tr("log.textOrHash"), t, 12) : Input.new(this.search).flex_1().min_w(0).h_full().text_size(12).text_color(t.foreground))
         .child(iconButton("log-search-regex", "regex", t, { title: said(tr("log.regex")), size: 20, active: v.regex, inert: waiting, onClick: (_e, cx) => this.toggle("regex", cx) }))
         .child(iconButton("log-search-case", "case-sensitive", t, { title: said(tr("log.matchCase")), size: 20, active: v.matchCase, inert: waiting, onClick: (_e, cx) => this.toggle("matchCase", cx) })))
-      .child(this.filter("branch", tr("log.branch"), host.branch ?? "", this.branchPopup(t), t, narrow))
-      .child(this.filter("user", host.t("filters.user"), this.userValue(), this.userPopup(t), t, narrow, v.users.map((e) => this.entryLabel(e)).join(", ")))
+      .child(this.filter("branch", tr("log.branch"), waiting ? "" : host.branch ?? "", this.branchPopup(t), t, narrow))
+      .child(this.filter("user", host.t("filters.user"), waiting ? "" : this.userValue(), this.userPopup(t), t, narrow, v.users.map((e) => this.entryLabel(e)).join(", ")))
       .child(this.filter("date", tr("log.date"), dateText(tr, v), this.datePopup(t), t, narrow))
       .child(this.filter("path", tr("log.path"), v.path, this.pathPopup(t), t, narrow))
-      .when(this.any(), (el) => el.child(iconButton("log-filter-clear", "filter-x", t, { title: said(tr("log.clearAllFilters")), inert: waiting, onClick: (_e, cx) => this.clearAll(cx) })));
+      .when(!waiting && this.any(), (el) => el.child(iconButton("log-filter-clear", "filter-x", t, { title: tr("log.clearAllFilters"), onClick: (_e, cx) => this.clearAll(cx) })));
     return waiting ? faded("log-filters-wait", row).size_full().min_w(0) : row;
   }
 }

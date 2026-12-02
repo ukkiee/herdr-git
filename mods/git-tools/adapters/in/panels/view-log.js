@@ -256,7 +256,11 @@ export default class LogView {
     this.widget = new VcsWidget();
     this.widget.init(this, { who: "ui.logPanel" });
     this.loadOptions(cx);
-    this.refresh(cx);
+    // The first read starts from a timer: a git call made from a task init starts, after
+    // its first await and before the first draw, has been seen to get no answer at all in a
+    // copy started by switching back to the layout (docs/herdr-mod-platform.md). render's
+    // catchUp finds the folder taken up by then and reads nothing more.
+    cx.timer.after(0, (cx) => this.refresh(cx));
     // A Log tab just opened has been seen to get no answer to its first reads: once, a
     // little later, what is still unread is read again.
     cx.timer.after(FIRST_LOOK, (cx) => this.firstLook(cx));

@@ -162,7 +162,7 @@ mods/git-tools/
   `sentence(t, …)`. 문구 표와 `i18n.js`는 herdr를 모르는 순수 코드라 core에 있어도 의존 방향이 깨지지 않는다.
 - **테스트는 모듈 옆에 있다.** `x.test.mjs`는 `x.js`와 같은 폴더다. 여러 파일을 보는 테스트는 그것이 보는
   쪽에 둔다: 패널 소스를 읽는 `commit-move.test.mjs`·`commit-press.test.mjs`는 `adapters/in/panels`,
-  화면 전체를 훑는 `screen-fields.test.mjs`·`space-tab-reads.test.mjs`·`tab-storage.test.mjs`·`ui-ids.test.mjs`는
+  화면 전체를 훑는 `first-reads.test.mjs`·`screen-fields.test.mjs`·`tab-storage.test.mjs`·`ui-ids.test.mjs`는
   `adapters/in/shared`, `git-operation-*.test.mjs`·`git-rewrite-fixup.test.mjs`는 `core/app`. 설치는
   테스트를 복사하지 않는다(아래 "설치와 레이아웃").
 
@@ -1572,7 +1572,7 @@ mods/git-tools`가 통과한다(그 명령이 없으면 skip으로 적는다). `
   화면들은 첫 읽기를 타이머(`cx.timer.after(0)`)에서 시작하고, 6초 뒤에도 한 번도 읽지 못했으면 한 번 다시
   읽는다(`FIRST_LOOK`). 읽는 중 표시는 `readTurns`라 답 없는 읽기가 새로고침을 막지 않고, 늦게 온 옛 답은
   먼저 보인 새 답을 덮지 않는다. 새로고침이 없는 리비전의 저장소 탭은 트리를 한 번 보이면 뒤에 온 답을
-  버려, 사람이 연 폴더를 다시 접지 않는다. `space-tab-reads.test.mjs`가 소스에서 `init`의 `this.load(`가 모두
+  버려, 사람이 연 폴더를 다시 접지 않는다. `first-reads.test.mjs`가 소스에서 `init`의 `this.load(`가 모두
   타이머 안에 있는지, `cx.timer.after(0)`과 `FIRST_LOOK` 타이머가 읽는지, `readTurns`로 읽기 순번을 받는지
   본다. 동작 자체는 node로 잡을
   이음매가 없어 실제 창에서 확인한다. 타이머에서 시작한 첫 읽기마저 답을 잃는 다른 계기가 있으면 그 탭은

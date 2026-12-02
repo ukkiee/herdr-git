@@ -1567,7 +1567,7 @@ out adapters (`makeGit`, the locks, the bus) directly; an out adapter never impo
 screen. A file's name is unique across the folders, so the rest of this brief names files
 alone. Every `*.test.mjs` sits beside the module it tests; one that reads several
 files sits with them (`commit-move`, `commit-press` in `adapters/in/panels/`;
-`screen-fields`, `space-tab-reads`, `tab-storage`, `ui-ids` in `adapters/in/shared/`).
+`first-reads`, `screen-fields`, `tab-storage`, `ui-ids` in `adapters/in/shared/`).
 
 ```text
 mods/git-tools/

@@ -1,8 +1,11 @@
-// node space-tab-reads.test.mjs: the screens openSpaceTab opens read in a way that survives
-// being opened in place of the tab before (no app, no git). space-tabs.js opens the new tab
-// and closes the old one; in the new tab's copy, the first read init starts directly gets no
-// answer and its clock never rings (docs/herdr-mod-platform.md), while one started from a
-// timer answers. So each such screen
+// node first-reads.test.mjs: the screens that read as they open start that read where it
+// gets an answer (no app, no git). In some new copies, a read init starts directly gets no
+// answer and its clock never rings, while one started from a timer answers
+// (docs/herdr-mod-platform.md): a tab space-tabs.js opens in place of the one before (it
+// opens the new tab and closes the old one), and every panel of the git-tools layout when
+// that layout is switched back to.
+//
+// Each screen openSpaceTab opens
 // - starts no read straight from init: every `this.load(` in init sits inside a
 //   `cx.timer.after(…)` call,
 // - starts its first read from `cx.timer.after(0, …)`: without it the tab shows its
@@ -13,6 +16,10 @@
 //   would keep Refresh from doing anything.
 // Only the screen class is held to it (the file's default export): a file may hold other
 // screens that open their own tabs (openTab).
+//
+// Each panel (adapters/in/panels/view-*.js) whose init reads (calls a refresh) does so only
+// from timers, one of them at 0: without it the panel shows its skeleton until its
+// FIRST_LOOK read after such a switch, or for good where it has none.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -130,4 +137,48 @@ assert.ok(files.length >= 5, `space tab screens: ${files}`);
 const problems = files.flatMap((name) => readProblems(screenClass(readFileSync(modFiles.get(name), "utf8"))).map((p) => `${name}: ${p}`));
 assert.deepEqual(problems, []);
 
-console.log(`space-tab-reads: ok (${files.length} screens)`);
+// What a panel class does wrong, as short reasons; none for a panel whose init reads nothing.
+export function panelProblems(classText) {
+  const init = lines(initBody(classText)).join("\n");
+  const refreshes = (text) => /\brefresh\(/.test(text);
+  if (!refreshes(init)) return [];
+  const timers = timerCalls(init);
+  const outside = timers.reduceRight((text, t) => text.slice(0, t.from) + text.slice(t.to), init);
+  const out = [];
+  if (refreshes(outside)) out.push("init reads directly");
+  if (!timers.some((t) => t.kind === "after" && t.delay === "0" && refreshes(t.call))) out.push("no first read at timer 0");
+  return out;
+}
+
+// The panel checks themselves.
+{
+  const good = [
+    "export default class P {",
+    "  init(p, cx) {",
+    "    this.widget.init(this);",
+    "    // this.refresh(cx) in a comment is fine",
+    "    cx.timer.after(0, (cx) => this.widget.refresh(cx));",
+    "    cx.timer.every(POLL, (cx) => this.widget.refresh(cx));",
+    "  }",
+    "}",
+  ].join("\n");
+  assert.deepEqual(panelProblems(screenClass(`\n${good}\n`)), []);
+  const direct = good.replace("cx.timer.after(0, (cx) => this.widget.refresh(cx));", "this.widget.refresh(cx);");
+  assert.notEqual(direct, good);
+  assert.deepEqual(panelProblems(screenClass(`\n${direct}\n`)), ["init reads directly", "no first read at timer 0"]);
+  // Only the poll reads: the panel waits a whole POLL for its first look.
+  const polled = good.replace("    cx.timer.after(0, (cx) => this.widget.refresh(cx));\n", "");
+  assert.notEqual(polled, good);
+  assert.deepEqual(panelProblems(screenClass(`\n${polled}\n`)), ["no first read at timer 0"]);
+  assert.deepEqual(panelProblems(screenClass("\nexport default class B {\n  init() {}\n}\n")), []);
+}
+
+// The panels: every view-*.js in adapters/in/panels/.
+const panels = modPaths.filter((p) => /(^|\/)panels\/view-[^/]+\.js$/.test(p)).map((p) => basename(p)).sort();
+const reading = panels.filter((name) => /\brefresh\(/.test(lines(initBody(screenClass(readFileSync(modFiles.get(name), "utf8")))).join("\n")));
+// Four today (Log, Commit, Files, the VCS widget block); none may slip out unseen.
+assert.ok(reading.length >= 4, `panels that read as they open: ${reading}`);
+const panelErrors = panels.flatMap((name) => panelProblems(screenClass(readFileSync(modFiles.get(name), "utf8"))).map((p) => `${name}: ${p}`));
+assert.deepEqual(panelErrors, []);
+
+console.log(`first-reads: ok (${files.length} space tab screens, ${reading.length} panels)`);

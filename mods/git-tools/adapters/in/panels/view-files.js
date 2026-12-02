@@ -73,7 +73,12 @@ export default class FilesView {
     // mod isn't "focusable", so Herdr never hands it over.
     this.handle = cx.focus_handle();
     this.makeInput("");
-    this.refresh(cx);
+    // The folder is taken up now, so the first frame shows its skeleton, and read from a
+    // timer: a host call made from a task init starts, after its first await and before the
+    // first draw, has been seen to get no answer at all in a copy started by switching back
+    // to the layout (docs/herdr-mod-platform.md), and this panel's reads have no clock.
+    this.enter(cx);
+    cx.timer.after(0, (cx) => this.refresh(cx));
     // The watch misses things (a remote space has none at all), so the timer stays on.
     cx.timer.every(POLL, (cx) => this.refresh(cx));
   }

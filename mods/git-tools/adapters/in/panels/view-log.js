@@ -307,7 +307,7 @@ export default class LogView {
     this.firstDraws = null;
   }
 
-  where() { return this.fixed ?? location(); }
+  where() { return this.fixed ?? this.here ?? location(); }
   contextKey() { const { folder, on } = this.where(); return JSON.stringify([folder, on]); }
   // Another folder than the one taken up, and not one inside the repository shown
   // (log-frame.js inRepo): what the panel holds is not that folder's.
@@ -1025,7 +1025,15 @@ export default class LogView {
     });
   }
 
+  // One look at where the panel is for the whole frame: location() reads every space, tab
+  // and pane, the frame asks through `frame` and the parts many times, and Herdr cuts a
+  // render off at about 50 ms. Kept only while render runs; anything later asks again.
   render(cx) {
+    this.here = this.fixed ? null : location();
+    try { return this.draw(cx); } finally { this.here = null; }
+  }
+
+  draw(cx) {
     this.catchUp(cx);
     // A folder moved to that refresh hasn't taken up yet (catchUp's timer does): this frame
     // shows it waiting already, with none of the folder left's rows (log-frame.js). A cd

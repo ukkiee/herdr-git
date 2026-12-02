@@ -60,13 +60,14 @@ function inputState({ value = "" } = {}) {
 }
 const never = () => new Promise(() => {});
 let SETTINGS = {}; // what herdr's settings() gives: a test sets the zoom
+let looked = 0; // calls to herdr's spaces(): each location() reads it
 const FAKES = {
   "gpui-kit": { div: element, svg: element, image: element, list: element, View: class {} },
   "gpui-base": { h_flex: element, v_flex: element, InputState: { new: inputState }, Input: { new: (state) => { inputs.push(state); return element(); } } },
   herdr: {
     theme: () => new Proxy({}, { get: () => "#808080" }),
     props: () => ({ view: "log" }), settings: () => SETTINGS, shared: () => null,
-    spaces: () => [], panes: () => [], focused: () => null, layout: () => null,
+    spaces: () => { looked++; return []; }, panes: () => [], focused: () => null, layout: () => null,
     exec: never, run: never, readTextFile: never, writeTextFile: never, appHome: never, home: never,
     pickFolder: never, watchFolder: never, notify: () => {}, setShared: () => {},
     openOverlay: () => {}, closeOverlay: () => {}, nextCommand: () => null,
@@ -222,6 +223,20 @@ for (const props of [{ view: "log" }, { view: "log", folder: "/somewhere" }]) {
   assert.deepEqual(has(seen, WIDGET), [], "on A: the widget's face with Continue and Abort");
   assert.ok(pressable("log-cherry-pick") && keyed.has("log-branch-list"), "on A: Cherry-Pick and the tree's keys");
   assert.ok(texts.includes("feature-a") && texts.includes("src"), "on A: the Branch and Path filters' values");
+}
+
+// One frame reads where the panel is once (location() reads every space, tab and pane,
+// and Herdr cuts a render off at about 50 ms), however often the parts ask through frame.
+{
+  const log = panel({ view: "log" });
+  log.fixed = null;
+  found(log, "/a");
+  log.list.read = true;
+  log.list.add({ commits: [COMMIT] }, true);
+  log.branches.read = true;
+  looked = 0;
+  draw(log);
+  assert.ok(looked > 0 && looked <= 2, `one frame reads where the panel is at most twice (the VCS widget's own look included), not ${looked} times`);
 }
 
 // A cd below the repository shown is no move: the panel follows the terminal's folder, and

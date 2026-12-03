@@ -1,4 +1,5 @@
 // node icon-theme.test.mjs: file and folder names → Icon theme paths (no app, no git).
+import "../../../../../tools/test-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";

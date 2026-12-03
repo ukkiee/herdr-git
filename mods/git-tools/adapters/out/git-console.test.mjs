@@ -1,5 +1,6 @@
 // node git-console.test.mjs: the Git console's record lines, the log file's limit, two
 // copies writing the same file, and the record of a real push a hook refused (no app needed).
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";

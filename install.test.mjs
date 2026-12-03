@@ -1,6 +1,7 @@
 // node install.test.mjs: install.mjs against a stand-in app home and a stand-in herdr-app,
 // in temporary folders only: the order of its steps, where it stops having changed
 // nothing, how it copies the mod and how it adds keys.
+import "./tools/test-env.mjs";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import { mkdtempSync, realpathSync } from "node:fs";

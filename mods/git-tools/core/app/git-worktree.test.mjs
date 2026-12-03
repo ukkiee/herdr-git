@@ -2,6 +2,7 @@
 // another worktree has checked out, the location) and Checkout Tag or Revision, against
 // throwaway repositories whose remote is a local bare repository (no app, no network).
 // Every check reads the repositories back with git.
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";

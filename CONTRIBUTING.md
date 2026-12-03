@@ -74,6 +74,11 @@ The docs say more:
   and read the repository's state back with git (the files in commits, the index, the working
   tree, refs, remotes), not which git commands ran. The exception is the rule that a bare
   `--force` is never built: its test records the arguments git runs with.
+- A test that starts a program (it imports `node:child_process`) imports
+  `tools/test-env.mjs` before anything else. It takes out of the test's environment the
+  variables a git hook sets (`GIT_DIR`, `GIT_INDEX_FILE`, …), so a test run from a hook
+  writes only to its own temporary repositories. `tools/test-env.test.mjs` fails a test
+  that doesn't.
 - CI runs the lint and `bun tools/check.mjs` on every push to `main` and every pull request,
   then `node layout.test.mjs` and `node install.test.mjs`: people install with `node`, so
   the install side has to pass under node too.

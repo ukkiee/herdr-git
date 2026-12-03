@@ -1,6 +1,7 @@
 // node git-operation.test.mjs: reading the operation in progress, Continue, Abort and Skip
 // against throwaway repositories (no app needed). Each operation is started with plain git,
 // the way a terminal would, and every check reads the repository back with git.
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";

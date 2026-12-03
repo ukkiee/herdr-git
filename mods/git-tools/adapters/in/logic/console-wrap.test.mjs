@@ -1,4 +1,5 @@
 // bun console-wrap.test.mjs: the console's soft wrap, cut by columns.
+import "../../../../../tools/test-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";

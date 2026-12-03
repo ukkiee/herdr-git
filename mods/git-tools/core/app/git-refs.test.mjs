@@ -1,6 +1,7 @@
 // node git-refs.test.mjs: new tag, branch rename, remote edit and remove, tag push,
 // against throwaway repositories whose remote is a local bare repository (no app, no
 // network). Every check reads the repositories back with git.
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";

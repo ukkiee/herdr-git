@@ -1,6 +1,7 @@
 // node git-compare.test.mjs: comparing branches, the working tree and versions, and
 // taking a file from a revision, against throwaway repositories (no app needed). Each
 // case reads the repository again with git itself.
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

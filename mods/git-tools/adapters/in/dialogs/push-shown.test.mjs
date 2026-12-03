@@ -5,6 +5,7 @@
 // drawn: no text, tooltip or note in it holds the password, the URL's host still shows, and
 // the plan keeps the URL as git gave it (Push compares it with the plan read before pushing).
 // A plan Push can run is drawn too, idle and while git push runs.
+import "../../../../../tools/test-env.mjs";
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -20,11 +21,8 @@ if (typeof Bun === "undefined") {
 const here = dirname(fileURLToPath(import.meta.url));
 const MOD = join(here, "../../..");
 
-// The person's own git config stays out, and so does a repository the caller's environment
-// names (GIT_DIR, GIT_INDEX_FILE, …, as a git hook sets them): the test behaves the same on
-// every machine and writes only to its own repository.
+// The person's own git config stays out: the test behaves the same on every machine.
 const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_ASKPASS: "", SSH_ASKPASS: "" };
-for (const name of execFileSync("git", ["rev-parse", "--local-env-vars"], { encoding: "utf8" }).split("\n").filter(Boolean)) delete env[name];
 // Same shape as herdr's exec: resolves with { code, stdout, stderr }, rejects when it can't start.
 const exec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject) => {
   execFile(cmd, args, { cwd, env }, (err, stdout, stderr) => {

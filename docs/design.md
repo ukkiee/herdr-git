@@ -1943,16 +1943,25 @@ Herdr는 mod를 QuickJS로 돌린다. JIT가 없고, 한 호출이 너무 오래
   그 URL)도 그 저장소의 커밋으로 만들어 넣고, 추적하지 않는 브랜치로, git push가 도는 동안으로도 그린다. 그린
   요소의 글과 툴팁 어디에도 비밀번호가 없고 호스트는 보이는지, ▾ 메뉴의 Force Push 툴팁이 될 글도 그런지,
   켜진 Push 툴팁(`pushTo`)과 아래 안내(`willTrack`, `pushingTo`)가 가린 URL로 그려지는지, 계획은 URL을 받은
-  그대로 두는지 본다. git은 호출자의 git 설정과 저장소 지정 환경 변수(`git rev-parse --local-env-vars`의
-  `GIT_DIR`, `GIT_INDEX_FILE` 등)를 빼고 돌려, 훅 안에서 돌려도 임시 저장소에만 쓴다. 잡는 실패: 대상 줄·계획
+  그대로 두는지 본다. git은 호출자의 git 설정을 빼고 돌린다. 잡는 실패: 대상 줄·계획
   오류·버튼 툴팁·안내 줄 가운데 한 곳이 원문을 그림, 가리려고 계획 값을 바꿔 Push 직전의 견주기가 어긋남.
 - **앱에서 눈으로만 볼 수 있는 것.** 그려진 모양과 색, 클릭·키·창의 동작, 창과 패널 사이의 요청,
   원격 space, 큰 저장소의 체감 속도, 한국어 문장이 자연스러운지. 이것들에는 자동 테스트가 없어서
   바꿀 때마다 사람이 다시 본다. 확인 절차는 RECIPE의 "Done when"에 있다.
 
+**훅 안에서 돌려도 자기 저장소에만:** 프로그램을 띄우는 테스트(`node:child_process`를 import하는 것)는 모두
+다른 무엇보다 먼저 `tools/test-env.mjs`를 import한다. 이 파일은 `git rev-parse --local-env-vars`가 꼽는 변수
+(`GIT_DIR`, `GIT_INDEX_FILE`, `GIT_WORK_TREE` 등)를 테스트 프로세스의 환경에서 지운다. git 훅은 이 변수를 건
+채 돌아, 그것을 물려받은 테스트는 임시 저장소 대신 훅의 저장소와 인덱스를 읽고 쓴다. 테스트가 git을 부르는
+길(env 없는 `execFile`, `process.env`를 복사한 env, mod의 git 실행기)이 여럿이라 부르는 자리마다 env를 넘기지
+않고 테스트 자신의 환경에서 뺀다. 한 호출에만 거는 값(임시 `GIT_INDEX_FILE`)은 그 뒤에도 그대로 걸린다.
+`tools/test-env.test.mjs`가 미끼 저장소를 `GIT_DIR`·`GIT_INDEX_FILE`·`GIT_WORK_TREE`로 건 채 커밋하는 작은
+테스트를 이 import와 함께, 없이 돌려 미끼가 그대로인지와 없으면 바뀌는지 보고, `node:child_process`를
+import하는 `*.test.mjs`마다 첫 import가 이 파일인지 본다.
+
 **전체 오프라인 검사:** `bun tools/check.mjs`가 한 번에 돌린다. 저장소의 `*.test.mjs`(루트의
 `layout.test.mjs`·`install.test.mjs`, `mods/git-tools`의 것 각각, `tools/`의 `gen-icon-theme.test.mjs`·
-`docs.test.mjs`)를 이 스크립트를 돌린 런타임으로 하나씩 돌려 모두 exit 0이고, `herdr-app check
+`docs.test.mjs`·`test-env.test.mjs`)를 이 스크립트를 돌린 런타임으로 하나씩 돌려 모두 exit 0이고, `herdr-app check
 mods/git-tools`가 통과한다(그 명령이 없으면 skip으로 적는다). `bun run check`는 그 앞에 린트
 (`bun run lint`)를 돌린다. 테스트는 node 내장 모듈(`node:assert/strict` 등)만 쓰므로 bun과 node 어느
 쪽으로도 돈다. `log-wait.test.mjs`, `console-view.test.mjs`, `push-shown.test.mjs`만 bun의 모듈 플러그인을 써서 node에서는 `skip: …`을 찍고 건너뛴다. CI는 린트와 전체 검사를 bun으로 돌린 뒤, 설치 쪽 테스트(`layout.test.mjs`,

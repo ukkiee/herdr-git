@@ -1,6 +1,7 @@
 // node git-changes.test.mjs: Revert Selected Changes and Cherry-Pick Selected Changes
 // (some files of a commit) against throwaway repositories (no app needed). Every check
 // reads the repository back with git.
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";

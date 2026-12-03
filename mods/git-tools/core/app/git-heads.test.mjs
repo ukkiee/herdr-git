@@ -2,6 +2,7 @@
 // commits to pull and to push, recent branches, tags) against throwaway repositories with
 // a local bare remote (no app needed). Each case moves the repository with plain git, the
 // way a terminal would, then reads it.
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";

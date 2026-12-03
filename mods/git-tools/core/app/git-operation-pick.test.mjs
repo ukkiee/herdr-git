@@ -2,6 +2,7 @@
 // requests, against throwaway repositories (no app needed). Every check reads the
 // repository back with git: the commits made, their messages and authors, what is left in
 // progress.
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -1,5 +1,6 @@
 // node git-commit.test.mjs: commit, lastMessage and headIsPushed against throwaway
 // repositories (no app needed). Every check reads the repository back with git.
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";

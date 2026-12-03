@@ -2,9 +2,10 @@
 // list's width, since the list draws every row at one fixed height. Widths are counted
 // in columns of the console's monospace font, never measured: a wide character (CJK,
 // fullwidth, an emoji drawn as a picture) counts two, everything else one. That errs wide
-// for the glyphs a fallback font draws, so a cut row ends a little early rather than past
-// the edge, where the row's clipping would hide it. A combining mark or a joined emoji
-// counts a column of its own though it draws none: errs wide too.
+// for the CJK glyphs a fallback font draws, so a cut row ends a little early rather than
+// past the edge, where the row's clipping would hide it. The macOS emoji font draws an emoji
+// about 2.2 columns wide, so a row of many can still lose its end. A combining mark or a
+// joined emoji counts a column of its own though it draws none: errs wide too.
 
 // The layout of a console row, in layout px, shared with view-console.js's drawRow.
 export const TEXT_SIZE = 12;
@@ -37,13 +38,14 @@ export function textColumns(text) {
   return NON_ASCII.test(s) ? 2 * s.length - s.replace(WIDE, "").length : s.length;
 }
 
-// What draws as one with the character before it, so a cut never falls before it: combining
-// marks, variation selectors, a zero width joiner (and the character after it), emoji skin
-// tones, tag characters, and the second of two regional indicators (a flag). Each piece is a
-// text of its own: a mark cut off draws alone. Grapheme rules in full need Intl.Segmenter,
-// which QuickJS lacks.
-// oxlint-disable-next-line no-misleading-character-class -- each mark is matched alone, never as a sequence
-const JOINS = /[\u0300-\u036f\u0483-\u0489\u0591-\u05bd\u0610-\u061a\u064b-\u065f\u0e31\u0e34-\u0e3a\u0e47-\u0e4e\u1ab0-\u1aff\u1dc0-\u1dff\u200c\u200d\u20d0-\u20ff\ufe00-\ufe0f\ufe20-\ufe2f]|\ud83c[\udffb-\udfff]|\udb40[\udc20-\udc7f]/y;
+// What draws as one with the character before it, so a cut never falls before it: a mark
+// (Unicode category M: combining marks, a kana's voiced mark, an Indic vowel sign, variation
+// selectors), a Hangul vowel or final consonant written apart from its syllable (NFD, as
+// macOS may name files), a zero width joiner or non-joiner (and the character after a
+// joiner), emoji skin tones, tag characters, and the second of two regional indicators (a
+// flag). Each piece is a text of its own: a mark cut off draws alone. Grapheme rules in full
+// need Intl.Segmenter, which QuickJS lacks.
+const JOINS = /\p{M}|[\u1160-\u11ff\ud7b0-\ud7ff]|\u200c|\u200d|[\u{1f3fb}-\u{1f3ff}]|[\u{e0020}-\u{e007f}]/uy;
 const FLAG = /\ud83c[\udde6-\uddff]/y;
 const at = (re, s, i) => { re.lastIndex = i; return re.test(s); };
 // Whether a drawn character starts at i of s (0 and the end always do).
@@ -161,8 +163,9 @@ export function wrapJob(rows, width, ...earlier) {
 
 // Gives a new job the pieces w cut of the rows both have → whether it gave any. A log read
 // again only grew at its end, or lost its oldest records (it keeps at most 512 KiB), whole:
-// so the first record of the job's rows is found in w by its id, and the last row w cut must
-// read the same where it moved to. The rows before that record (the day row a trimmed log
+// so the first record of the job's rows is found in w by its id, and every row w cut from
+// there must read the same where it moved to. Each is compared: a log edited by hand (a token
+// taken out of a line) keeps its records' ids, and a piece of the old text would show on. The rows before that record (the day row a trimmed log
 // starts with) are cut here. Shown whole again after a Clear All, the log starts with a
 // record w never had, and nothing is given.
 function carry(job, w) {
@@ -171,8 +174,8 @@ function carry(job, w) {
   let was = -1;
   for (let k = 0; k < w.next; k++) if (w.rows[k].id === rows[first].id) { was = k; break; }
   const moved = was - first, last = w.next - 1;
-  if (was < 0 || last - moved >= rows.length || !sameRow(w.rows[was], rows[first]) || !sameRow(w.rows[last], rows[last - moved])) return false;
-  job.byPlace = new Map(w.byPlace);
+  if (was < 0 || last - moved >= rows.length) return false;
+  for (let k = was; k <= last; k++) if (!sameRow(w.rows[k], rows[k - moved])) return false;
   job.shift = w.shift + moved;
   for (let i = 0; i < first; i++) cutRow(job, i);
   const k = firstOf(w, was);
@@ -236,6 +239,22 @@ export function wrapRows(rows, width) {
   const job = wrapJob(rows, width);
   wrapSome(job, Infinity);
   return { rows: job.shown, from: job.from, at: job.at, shift: 0 };
+}
+
+// recordAt(rows, i) → where row i of consoleRows' rows is: [the id of the command at or before
+// it, how many rows after that command it is], or [null, i] before the first command. A
+// record's rows are the same in every read, whatever came and went before it.
+export function recordAt(rows, i) {
+  for (let j = Math.min(i, rows.length - 1); j >= 0; j--) if (rows[j].kind === "command") return [rows[j].id, i - j];
+  return [null, i];
+}
+
+// rowAtRecord(rows, [id, n]) → the index in `rows` of that place (recordAt), or -1 when its
+// record isn't among them.
+export function rowAtRecord(rows, [id, n]) {
+  if (id === null) return n < rows.length ? n : -1;
+  const j = rows.findIndex((r) => r.kind === "command" && r.id === id);
+  return j < 0 || j + n >= rows.length ? -1 : j + n;
 }
 
 // rowOf(wrap, k) → the index in the wrap's rows of the row its piece k came from.

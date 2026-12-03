@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { wrapText, textColumns, lastSpace, wrapRows, wrapJob, wrapSome, wrapTurn, SLICE, ROW_COST, TURN, firstOf, pieceAt, rowOf, place, outputColumns, commandColumns, COLUMN, PAD, INDENT, GAP } from "./console-wrap.js";
+import { wrapText, textColumns, lastSpace, wrapRows, wrapJob, wrapSome, wrapTurn, SLICE, ROW_COST, TURN, firstOf, pieceAt, rowOf, recordAt, rowAtRecord, place, outputColumns, commandColumns, COLUMN, PAD, INDENT, GAP } from "./console-wrap.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -50,6 +50,12 @@ assert.deepEqual(wrapText("x👨‍👩‍👧y", 3), ["x", "👨‍👩‍👧"
 assert.deepEqual(wrapText("👍🏽👍🏽", 2), ["👍🏽", "👍🏽"]);
 assert.deepEqual(wrapText("🇰🇷🇯🇵🇺🇸", 4), ["🇰🇷", "🇯🇵", "🇺🇸"]);
 assert.deepEqual(wrapText("a🇰🇷", 3), ["a", "🇰🇷"]);
+// Any mark (Unicode category M) stays on its letter: a kana's voiced mark written apart, an
+// Indic vowel sign, a mark beyond U+FFFF.
+assert.deepEqual(wrapText("123456か\u3099z", 8), ["123456", "か\u3099z"]);
+assert.deepEqual(wrapText("1234567कि", 8), ["1234567", "कि"]);
+assert.deepEqual(wrapText("1234567a\u{1d167}", 8), ["1234567", "a\u{1d167}"]);
+assert.deepEqual(wrapText("123456\u1112\u1161\u11abz", 8), ["123456", "\u1112\u1161\u11abz"], "a syllable in jamo written apart (NFD) stays whole");
 
 // Every piece fits and they make the line again (spaces at a cut aside).
 for (const [line, cols] of [["fatal: unable to access 'https://example.com/repo.git/': Could not resolve host", 17], ["힌트: 업데이트가 거부되었습니다. 원격에 로컬에 없는 작업이 있기 때문입니다", 11], ["a\tb c\u0301d 漢字 xyz", 5]]) {
@@ -218,6 +224,48 @@ function units(job, before) { return job.cutChars - before.cutChars + ROW_COST *
   const shownAgain = log.slice(45), cut45 = wrapJob(shownAgain, 400);
   wrapSome(cut45, Infinity);
   assert.equal(wrapJob(again(log), 400, cut45).next, 0, "shown whole after a Clear All: nothing given");
+}
+
+// A log edited by hand keeps its records' ids: a line with a token taken out reads otherwise,
+// and nothing cut of the old text is given.
+{
+  const log = fullLog();
+  const done = wrapJob(log, 400);
+  wrapSome(done, Infinity);
+  const i = log.findIndex((r, k) => k > 40 && r.kind === "output" && String(r.text).length > 100);
+  const edited = log.map((r, k) => (k === i ? { ...r, text: r.text.slice(0, 20) } : { ...r }));
+  const job = wrapJob(edited, 400, done);
+  wrapSome(job, Infinity);
+  const anew = wrapRows(edited, 400);
+  assert.deepEqual([job.shown.map((r) => r.text), placed(job)], [anew.rows.map((r) => r.text), placed({ ...anew, shown: anew.rows })], "the same as cut anew");
+}
+
+// Given the pieces before, a cut keeps no column counts for the places they had: a log whose
+// records come and go, each of another repository, keeps them few.
+{
+  const rec = (k) => [{ kind: "command", id: `p${k}`, at: k, root: `/work/repo-${k}`, on: null, text: `git push origin topic-${k} ${"x".repeat(80)}` }, { kind: "output", text: "y".repeat(300) }];
+  let prev = null;
+  for (let k = 0; k < 100; k++) {
+    const job = wrapJob([...rec(k), ...rec(k + 1)], 400, prev);
+    wrapSome(job, Infinity);
+    if (prev) assert.equal(job.cutChars, rec(k + 1).reduce((n, r) => n + r.text.length, 0), `read ${k}: only the new record cut`);
+    prev = job;
+  }
+  assert.ok(prev.byPlace.size <= 2, `${prev.byPlace.size} places kept`);
+}
+
+// A row's place by its record: the command at or before it and how far after; found again in
+// a read that lost the records before it, and not at all once its own record is gone.
+{
+  const day = { kind: "day", at: 0 }, a = { kind: "command", id: "a", text: "x" }, b = { kind: "command", id: "b", text: "y" };
+  const rows = [day, a, { kind: "output", text: "1" }, b, { kind: "output", text: "2" }];
+  assert.deepEqual(recordAt(rows, 0), [null, 0]);
+  assert.deepEqual(recordAt(rows, 2), ["a", 1]);
+  assert.deepEqual(recordAt(rows, 4), ["b", 1]);
+  const later = [day, b, { kind: "output", text: "2" }];
+  assert.equal(rowAtRecord(later, ["b", 1]), 2);
+  assert.equal(rowAtRecord(later, ["a", 1]), -1);
+  assert.equal(rowAtRecord(later, [null, 0]), 0);
 }
 
 // A turn cuts parts until TURN ms have passed, one part at least, and says when it is done.

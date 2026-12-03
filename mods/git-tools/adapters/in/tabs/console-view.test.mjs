@@ -25,6 +25,7 @@ const ANY = new Proxy(function () {}, {
 let LOG = ""; // the console log file's text
 let LOG_GATE = null; // a promise reading the log waits on, when a check holds the read
 let SETTINGS_TEXT = "{}"; // the app's settings.json
+let READ_GATE = null; // the next read of settings.json waits on it (it reads the text first)
 let SAVES = []; // console.softWrap as each write of settings.json left it
 let HELD = []; // writes of settings.json a check holds: their release functions
 let HOLD = false;
@@ -35,7 +36,12 @@ let LAYOUT = null; // what herdr's layout() gives
 const FAKES = {
   herdr: {
     readTextFile: async (path) => {
-      if (String(path).endsWith("settings.json")) return SETTINGS_TEXT;
+      if (String(path).endsWith("settings.json")) {
+        const text = SETTINGS_TEXT, gate = READ_GATE;
+        READ_GATE = null;
+        if (gate) await gate;
+        return text;
+      }
       if (LOG_GATE) await LOG_GATE;
       return LOG;
     },
@@ -73,6 +79,8 @@ let tasks = [], timers = [];
 const TIMER = { after: (_ms, fn) => { timers.push(fn); return ANY; }, every: () => ANY };
 const cx = new Proxy({}, { get: (_t, k) => (k === "spawn" ? (fn) => { tasks.push(fn(cx)); return ANY; } : k === "timer" ? TIMER : k === "notify" ? () => {} : k === "then" ? undefined : ANY) });
 async function settle() { while (tasks.length) { const now = tasks; tasks = []; await Promise.all(now); } }
+// Waits, without awaiting the tasks (one may be held), until ok().
+async function until(ok) { for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 5)); }
 // Runs the timers set, and those they set, up to `most` rounds → the rounds run.
 async function turns(most = 10000) {
   let n = 0;
@@ -273,9 +281,11 @@ const placed = (w) => w.shown.map((_r, k) => [rowOf(w, k), w.at[k]]);
   await settle();
   for (let k = 0; k < 3; k++) {
     await turns(1);
+    const reached = c.cutting?.next ?? 0;
     LOG = logOf(...log, ...long(k + 1, 60));
     c.event({ type: CONSOLE_EVENT }, cx);
     await settle();
+    assert.ok(reached > 0 && c.cutting && c.cutting.next >= reached, `read ${k}: went on from ${c.cutting?.next}, the cut under way had reached ${reached}`);
   }
   await turns();
   assert.ok(cutNow(c) && c.rows.at(-1) && c.view().rows === c.rows, "the last read's cut landed");
@@ -323,13 +333,88 @@ const placed = (w) => w.shown.map((_r, k) => [rowOf(w, k), w.at[k]]);
   assert.ok(at[1] > 0, "part way down its line");
 }
 
+// A read that lost the oldest record (a full log) leaves the same line at the top: it is
+// found by its record, not by its index. Cut or not.
+for (const wrap of [true, false]) {
+  const log = long(20);
+  const c = await shown(log, 400, wrap);
+  const w = c.view(), row = c.rows.findIndex((r) => r.id === "r8");
+  let k = 0;
+  while ((w.from ? rowOf(w, k) : k) !== row) k++;
+  c.list.scrollTo(k, w.shown.length);
+  LOG = logOf(...log.slice(1));
+  c.event({ type: CONSOLE_EVENT }, cx);
+  await settle();
+  await turns();
+  const v = c.view(), top = v.from ? rowOf(v, c.list.top) : c.list.top;
+  assert.equal(c.rows[top].id, "r8", `Soft-Wrap ${wrap ? "on" : "off"}: r8's command at the top`);
+}
+
+// The width changes and the log is read again before the new width's cut lands: once it
+// lands, the top holds the character it showed, not its row's start.
+{
+  const c = await shown(long(20), 300, true);
+  const w = c.view(), row = c.rows.findIndex((r) => r.kind === "output" && r.text.length > 100);
+  let k = 0;
+  while (rowOf(w, k) !== row) k++;
+  c.list.scrollTo(k + 2, w.shown.length);
+  const off = w.at[c.list.top];
+  STEP = 5;
+  c.sized(400, cx);
+  LOG = logOf(...long(20));
+  c.event({ type: CONSOLE_EVENT }, cx);
+  await settle();
+  assert.ok(!cutNow(c), "the new width's cut not landed yet");
+  await turns();
+  const v = c.view(), top = c.list.top, next = top + 1 < v.shown.length && rowOf(v, top + 1) === row ? v.at[top + 1] : Infinity;
+  assert.ok(cutNow(c) && v.width === 400);
+  assert.equal(rowOf(v, top), row, "the same line");
+  assert.ok(v.at[top] > 0 && v.at[top] <= off && off < next, `the piece holding ${off}, not the line's first (${v.at[top]})`);
+  STEP = 0;
+}
+
+// A token taken out of the log by hand: once the log is read again, no piece shows it.
+{
+  const log = long(5);
+  log[2] = { ...log[2], output: `remote: token secret-token-123 ${"x".repeat(400)}\n${log[2].output}` };
+  const c = await shown(log, 400, true);
+  const has = () => c.view().shown.some((r) => String(r.text ?? "").includes("secret-token"));
+  assert.ok(cutNow(c) && has());
+  log[2] = { ...log[2], output: log[2].output.replace("secret-token-123", "***") };
+  LOG = logOf(...log, ...long(1, 5));
+  c.event({ type: CONSOLE_EVENT }, cx);
+  await settle();
+  await turns();
+  assert.ok(cutNow(c) && !has(), "the token is gone from the cut too");
+}
+
+// A read while a cut goes on is given what that cut reached, though a shorter cut of the same
+// width landed before it: the cut goes on from where it was.
+{
+  const c = await shown(long(2), 400, true);
+  assert.ok(cutNow(c));
+  STEP = 5;
+  LOG = logOf(...long(40));
+  c.event({ type: CONSOLE_EVENT }, cx);
+  await settle();
+  for (let n = 0; n < 4; n++) await turns(1);
+  const reached = c.cutting.next;
+  LOG = logOf(...long(41));
+  c.event({ type: CONSOLE_EVENT }, cx);
+  await settle();
+  assert.ok(c.cutting && c.cutting.next >= reached, `went on from ${c.cutting?.next}, the cut under way had reached ${reached}`);
+  await turns();
+  const anew = wrapRows(c.rows, 400);
+  assert.deepEqual(placed(c.view()), placed({ ...anew, shown: anew.rows }), "as cut at once");
+  STEP = 0;
+}
+
 // Pressed again while a save goes on: one save at a time, and the last press's value is the
 // one left saved, whichever write would have ended first. Another console's word meanwhile
 // doesn't turn it back.
 {
   SAVES = [];
   const c = await shown(long(2), 400, false);
-  const until = async (ok) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 5)); };
   HOLD = true;
   c.turnWrap(cx);
   await until(() => HELD.length > 0);
@@ -346,6 +431,23 @@ const placed = (w) => w.shown.map((_r, k) => [rowOf(w, k), w.at[k]]);
   await settle();
   assert.deepEqual(SAVES, [true, false], "the last press saved last");
   assert.equal(JSON.parse(SETTINGS_TEXT)["console.softWrap"], c.wrap);
+}
+
+// A read of the setting that ends after a press here, its save done, is dropped: it read the
+// value before the press and would turn the button back.
+{
+  SAVES = [];
+  const c = await shown(long(2), 400, false);
+  let go;
+  READ_GATE = new Promise((r) => { go = r; });
+  c.event({ type: "console-wrap" }, cx);
+  await until(() => READ_GATE === null);
+  c.turnWrap(cx);
+  await until(() => SAVES.length === 1 && !c.wrapSaving);
+  go();
+  await settle();
+  assert.equal(c.wrap, true, "as pressed");
+  assert.equal(JSON.parse(SETTINGS_TEXT)["console.softWrap"], true, "and as saved");
 }
 
 // A dialog the Git panel's Log panel opened asks it to run its write. Behind the Git console

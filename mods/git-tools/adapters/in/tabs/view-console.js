@@ -27,7 +27,7 @@ import { readConsole, CONSOLE_EVENT, appSetting, saveAppSetting } from "../../ou
 import { consoleRows, afterClear } from "../../out/git-console.js";
 import { formatDay } from "../../../core/i18n/i18n.js";
 import { spawnOrUndo, oneTimer } from "../logic/later.js";
-import { wrapJob, wrapTurn, pieceAt, rowOf, place, TEXT_SIZE, PAD, INDENT, GAP } from "../logic/console-wrap.js";
+import { wrapJob, wrapTurn, pieceAt, rowOf, recordAt, rowAtRecord, place, TEXT_SIZE, PAD, INDENT, GAP } from "../logic/console-wrap.js";
 import { consoleEndFor } from "../logic/git-panel.js";
 import { TOOLS_WIDTH } from "../panels/log-branches.js";
 
@@ -54,6 +54,8 @@ export default class Console {
     this.cutter = oneTimer(); // the next turn of that cut
     this.wrapWanted = false; // the Soft-Wrap a save under way is to leave (turnWrap)
     this.wrapSaving = false;
+    this.wrapAsks = 0; // Soft-Wrap reads begun and presses so far (loadWrap)
+    this.top = null; // what the last reflow left at the top: { record (console-wrap.js recordAt), offset }
     this.load(cx);
     this.loadWrap(cx);
   }
@@ -77,28 +79,43 @@ export default class Console {
   atEnd() { return this.list.top >= this.list.limit(this.view().shown.length); }
 
   // What the list draws changes (`change` does it): the character at the top's start stays
-  // at the top, or the end stays in view (also when toEnd says to go there).
+  // at the top, or the end stays in view (also when toEnd says to go there). The top's row is
+  // found again by its record (recordAt), so a read that lost the oldest records leaves the
+  // same line there; with its record gone too, the top goes to the first row. Until the cut
+  // that shows it lands, the character kept is the one the last change left there, while the
+  // row or piece at the top still holds it: a row shown uncut, or cut for the width before,
+  // starts its piece elsewhere.
   reflow(change, cx, toEnd) {
-    const end = toEnd || this.atEnd(), before = this.view(), k = this.list.top;
+    const end = toEnd || this.atEnd(), before = this.view(), rows = this.rows, k = this.list.top;
     const cut = before.from && k < before.shown.length;
-    const row = cut ? rowOf(before, k) : before.from ? this.rows.length : k, offset = cut ? before.at[k] : 0;
+    const row = cut ? rowOf(before, k) : before.from ? rows.length : k;
+    const record = row < rows.length ? recordAt(rows, row) : null;
+    let offset = cut ? before.at[k] : 0;
+    const kept = this.top, ends = cut && k + 1 < before.shown.length && rowOf(before, k + 1) === row ? before.at[k + 1] : Infinity;
+    if (kept && record && kept.record[0] === record[0] && kept.record[1] === record[1] && kept.offset > offset && kept.offset < ends) offset = kept.offset;
     change();
     const after = this.view(), n = after.shown.length;
-    this.list.scrollTo(end ? n : after.from ? pieceAt(after, row, offset) : row, n);
+    let at = row;
+    if (record && this.rows !== rows) {
+      at = rowAtRecord(this.rows, record);
+      if (at < 0) { at = 0; offset = 0; }
+    }
+    this.list.scrollTo(end ? n : after.from ? pieceAt(after, at, offset) : at, n);
+    this.top = end || at >= this.rows.length ? null : { record: recordAt(this.rows, at), offset };
     cx.notify();
   }
 
   // With Soft-Wrap on, this.rows are cut for this.width a turn at a time (console-wrap.js
   // wrapTurn, TURN ms of parts): cut at once, a full log (512 KiB) held the app's frames for
   // 94 to 169 ms on a slow machine, though an event or a timer may run 500 ms. A new read
-  // cuts only its new lines (the cuts before are lent), so it lands in its first turn; so
-  // does a short log. Called inside reflow, which keeps the top where it was. Nothing is cut
+  // cuts only its new lines (the cuts before are lent, the one under way first: it reached
+  // past the last that landed), so it lands in its first turn; so does a short log. Called inside reflow, which keeps the top where it was. Nothing is cut
   // before the first read: there is nothing to cut yet.
   rewrap(cx) {
     const w = this.wrapped;
     if (!this.wrap || !this.width || !this.loaded || (w && w.rows === this.rows && w.width === this.width)) { this.cutting = null; return; }
     let job = this.cutting;
-    if (!job || job.rows !== this.rows || job.width !== this.width) job = this.cutting = wrapJob(this.rows, this.width, w, job);
+    if (!job || job.rows !== this.rows || job.width !== this.width) job = this.cutting = wrapJob(this.rows, this.width, job, w);
     if (wrapTurn(job)) { this.cutting = null; this.wrapped = job; }
     else this.cutter.after(cx, 0, (cx) => this.cutOn(cx));
   }
@@ -126,12 +143,14 @@ export default class Console {
   }
 
   // Soft-Wrap as saved (at start, and when another console turned it). Not while this copy
-  // saves: the value read may be the one before its last press.
+  // saves, and a read that ends after a later read began or after a press here is dropped:
+  // the value it read may be the one before that press. So no read lands during a save.
   loadWrap(cx) {
     if (this.wrapSaving) return;
+    const ask = ++this.wrapAsks;
     cx.spawn(async (cx) => {
       const on = (await appSetting(WRAP_KEY, false)) === true;
-      if (!this.wrapSaving) this.setWrap(on, cx);
+      if (ask === this.wrapAsks) this.setWrap(on, cx);
     });
   }
 
@@ -139,6 +158,7 @@ export default class Console {
   // One save at a time: presses during a save are saved after it, the last one's value, so
   // the setting ends as the button shows.
   turnWrap(cx) {
+    this.wrapAsks++;
     this.wrapWanted = !this.wrap;
     this.setWrap(this.wrapWanted, cx);
     if (this.wrapSaving) return;

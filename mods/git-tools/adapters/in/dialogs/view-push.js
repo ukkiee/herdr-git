@@ -37,7 +37,7 @@ import { PROTECTED, readPushPlan, readPushFiles, push } from "../../../core/app/
 import { remoteFailure } from "../../../core/app/git-remote.js";
 import { formatTime } from "../../../core/i18n/i18n.js";
 import { buildRows } from "../../../core/domain/tree.js";
-import { tip, openDialog, openMenu, dialogFrame, button, notice, skeleton, skeletonSize, errorStrip, row, icon, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, scriptedRepo, WindowedList, askOwner, serveRequest, writeBlock, sentence, broadcast, clip, grouped, failureOf, readFailure } from "../shared/ui.js";
+import { tip, openDialog, openMenu, dialogFrame, button, notice, skeleton, skeletonSize, errorStrip, row, icon, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, close, scriptedRepo, WindowedList, askOwner, serveRequest, writeBlock, sentence, broadcast, clip, grouped, failureOf, readFailure, shownText } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
 
 // openPush({ root, on, owner, lang })
@@ -163,6 +163,7 @@ export default class PushView {
     this.source = sourceOf(p); // { upTo, branch }: what is pushed, when not the current branch's tip
     this.git = makeGit(exec, this.on, { wait: this.wait });
     this.plan = null; // readPushPlan's answer; null until the first one
+    this.planShown = null; // what the dialog draws of it (takePlan)
     this.reads = readTurns(); // the plan's reads
     this.scripted = false; // the repository opted in to script commands (see the top)
     this.selected = null; // a commit's hash, or null: everything being pushed
@@ -235,6 +236,14 @@ export default class PushView {
     // A dialog's language is fixed by its opener, so the times stay right once written.
     for (const commit of plan.commits) commit.when = formatTime(commit.time, this.lang);
     this.plan = plan;
+    // What the dialog draws of the plan, with a URL's credentials hidden: an upstream can be
+    // a URL instead of a remote's name, and git's words on a failed read can quote one. The
+    // plan keeps git's values as they came, for Push to compare with the plan it reads
+    // before pushing (planMoved).
+    this.planShown = {
+      remote: plan.remote ? shownText(plan.remote, this.t) : plan.remote,
+      error: plan.ok ? "" : shownText(sentence(this.t, plan.msg, plan.err), this.t),
+    };
     if (this.selected && !plan.commits.some((c) => c.hash === this.selected)) this.selected = null;
   }
 
@@ -297,7 +306,7 @@ export default class PushView {
   }
 
   // Why there is nothing to push to, in git-push.js's words (no remote, detached HEAD).
-  planError() { return sentence(this.t, this.plan.msg, this.plan.err); }
+  planError() { return this.planShown.error; }
 
   // Why Force Push can't run now. The git module refuses a Protected branch as well.
   forceBlocked() {
@@ -368,15 +377,15 @@ export default class PushView {
   // ---- drawing
 
   targetRow(t) {
-    const plan = this.plan, n = plan.commits.length;
+    const plan = this.plan, n = plan.commits.length, remote = this.planShown.remote;
     const link = (text) => div().flex_none().max_w("32%").truncate().text_color(t.accent).child(text);
     return row("push-target", t, { selected: this.selected === null && n > 0, height: 28 })
       .when(n > 0, (el) => el.cursor_pointer().on_click((_e, cx) => { this.select(null, cx); cx.notify(); }))
       // Up to a commit: that commit's short hash stands where the branch would.
       .child(div().flex_none().max_w("32%").truncate().font_semibold().child(plan.upTo ? plan.upTo.slice(0, 8) : plan.branch ?? "HEAD"))
-      .when(Boolean(plan.remote), (el) => el
+      .when(Boolean(remote), (el) => el
         .child(div().flex_none().text_color(t.dim).child("→"))
-        .child(link(plan.remote))
+        .child(link(remote))
         .child(div().flex_none().text_color(t.dim).child(":"))
         .child(link(plan.target))
         .when(plan.ok && plan.isNew, (el) => el.child(
@@ -458,7 +467,7 @@ export default class PushView {
     let main = half("push-run").px(14).gap(6)
       .when(busy, (el) => el.child(svg(icon("spinner")).size(12).spin(900)))
       .child(this.t(this.pushing === "force" ? "dialogs.push.forcePushing" : busy ? "dialogs.push.pushing" : "dialogs.push.push"))
-      .map((el) => tip(el, why ?? this.t("dialogs.push.pushTo", { branch: this.plan.branch, remote: this.plan.remote, target: this.plan.target }), "push-run"));
+      .map((el) => tip(el, why ?? this.t("dialogs.push.pushTo", { branch: this.plan.branch, remote: this.planShown.remote, target: this.plan.target }), "push-run"));
     let more = half("push-more").w(24).child(uiGlyph("chevron-down"));
     if (!this.menuOpen) more = tip(more, why ?? this.t("dialogs.push.more"), "push-more");
     if (on) {
@@ -481,10 +490,10 @@ export default class PushView {
     // The rows sit on the dialog's popover color, not on the panels' background.
     this.dark = darkLook(t.popover);
     const writing = busy ? null : writeBlock(this, { root: this.root, on: this.on });
-    const plan = this.plan;
-    const note = busy ? (plan?.remote ? this.t("dialogs.push.pushingTo", { remote: plan.remote }) : this.t("dialogs.push.pushingToRemote"))
+    const plan = this.plan, remote = this.planShown?.remote;
+    const note = busy ? (remote ? this.t("dialogs.push.pushingTo", { remote }) : this.t("dialogs.push.pushingToRemote"))
       : writing ? writing
-      : plan?.ok && !plan.tracked && plan.commits.length ? this.t("dialogs.push.willTrack", { branch: plan.branch, remote: plan.remote, target: plan.target })
+      : plan?.ok && !plan.tracked && plan.commits.length ? this.t("dialogs.push.willTrack", { branch: plan.branch, remote, target: plan.target })
       : "";
     return dialogFrame("push", this.t("dialogs.push.title"), t, {
       body: this.body(t), note, onClose: () => this.shut(),

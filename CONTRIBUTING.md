@@ -44,9 +44,9 @@ dependency (a dev one).
   lint fails an import of Herdr's `notify` anywhere else, and `failure-fields.test.mjs` a
   call without the `t`.
 - **Decisions go in the git and pure modules** (`core/`, `adapters/in/logic`), not in the
-  screens, because what the screens look like and do has no automated tests (two tests run
+  screens, because what the screens look like and do has no automated tests (four tests run
   screen modules, each in a few set scenes: one draws the Log panel, one starts the VCS
-  widget).
+  widget, one runs the Git console, one draws the Push dialog).
 - **Before writing mod code**, read Herdr's mod authoring guide, `AGENTS.md` in Herdr's app
   home (`~/.config/herdr-app`).
 

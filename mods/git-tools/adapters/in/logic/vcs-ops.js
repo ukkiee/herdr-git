@@ -7,6 +7,8 @@
 // so a new operation is one line in that table. A group ({ group, items }) is a ▸ item
 // that opens its own list, and shows while any of its items does.
 
+import { sameRepo } from "../../out/lock.js";
+
 const RULE = "|";
 
 export const VCS_OPS = [
@@ -76,3 +78,10 @@ export function commitPanelShown(tree) {
   const panel = findNode(tree, "panel"), stack = findNode(panel, "panel-body");
   return Boolean(panel && !panel.hidden && stack?.active === "changes");
 }
+
+// branchesWidget(own, repo) → the VCS widget Branches… opens its popup with: the panel's
+// own (`own`) when it follows `repo`, path and machine, else null (the screen makes one
+// for the pick). The widget reads a folder moved to only once it has stayed there
+// (later.js DWELL), so right after a move it may still follow the one left, at the same
+// path on another machine too: its popup's checkout and delete would run there.
+export const branchesWidget = (own, repo) => (own && sameRepo(own.repo, repo) ? own : null);

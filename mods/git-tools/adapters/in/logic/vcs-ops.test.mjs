@@ -1,6 +1,6 @@
 // node mods/git-tools/adapters/in/logic/vcs-ops.test.mjs
 import assert from "node:assert/strict";
-import { VCS_OPS, vcsOpsItems, numberedPick, takesVcsOps, commitPanelShown } from "./vcs-ops.js";
+import { VCS_OPS, vcsOpsItems, numberedPick, takesVcsOps, commitPanelShown, branchesWidget } from "./vcs-ops.js";
 import { translator } from "../../../core/i18n/i18n.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -116,6 +116,30 @@ const en = translator("en"), ko = translator("ko");
   assert.equal(commitPanelShown(null), false);
 }
 
+// Branches…: the Log panel's own VCS widget opens the popup only while it follows the
+// panel's repository, path and machine. Right after a move it may still follow the folder
+// left (it reads a new folder once it has stayed), and a checkout or delete from its popup
+// would run there.
+{
+  const local = { root: "/repo", on: null }, remote = { root: "/repo", on: "vps" };
+  const following = (repo) => ({ repo: { ...repo } });
+  // The panel moved from local /repo to /repo on another machine; its widget hasn't yet.
+  assert.equal(branchesWidget(following(local), remote), null);
+  // And back: the widget still on the other machine.
+  assert.equal(branchesWidget(following(remote), local), null);
+  // Both on one repository: the panel's own widget, on either machine.
+  const here = following(local), there = following(remote);
+  assert.equal(branchesWidget(here, local), here);
+  assert.equal(branchesWidget(there, remote), there);
+  // A widget with no `on` is on this computer, as the panel's repository with on: null.
+  const bare = { repo: { root: "/repo" } };
+  assert.equal(branchesWidget(bare, local), bare);
+  // Another root, a widget that hasn't read a repository, or no widget at all.
+  assert.equal(branchesWidget(here, { root: "/other", on: null }), null);
+  assert.equal(branchesWidget({ repo: null }, local), null);
+  assert.equal(branchesWidget(undefined, local), null);
+}
+
 // Every item the popup can have has a line in view-vcs-ops.js VCS_ACTIONS, the Patch ▸
 // group's too. The screen imports the app, so its table is read as text.
 {
@@ -135,6 +159,11 @@ const en = translator("en"), ko = translator("ko");
   };
   assert.equal(by("push"), null);
   assert.deepEqual(by("rollback"), ["commit"]);
+  // Branches… takes the panel's own widget through branchesWidget (path and machine).
+  const open = source.slice(source.indexOf("function openBranches("));
+  const body = open.slice(0, open.indexOf("\n}\n"));
+  assert.match(body, /branchesWidget\(panel\.widget, r\)/);
+  assert.doesNotMatch(body, /\.root === /);
 }
 
 console.log("ok");

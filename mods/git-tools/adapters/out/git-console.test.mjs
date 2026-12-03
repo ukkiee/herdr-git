@@ -154,6 +154,17 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
   assert.equal(hideCredentials("see https://example.com/r?email=me@example.org&access_token=SECRET now"), "see https://example.com/r?email=me@example.org&access_token=*** now");
   assert.equal(hideCredentials("https://example.com/cb?redirect=https://x.example/done&access_token=SECRET"), "https://example.com/cb?redirect=https://x.example/done&access_token=***");
   assert.equal(hideCredentials("https://example.com/cb?next=https://u:p@x.example/&token=SECRET"), "https://example.com/cb?next=https://***@x.example/&token=***");
+  // A ? or # after a : in the user part, with an @ after them and none before, is the password's
+  // (a password may hold them); with no : before them it starts the query, and an @ after it is a
+  // parameter's. A port before a query with an @ in it is hidden with the user part's rule: more
+  // than it needs to.
+  assert.equal(hideCredentials("https://user:pa?ss@example.com/r.git"), "https://***@example.com/r.git");
+  assert.equal(hideCredentials("https://user:pa#ss@example.com/r.git?x=1"), "https://***@example.com/r.git?x=1");
+  assert.equal(hideCredentials("ssh://git:pa?ss@example.com/r"), "ssh://git:***@example.com/r");
+  assert.equal(hideUrl("https://bot:pa?s#s@example.com/r.git"), "https://***@example.com/r.git");
+  assert.equal(said("fatal: unable to access 'https://bot:pa?ss@example.com/r.git/': x"), "fatal: unable to access 'https://***@example.com/r.git/': x");
+  assert.equal(hideCredentials("https://u:p@example.com?email=me@example.org&access_token=SECRET"), "https://***@example.com?email=me@example.org&access_token=***");
+  assert.equal(hideCredentials("https://example.com:8443?email=me@example.org"), "https://***@example.org");
   // A ? later in the outer query is not where the inner URL's own query starts.
   assert.equal(hideCredentials("https://example.com/cb?redirect=https://app.example/done&access_token=SECRET&next=/p?q=1"), "https://example.com/cb?redirect=https://app.example/done&access_token=***&next=/p?q=1");
   assert.equal(hideCredentials("https://example.com/?next=https://x.example/&access_token=SECRET?x=1"), "https://example.com/?next=https://x.example/&access_token=***?x=1");
@@ -223,6 +234,9 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
     "https://example.com/O'Brien/r.git?private_token=QQQQQQ",
     "https://example.com/r?password=QQ?QQ&x=1",
     "https://example.com/?next=https://u:UUUU@x.example/&access_token=QQQQQQ?x=1",
+    "https://bot:UU?UU@example.com/r.git?x=1",
+    "https://bot:UU#U?U@example.com/r.git",
+    "ssh://git:UU?UU@example.com/r",
   ];
   for (const url of urls) {
     // A line of one long part: each part is cut at max's half (keepEnds), so max picks the unit.

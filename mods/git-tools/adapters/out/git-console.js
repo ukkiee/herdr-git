@@ -105,8 +105,13 @@ const SSH = /(^|\+)ssh(\+|$)/i;
 const isLetter = (c) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
 const isSchemeChar = (c) => isLetter(c) || (c >= 48 && c <= 57) || c === 43 || c === 45 || c === 46;
 // A user part: up to a space, a slash, a double quote, a ? or a #. Sticky, so its lastIndex
-// says where the run from "://" ends.
+// says where the run from "://" ends. A ? or # after a : in it (USER_COLON stops at the first
+// :), with no @ before them and an @ after them, is the password's (user:pa?ss@host): the run
+// goes on to a space, a slash or a double quote (PASSWORD_RUN). A port before a query that holds
+// an @ (host:8443?email=a@b) is then hidden as a user part: more than it needs to.
 const USER_RUN = /[^\s/"?#]*/y;
+const USER_COLON = /[^\s/"?#:]*/y;
+const PASSWORD_RUN = /[^\s/"]*/y;
 
 // A URL's query hides the value of each parameter whose name holds a word for a secret, in any
 // case (token, private_token, X-Amz-Security-Token, client_secret, api_key, password, sig): a
@@ -188,7 +193,18 @@ function hideIn(text, edits, base, next = 0, ask = 0, whole = false) {
     if (next >= 0) {
       USER_RUN.lastIndex = at + 3;
       USER_RUN.test(text);
-      if (next < USER_RUN.lastIndex) sign = text.lastIndexOf("@", USER_RUN.lastIndex - 1);
+      let stop = USER_RUN.lastIndex;
+      const c = text.charCodeAt(stop);
+      if (next > stop && (c === 63 || c === 35)) {
+        USER_COLON.lastIndex = at + 3;
+        USER_COLON.test(text);
+        if (USER_COLON.lastIndex < stop) {
+          PASSWORD_RUN.lastIndex = stop;
+          PASSWORD_RUN.test(text);
+          if (next < PASSWORD_RUN.lastIndex) stop = PASSWORD_RUN.lastIndex;
+        }
+      }
+      if (next < stop) sign = text.lastIndexOf("@", stop - 1);
     }
     let start = -1;
     if (sign > at + 3) {
@@ -275,10 +291,14 @@ export const hideUrl = (url) => hideCredentials(url, undefined, 0, true);
 // each is hidden as a whole user part is; a cut through a plain URL or a mail address hides
 // a little more than it needs to. A cut inside a scheme leaves the part after it a scheme
 // that may not be the URL's ("foossh" cut to "ssh", which would keep its user): when a
-// scheme's character comes right before the cut, the URL's whole user part is hidden.
-const CUT_USER_END = /:\/\/[^\s/"?#]+$/;
-const CUT_USER_START = /^(:?\/{0,2})[^\s/"?#]+@/;
-const CUT_SCHEME = /^([A-Za-z0-9+.-]*:\/\/)[^\s/"?#]+@/;
+// scheme's character comes right before the cut, the URL's whole user part is hidden. A user
+// part with a : before a ? or # runs on past them, as in hideIn: a cut leaves no part of a
+// password that holds them (IN_PASSWORD: the cut falls after such a : and before any @).
+const CUT_USER_END = /:\/\/(?:[^\s/"?#]+|[^\s/"?#:@]*:[^\s/"@]*)$/;
+const CUT_USER_START = /^(:?\/{0,2})(?:[^\s/"?#]+|[^\s/"?#:@]*:[^\s/"]*)@/;
+const CUT_SCHEME = /^([A-Za-z0-9+.-]*:\/\/)(?:[^\s/"?#]+|[^\s/"?#:@]*:[^\s/"]*)@/;
+const IN_PASSWORD = /^:\/\/[^\s/"?#:@]*:[^\s/"@]*$/;
+const CUT_PASSWORD = /^()[^\s/"]+@/;
 // What came before a cut, from its URL's "://" (urlBefore), when the cut is past the user part:
 // a space, a slash, a double quote, a ? or a # came first. An @ after the cut is then a
 // parameter's (an email's), not the end of a user part.
@@ -344,7 +364,8 @@ function hiddenTail(s, start) {
   const tail = s.slice(start), edits = [], inLine = s.charAt(start - 1) !== "\n";
   const before = inLine ? urlBefore(s, start) : null;
   let m = null;
-  if (inLine && !(before !== null && PAST_USER.test(before))) {
+  if (inLine && before !== null && IN_PASSWORD.test(before)) m = CUT_PASSWORD.exec(tail);
+  else if (inLine && !(before !== null && PAST_USER.test(before))) {
     m = CUT_USER_START.exec(tail);
     if (!m && isSchemeChar(s.charCodeAt(start - 1))) m = CUT_SCHEME.exec(tail);
   }

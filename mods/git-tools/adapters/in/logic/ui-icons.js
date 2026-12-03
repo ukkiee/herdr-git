@@ -12,8 +12,10 @@
 // - A colored file has fixed colors, so it does not brighten on hover like a tinted one.
 // - Most files have no _dark variant; the light file is used on dark backgrounds too.
 
-const UI = "mods/git-tools/icons/ui/";
-const OWN = "mods/git-tools/icons/";
+import { ASSETS } from "../../out/mod-name.js";
+
+const UI = `${ASSETS}icons/ui/`;
+const OWN = `${ASSETS}icons/`;
 
 // file: path under icons/ui/ (or the own file's name under icons/). tint: drawn in the text
 // color (gray in the reference screen, or the mod's own mark). dark: a _dark file sits beside it.

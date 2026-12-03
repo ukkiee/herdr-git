@@ -50,12 +50,24 @@ and `mods/git-tools/` into the app home. `install.mjs` doesn't run, so:
 - **There is no Git button.** The VCS widget sits in the Log panel's toolbar, and
   `cmd-shift-g` or the Commit panel's toolbar shows the Git panel.
 - **The keys aren't added.** Add the `layout:git-tools` section of this repository's
-  `keys.json` to yours.
+  `keys.json` to yours. If Herdr added the layout or the mod under another name (next
+  point), the section's name comes from the layout's file (`layouts/git-tools-2.json` →
+  `layout:git-tools-2`), and the name in `mod.open:git-tools` and `git-tools.vcs-ops` from
+  the `content.mod` in that file (`mod.open:git-tools-2`, `git-tools-2.vcs-ops`). The two
+  may differ: if you had the mod but not the layout, the section stays `layout:git-tools`.
 - **Adding it again doesn't replace what you have.** Herdr keeps your `git-tools` layout
-  and mod and puts the new ones beside them under other names. A copy from before the Git
-  panel keeps the Log panel alone, with the Git console as a space tab; to get the Git
-  panel, run `node install.mjs`, or replace your `layouts/git-tools.json` and
-  `mods/git-tools/` with this repository's.
+  and mod and puts the new ones beside them under other names, such as `git-tools-2`. The
+  new mod works under its new name, with its own Git console and settings; the two take
+  turns writing to a repository and read each other's changes. Their panels follow each
+  other's tabs only when both are this version or later: an older `git-tools` panel writes
+  to the space's folder even while a `git-tools-2` tab has the focus. So bring the
+  `git-tools` you had to the same version, or remove it: run `node install.mjs`, or replace
+  your `layouts/git-tools.json` and `mods/git-tools/` with this repository's. A copy from
+  before the Git panel also keeps the Log panel alone, with the Git console as a space tab.
+- **A linked mod folder needs the same name as its link.** The mod reads its name from
+  where its files really are, so a `mods/git-tools` that links to a folder of another name
+  (`~/dotfiles/herdr-git`) breaks its dialogs, menus and Git panel. Name the folder it links
+  to as the link.
 
 Running `node install.mjs` later rebuilds the layout from your own `main`.
 
@@ -353,6 +365,10 @@ the system language, restart Herdr. git's own messages are shown as git writes t
     - `git-tools.menu-rows`: the items of an open menu that settled after it opened;
     - `git-tools.menus`: how many of its menus are open, so no tooltip covers them;
     - `git-tools.tabs`: its open tabs and the repository each was opened on.
+  - Added from the gallery under another name (`git-tools-2`), the mod puts that name in
+    place of `git-tools` in these keys but `git-tools.lock` and `git-tools.tabs`, which
+    every installed copy shares; it also tells repository changes on `git-tools.bus`. Its
+    files go in `git-tools/installed-as/git-tools-2/` instead of the folder below.
   - In a `git-tools` folder there it keeps `console.jsonl` (the Git console, at most
     512 KiB) and `settings.json` (Update Project's method, the Pull dialog's branches,
     graph and view options, Branch tree settings, the console's Soft-Wrap, "don't ask

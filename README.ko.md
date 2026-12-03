@@ -47,11 +47,21 @@ Herdr의 레이아웃 갤러리에서 받으면 이 저장소의 `layouts/git-to
 - **Git 버튼이 없습니다.** VCS widget은 Log panel 툴바에 있고, Git panel은 `cmd-shift-g`나
   Commit panel 툴바로 보입니다.
 - **키가 더해지지 않습니다.** 이 저장소 `keys.json` 파일의 `layout:git-tools` 절을 내
-  `keys.json`에 더하세요.
+  `keys.json`에 더하세요. Herdr가 레이아웃이나 mod를 다른 이름으로 넣었으면(다음 항목) 절 이름은
+  레이아웃 파일 이름에서(`layouts/git-tools-2.json` → `layout:git-tools-2`), `mod.open:git-tools`와
+  `git-tools.vcs-ops`의 이름은 그 파일의 `content.mod`에서 가져오세요(`mod.open:git-tools-2`,
+  `git-tools-2.vcs-ops`). 둘은 다를 수 있습니다: mod만 있고 레이아웃은 없었다면 절은
+  `layout:git-tools` 그대로입니다.
 - **다시 받아도 가진 것을 바꾸지 않습니다.** Herdr는 내 `git-tools` 레이아웃과 mod를 두고 새것을
-  다른 이름으로 옆에 둡니다. Git panel 전에 받은 것은 Log panel만 있고 Git 콘솔은 space 탭으로
-  열립니다. Git panel을 쓰려면 `node install.mjs`를 실행하거나, 내 `layouts/git-tools.json`과
-  `mods/git-tools/`를 이 저장소의 것으로 바꾸세요.
+  `git-tools-2` 같은 다른 이름으로 옆에 둡니다. 새 mod는 그 이름으로 동작하고, Git 콘솔과 설정을
+  따로 둡니다. 두 mod는 한 저장소에 번갈아 쓰고 서로 바뀐 내용을 다시 읽습니다. 서로의 탭을
+  따라가는 것은 둘 다 이 판 이상일 때뿐이라, 옛 판 `git-tools`의 패널은 `git-tools-2` 탭에 포커스가
+  있어도 space 폴더에 씁니다. 그러니 먼저 있던 `git-tools`를 같은 판으로 맞추거나 지우세요:
+  `node install.mjs`를 실행하거나, 내 `layouts/git-tools.json`과 `mods/git-tools/`를 이 저장소의
+  것으로 바꾸면 됩니다. Git panel 전에 받은 것은 Log panel만 있고 Git 콘솔도 space 탭으로 열립니다.
+- **링크로 둔 mod 폴더는 링크와 이름이 같아야 합니다.** mod는 파일이 실제로 있는 곳에서 자기
+  이름을 읽습니다. 그래서 `mods/git-tools`가 다른 이름의 폴더(`~/dotfiles/herdr-git`)로 가는
+  링크면 대화상자·메뉴·Git panel이 깨집니다. 링크가 가리키는 폴더도 링크와 같은 이름으로 두세요.
 
 나중에 `node install.mjs`를 실행하면 내 `main`으로 레이아웃을 다시 만듭니다.
 
@@ -329,6 +339,10 @@ git update-ref -d refs/git-tools/deleted-branches
     - `git-tools.menu-rows`: 열린 메뉴에서 뒤늦게 정해진 항목의 상태를 적습니다.
     - `git-tools.menus`: 열린 메뉴 수를 적어 툴팁이 메뉴를 가리지 않게 합니다.
     - `git-tools.tabs`: 열린 git-tools 탭과 각 탭을 연 저장소를 적습니다.
+  - 갤러리에서 다른 이름(`git-tools-2`)으로 받았으면 이 키들의 `git-tools` 자리에 그 이름을
+    씁니다. 다만 `git-tools.lock`과 `git-tools.tabs`는 받은 mod 모두가 함께 쓰고, 저장소가
+    바뀌었다는 알림은 `git-tools.bus`에도 냅니다. 파일은 아래 폴더 대신
+    `git-tools/installed-as/git-tools-2/`에 둡니다.
   - 그곳의 `git-tools` 폴더에는 `console.jsonl`(Git 콘솔, 최대 512 KiB)과
     `settings.json`(프로젝트 업데이트 방법, 풀 창의 브랜치, 그래프 옵션과 옵션 표시, Branch
     tree 설정, 콘솔의 소프트 랩, "다시 묻지 않음")을 둡니다.

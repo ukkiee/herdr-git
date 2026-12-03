@@ -19,23 +19,25 @@
 // shows the mod's id in its header.
 
 import { diffName } from "./diff-popup.js";
+import { MOD, SHIPPED } from "../../out/mod-name.js";
 
-const MOD = "git-tools";
 const str = (v) => (typeof v === "string" && v ? v : null);
 
 // whereFocused({ space, focused, panes, tabs }) → { folder, on, space }
 //   space: the active space ({ id, folder, machine }). focused: Herdr's focused(). panes:
 //   Herdr's panes(). tabs: the record ({ pane: { root, on } }).
-//   folder: the recorded repository for a git-tools tab or pane, else the focused pane's live
-//   folder, else the focused layout block's, else the space's. on: the machine git runs on
-//   (null: this computer): a recorded tab's own, a layout terminal block's from its
-//   address, else the space's.
+//   folder: the recorded repository for a git-tools tab or pane, of this installed copy or
+//   another (the record is theirs together, ui.js, and an entry names its mod: entryOf),
+//   else the focused pane's live folder, else the focused layout block's, else the space's.
+//   on: the machine git runs on (null: this computer): a recorded tab's own, a layout
+//   terminal block's from its address, else the space's.
 export function whereFocused({ space, focused, panes = [], tabs = {} } = {}) {
   const f = focused ?? null;
   const pane = f?.pane ? panes.find((p) => p.pane === f.pane) ?? null : null;
   const at = { space: space?.id ?? null };
-  const tab = pane?.mod === MOD ? tabs?.[pane.pane] : null;
-  if (tab && str(tab.root)) return { folder: tab.root, on: str(tab.on), ...at };
+  const tab = pane?.mod ? tabs?.[pane.pane] : null;
+  const ours = tab && (pane.mod === MOD || pane.mod === (str(tab.mod) ?? SHIPPED));
+  if (ours && str(tab.root)) return { folder: tab.root, on: str(tab.on), ...at };
   const on = f && f.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;
   return { folder: pane?.cwd || f?.cwd || space?.folder || null, on, ...at };
 }
@@ -91,21 +93,29 @@ export function ownPaneRename(props, pane, panes = [], tabs = []) {
 // this mod with none (it is recorded only so no other tab takes its pane for its own), and
 // the claim of the screen it is when known. An entry without one (a screen opened without a
 // claim, or a record written before claims) reads the same and is never claimed.
-const entryOf = (root, on, claim) => {
+// mod: the installed name of the mod whose pane it is, when that isn't "git-tools". Every
+// installed copy of git-tools writes the one record (ui.js), and an entry counts only for a
+// pane of the mod it names: one that names none, for a pane of "git-tools".
+const entryOf = (root, on, claim, mod) => {
   const entry = str(root) ? { root, on: str(on) } : root === null ? { root: null, on: null } : null;
-  return entry && str(claim) ? { ...entry, claim } : entry;
+  if (!entry) return null;
+  return { ...entry, ...(str(claim) ? { claim } : {}), ...(str(mod) ? { mod } : {}) };
 };
+// What this installed copy's entries carry as mod: nothing under "git-tools", so the record
+// is what it always was there.
+const OWNER = MOD === SHIPPED ? null : MOD;
 
 // rememberTab(record, added, { root, on, claim }, panes) → the record to store: entries for
 // panes that are gone dropped, malformed ones too, and each added pane noted with the tab's
-// repository (root null: a tab with none; undefined: not noted) and claim.
+// repository (root null: a tab with none; undefined: not noted), claim and this installed
+// copy's name (entryOf).
 export function rememberTab(record, added, { root, on, claim } = {}, panes = []) {
   const live = new Set(panes.map((p) => p.pane)), out = {};
   for (const [pane, v] of Object.entries(record && typeof record === "object" ? record : {})) {
-    const kept = live.has(pane) && v && typeof v === "object" ? entryOf(v.root, v.on, v.claim) : null;
+    const kept = live.has(pane) && v && typeof v === "object" ? entryOf(v.root, v.on, v.claim, v.mod) : null;
     if (kept) out[pane] = kept;
   }
-  const noted = entryOf(root, on, claim);
+  const noted = entryOf(root, on, claim, OWNER);
   if (noted) for (const pane of added) out[pane] = { ...noted };
   return out;
 }
@@ -164,7 +174,7 @@ export function isTabScreen(p) {
 //   its tab, and the focus may still be on the pane it was split beside.
 export function registerTab(record, { props: p, focused, panes = [], tabs: tabList = [] } = {}) {
   if (!isTabScreen(p)) return null;
-  const repo = entryOf(tabRoot(p), p.on, p.claim);
+  const repo = entryOf(tabRoot(p), p.on, p.claim, OWNER);
   const tabs = record && typeof record === "object" ? record : {};
   const pane = str(p.pane) ?? claimed(tabs, panes, p.claim)
     ?? (str(p.tabName) ? paneNamed(tabs, focused, panes, tabList, p.tabName)
@@ -172,7 +182,7 @@ export function registerTab(record, { props: p, focused, panes = [], tabs: tabLi
         : guessPane(tabs, focused, panes));
   if (!pane) return null;
   const had = tabs[pane];
-  const same = had && had.root === repo.root && (had.on ?? null) === repo.on && (had.claim ?? null) === (repo.claim ?? null);
+  const same = had && had.root === repo.root && (had.on ?? null) === repo.on && (had.claim ?? null) === (repo.claim ?? null) && (had.mod ?? null) === (repo.mod ?? null);
   return { pane, record: same ? null : rememberTab(tabs, [pane], repo, panes) };
 }
 

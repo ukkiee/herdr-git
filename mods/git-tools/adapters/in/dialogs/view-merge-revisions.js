@@ -30,10 +30,11 @@ import { decide, applyNonConflicting, resolveSimple, resultText, edit } from "..
 import { paneTitles, openFile, layoutRows, chunkButtons, toolbar, countWords, seekConflict, nextFile, leftToDecide, saveQuestion, leaveQuestion, stageSave } from "../logic/merge-revisions-model.js";
 import { tip, dialogFrame, button, iconButton, close, askOwner, writeBlock, scrollText, notice, skeleton, skeletonSize, WindowedList, takeEscape, failureOf } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
+import { APP_FOLDER } from "../../out/mod-name.js";
 
-// Where a local space's result is staged for the panel: the app's own git-tools folder
+// Where a local space's result is staged for the panel: the mod's own folder of the app home
 // (app-files.js).
-const STAGE_DIR = "git-tools";
+const STAGE_DIR = APP_FOLDER;
 
 // placerOn(on): how the panel puts a staged result in place (serve-actions.js
 // "conflicts-save"). Another machine's space: with sh there. This computer's: written the

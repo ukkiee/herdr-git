@@ -1,5 +1,6 @@
-// The files git-tools keeps for the whole app, in the `git-tools` folder of the app's
-// home (never the mod folder: a file saved there reloads every copy):
+// The files git-tools keeps for the whole app, in its folder of the app's home (APP_FOLDER,
+// mod-name.js: `git-tools` unless the mod is installed under another name; never the mod
+// folder: a file saved there reloads every copy):
 //   console.jsonl   the Git console's records (git-console.js), at most 512 KiB
 //   settings.json   app-wide settings, one JSON object: other screens read and save
 //                   their keys with appSetting / saveAppSetting
@@ -11,8 +12,9 @@
 import { appHome, readTextFile, writeTextFile } from "herdr";
 import * as fs from "fs/promises";
 import { consoleEntry, readEntries, appendEntries, updateText } from "./git-console.js";
+import { APP_FOLDER } from "./mod-name.js";
 
-const DIR = "git-tools";
+const DIR = APP_FOLDER;
 const CONSOLE = "console.jsonl";
 const SETTINGS = "settings.json";
 

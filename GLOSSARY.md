@@ -227,3 +227,7 @@ _Avoid_: 툴바 아이콘
 
 **git-tools layout**:
 Herdr의 `main` 레이아웃을 복제해 Commit panel, Files panel, Git panel, Git button 자리를 넣은 레이아웃.
+
+**Installed name**:
+Herdr가 이 mod를 부르는 이름. 앱 홈 `mods/` 아래 mod 폴더의 이름으로 보통 `git-tools`이고, 갤러리가 이미 있는 `git-tools`를 피해 `git-tools-2`처럼 다른 이름으로 넣을 수 있다.
+_Avoid_: mod id, 패키지 이름

@@ -101,8 +101,7 @@
   말한다. 칸 대신 도구 줄과 안내를 그리는 것은 저장소가 아닌 폴더뿐이다. 저장소는 거의 늘
   찾아지므로, 찾은 뒤에 칸이 움직이지 않는 쪽을 고른 것이다.
   폴더를 옮기면 `render`가 건 0 ms 타이머의 `refresh`가 저장소를 비우고(`setRepo(null)`) 머문 뒤 다시
-  찾는다. render는 감시를 멈추거나 다시 그리기를 청할 수 없어 저장소를 비우지 못하므로, 그 타이머가 돌기
-  전에 청한 쓰기는 `setBusy`가 거절한다(그때 `this.repo`는 떠난 저장소다). 저장소가 없는 동안 Log panel의 쓰기 길은 모두 저장소가 없을 때처럼 멈추므로, 찾기가 답하기
+  찾는다. 저장소가 없는 동안 Log panel의 쓰기 길은 모두 저장소가 없을 때처럼 멈추므로, 찾기가 답하기
   전에는 Log panel이 어느 저장소에도 쓰지 않는다. 도구 줄의 VCS widget은 자기 저장소를 따로 찾고
   기억하며(`view-vcs-widget.js`), 그 쓰기는 위젯이 보이는 저장소(기억에서 꺼낸 것이든 찾은 것이든)로
   간다. 다른 저장소나 저장소 밖, 다른 machine으로 옮기면 그 자리에서 다시 그리기를 요청해 떠난
@@ -562,15 +561,11 @@ Herdr의 내장 `main` 레이아웃은 구조 변경을 받지 않는다. 그래
   준다. 팝업은 `init`에서 바로 닫히므로 포커스는 그 뒤 패널의 타이머에서 간다. 사건의 space로 받는 패널을
   그 창의 것으로 좁힌다. 다른 창의 패널이 받으면 그 창 터미널의 키를 가져간다.
 - `cmd-shift-v`는 mod 명령 `git-tools.vcs-ops`다. 명령은 보이는 사본 모두에 가므로, 받을 사본은
-  `vcs-ops.js`의 `takesVcsOps`가 고른다: Commit panel이 보이면 Commit panel, 아니면 앞에 있는 Log panel.
-  그 사본이 VCS Operations popup의 주인이 되어 고른 항목을 자기 일로 실행한다. 주인은 저장소와
-  쓰기 잠금을 가진 두 패널만 될 수 있다. Git console이 앞이면 Log panel 사본은 숨어 명령을 받지
-  못하므로, 늘 보이는 Git panel의 탭 줄이 받아 창의 활성 space를 실은 `vcs-ops-hand` 사건으로
-  넘기고, 그 space의 Log panel 블록(Log 탭은 아님, `takesHandedVcsOps`)이 연다. 콘솔 뒤의 Log
-  panel은 다른 space로 옮겨도 읽지 않으므로 저장소가 낡았을 수 있다. 그러면 관문이 그 한 번만
-  통과시키는 읽기로 지금 폴더를 읽고, 답이 온 뒤 연다. 낡은 저장소에 push 같은 쓰기를 하지 않게
-  하려는 것이다. Commit panel도 Git panel도 안 보이면(Files panel만 보일 때) 받을 사본이 없어 아무 일도 없다. `ctrl-v`는 터미널의 붙여넣기와
-  겹쳐 쓰지 않는다.
+  `vcs-ops.js`의 `takesVcsOps`가 고른다: Commit panel이 보이면 Commit panel, 아니면 Log panel.
+  그 사본이 VCS Operations popup의 주인이 되어 고른 항목을 자기 일로 실행한다. 둘 다 숨어
+  있으면(Files panel만 보일 때) 받을 사본이 없어 아무 일도 없다. 콘솔 뒤의 Log panel도 숨은 것이라
+  받지 않는다: 콘솔이 앞이고 Commit panel이 없으면 로그 탭을 고르거나 Commit panel을 연 뒤 쓴다.
+  `ctrl-v`는 터미널의 붙여넣기와 겹쳐 쓰지 않는다.
 
 ## 4. 동작 규칙과 이유
 
@@ -1313,18 +1308,13 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   Commit details, Push dialog도 매핑된 이름(`%aN`)을 보여 주어 목록과 화면의 이름이 같다.
 - 작성자 목록은 팝업을 열 때 읽고, 저장소마다 마지막 목록을 8개 저장소까지 Log panel 사본의
   인스턴스에 둔다.
-- **Git console 뒤의 Log panel은 숨은 것과 같다.** stack의 뒤 자식도 사본이 살아 있고 타이머가 돈다.
-  그래서 `shown()`은 stack이 보이고 앞의 자식이 Log panel일 때만 참이다(`git-panel.js` `logInFront`).
-  **읽기는 문 하나(`readsNow`)를 지난다**: `refresh`(옮긴 폴더를 DWELL ms 뒤 읽는 타이머 포함), 10초 읽기,
-  첫 6초 뒤 다시 보기, 도구 줄 VCS widget의 읽기(감시가 깨우는 것 포함)가 모두 읽기를 시작하기 직전에
-  묻는다. 앞이 아니면 아무것도 읽지 않고 빚진 읽기(`owed`)만 남긴다. 폴더를 옮긴 것은 문 앞에서
-  받아들인다(`follow`): 저장소 비우기, 기억한 화면 꺼내기, 띠 지우기는 곧바로 하고 새 저장소 찾기만 미룬다.
-  콘솔 뒤에서 옮겨도 떠난 저장소에 쓰지 않게 하려는 것이다. 앞에서 시작한 읽기의 답이 콘솔 뒤에서 오면
-  그 답이 여는 읽기(목록 다시 읽기, 찾은 저장소의 읽기)도 문을 지나 10초 읽기의 빚이 된다. 진행 중인
-  읽기는 취소하지 않는다. 앞에서 실제로 돈 10초 읽기는 빚진 10초 읽기를 갚는다. 쓰기 잠금으로 미룬 읽기도 같은
-  표에 남고, 잠금이 풀리며 다시 그려질 때 `catchUp`이 갚는다. 밀린 것이 있으면 타이머
+- **Git console 뒤의 Log panel은 Git panel을 숨겼을 때와 똑같이 동작한다.** stack의 뒤 자식도 사본이
+  살아 있고 타이머가 돈다. 그래서 `shown()`은 stack이 보이고 앞의 자식이 Log panel일 때만 참이다
+  (`git-panel.js` `logInFront`). 그동안 10초 읽기·감시·다른 화면의 `changed`는 밀렸다는 표시만 남기고,
+  폴더를 옮긴 읽기와 도구 줄 VCS widget은 숨었을 때처럼 돈다. 콘솔 뒤만의 약속은 두지 않는다: 숨은 Log
+  panel과 다르게 굴면 그 차이마다 새 경계가 생기기 때문이다. 밀린 것이 있으면 타이머
   하나가 1초마다 `layout()`을 보아, 앞으로 돌아오면 곧바로 한 번 읽는다(`lookForFront`). 10초 읽기만으로도
-  빚이 생기므로 이 타이머는 숨었거나 콘솔 뒤인 동안 내내 돈다: 1초에 한 번 `layout()` 트리(파일로 약 6 KB)를
+  밀림 표시가 생기므로 이 타이머는 숨었거나 콘솔 뒤인 동안 내내 돈다: 1초에 한 번 `layout()` 트리(파일로 약 6 KB)를
   받는 값이고, git 읽기와 다시 그리기는 없다. 돌아온 첫 그림의 `catchUp`만으로는 다음 10초 읽기까지
   기다리는 것을 보았기 때문이다([플랫폼](herdr-mod-platform.md)). 숨김에서 보임으로 올 때 render의 `catchUp`이
   도는지는 확인하지 않아 숨은 동안의 간격도 늘리지 않았다.
@@ -1964,7 +1954,7 @@ mods/git-tools`가 통과한다(그 명령이 없으면 skip으로 적는다). `
   git 글 앞에 붙인다. 판정은 `git-remote.js`의 `cannotReach` 한 곳이다: push는 종료 코드 128(원격에
   닿거나 읽지 못함)만, fetch는 실패 전부. 원격이나 훅이 거절한 push(종료 코드 1)는 git 글만 보인다.
 - 메뉴 막대가 없다. git 메뉴는 VCS Operations popup(`cmd-shift-v`)이다. `cmd-shift-v`는 Commit
-  panel이나 Git panel이 보일 때만 열린다.
+  panel이나 Log panel이 보일 때만 열린다.
 - 알림에는 버튼을 하나만 달 수 있다. 리베이스가 편집 중단에서 멈춘 알림에는 "계속 · 중단" 버튼이
   없고, VCS widget이나 Commit panel에서 잇거나 중단한다.
 - Branch tree의 F2는 Herdr 전역 키(탭 이름 바꾸기)가 먼저 가져가므로 쓰지 않는다. 브랜치 이름은

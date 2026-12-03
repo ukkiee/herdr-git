@@ -86,8 +86,6 @@ export class VcsWidget {
   // ---- reading
 
   refresh(cx) {
-    // In the Log panel's toolbar it reads only when the panel does (view-log.js readsNow).
-    if (this.host.readsNow && !this.host.readsNow(cx, "widget")) return;
     const { folder, on, loading } = this.host.where(), context = this.contextKey();
     // A change that lands while this folder is read is read once that read ends. Another
     // folder doesn't wait, nor does anything once the read in flight is stuck (read-turns.js).

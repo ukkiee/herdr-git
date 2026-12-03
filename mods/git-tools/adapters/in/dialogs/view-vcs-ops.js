@@ -3,10 +3,8 @@
 // vcs-ops.js; what each item does is VCS_ACTIONS below.
 //
 // The key is a mod command (`git-tools.vcs-ops`), so it reaches every shown copy and no
-// opener is known. Every copy hands it to vcsOpsCommand, and exactly one acts (vcs-ops.js
-// takesVcsOps): the Commit panel or the Log panel opens the popup, or, behind the Git
-// console, the Git panel's tab line hands it to the Log panel (openHandedVcsOps). That
-// panel is the owner:
+// opener is known. The Log panel and the Commit panel hand it to vcsOpsCommand, and
+// exactly one of them opens the popup (vcs-ops.js takesVcsOps). That panel is the owner:
 // the popup answers it with the pick (as a popup menu does, ui.js answerMenu), and the
 // panel runs the item as its own work, so the dialogs it opens ask it to run their writes.
 // props: { key, group?, items, overlay }.
@@ -14,8 +12,8 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, theme, layout, openOverlay, closeOverlay } from "herdr";
-import { MOD, answerMenu, logPanelShown, logInFront, openCommitPanel, showLogPanel, showConsole, serveRequest, uiGlyph, darkLook, broadcast, activeSpaceId } from "../shared/ui.js";
-import { vcsOpsItems, numberedPick, takesVcsOps, commitPanelShown, VCS_OPS_EVENT } from "../logic/vcs-ops.js";
+import { MOD, answerMenu, logPanelShown, openCommitPanel, showLogPanel, showConsole, serveRequest, uiGlyph, darkLook } from "../shared/ui.js";
+import { vcsOpsItems, numberedPick, takesVcsOps, commitPanelShown } from "../logic/vcs-ops.js";
 import { makeGit } from "../../out/git.js";
 import { fetchAll } from "../../../core/app/git-branch.js";
 import { remoteFailure } from "../../../core/app/git-remote.js";
@@ -144,19 +142,12 @@ async function ask(panel, kind, group) {
   return answer;
 }
 
-// vcsOpsCommand(screen, kind, cx, { folder }): a copy's `vcs-ops` command. kind: its
-// props.view; "log" and "commit" open the popup, "panel-tabs" hands it on. folder: the
-// copy's props.folder (a tab on a chosen folder never acts).
-export function vcsOpsCommand(screen, kind, cx, { folder = null } = {}) {
-  const tree = layout();
-  const does = takesVcsOps(kind, { commitShown: commitPanelShown(tree), logShown: logPanelShown() === true, logFront: logInFront() !== false, folder });
-  if (does === "hand") broadcast({ type: VCS_OPS_EVENT, space: activeSpaceId() });
-  else if (does === "open") openGroup(screen, kind, undefined, cx);
+// vcsOpsCommand(panel, kind, cx, { folder }): the panel's `vcs-ops` command. kind: "log"
+// or "commit". folder: the copy's props.folder (a tab on a chosen folder never opens it).
+export function vcsOpsCommand(panel, kind, cx, { folder = null } = {}) {
+  if (!takesVcsOps(kind, { commitShown: commitPanelShown(layout()), logShown: logPanelShown() === true, folder })) return;
+  openGroup(panel, kind, undefined, cx);
 }
-
-// openHandedVcsOps(panel, cx): the Log panel opens the popup the tab line handed on
-// (view-log.js vcsOpsHanded, once its repository is the focused folder's).
-export const openHandedVcsOps = (panel, cx) => openGroup(panel, "log", undefined, cx);
 
 // Shows the popup for `group` (the top list when undefined) and takes the pick: a group
 // opens the same way, an item runs. A function of the module, handed the panel: a closure

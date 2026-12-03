@@ -65,7 +65,7 @@ Running `node install.mjs` later rebuilds the layout from your own `main`.
 |---|---|
 | `cmd-k` | opens the Commit panel, with the keys going to its list |
 | `cmd-shift-g` | shows or hides the Git panel |
-| `cmd-shift-v` | opens the VCS Operations popup (while the Commit panel or the Git panel shows) |
+| `cmd-shift-v` | opens the VCS Operations popup (while the Commit panel or the Log panel shows) |
 
 All three work only in the `git-tools` layout. A key you already use for something else is
 left alone; `install.mjs` says so, and you can bind the action to another key in
@@ -123,8 +123,8 @@ git update-ref -d refs/git-tools/deleted-branches
   - Right-click a row for Copy Path and Copy Relative Path, plus Show Diff on a changed
     file and Reveal in Finder on macOS for a space on this computer.
 - **Git panel** (under the work area; the Git button beside Changes, `cmd-shift-g`): a
-  **Log** tab and a **Console** tab, and Hide. The tab behind keeps its place, and the Log
-  tab reads nothing while Console is in front.
+  **Log** tab and a **Console** tab, and Hide. The tab behind keeps its place, and while Console
+  is in front the Log tab stops its checks, as when the panel is hidden.
 - **Log panel** (the Git panel's Log tab)
   - Branch tree: current branch, then favorites, then by name. Checkout, new branch,
     merge, rebase, update, rename, compare, delete, deleted branches, fetch, favorites,
@@ -373,7 +373,8 @@ the system language, restart Herdr. git's own messages are shown as git writes t
   kept beside has the focus: Herdr reads the branch from the focused pane's terminal, and
   these panes have none. The VCS widget still shows the branch of the repository they show.
 - **No menu bar menu**: the Git menu is the VCS Operations popup (`cmd-shift-v`), and it
-  **opens only while the Commit panel or the Git panel shows**.
+  **opens only while the Commit panel or the Log panel shows**. With Console in front of
+  the Git panel and no Commit panel, pick the Log tab or open the Commit panel first.
 - **At most one button per notification**, so a rebase stopped to edit says where to go
   on (the VCS widget or the Commit panel) instead of offering Continue and Abort.
 - **F2 belongs to Herdr** (renaming a tab) before the Branch tree sees it: rename a

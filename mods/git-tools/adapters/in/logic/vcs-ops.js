@@ -49,33 +49,16 @@ export function vcsOpsItems(handled, group, off) {
 // The index of the item a typed digit picks, or -1.
 export const numberedPick = (items, char) => items.findIndex((it) => it.number !== null && it.number === char && !it.disabled);
 
-// The event the Git panel's tab line sends to hand cmd-shift-v to the Log panel behind the
-// console: { type, space }.
-export const VCS_OPS_EVENT = "vcs-ops-hand";
-
-// takesVcsOps(kind, { commitShown, logShown, logFront, folder }) → what this copy does with
-// cmd-shift-v: "open" (it owns the popup), "hand" (it sends VCS_OPS_EVENT) or null. The key
-// is a mod command, which reaches every shown copy at once, so exactly one acts: the Commit
-// panel while it shows, else the Log panel block while it is in front. Behind the Git console
-// the Log panel's copy is hidden and gets no command, so the panel's tab line (the stack's
-// header, shown with the panel) hands it on: only a Log or Commit panel can own the popup,
-// whose items run on its repository. logShown: the Git panel shows. logFront: the Log panel
-// is the one in front (an older layout's Log panel block always is). A copy on a chosen
-// folder (a tab) never acts: the popup is about the focused space's work.
-export function takesVcsOps(kind, { commitShown = false, logShown = false, logFront = true, folder = null } = {}) {
-  if (folder) return null;
-  if (kind === "commit") return commitShown ? "open" : null;
-  if (commitShown || !logShown) return null;
-  if (kind === "log") return logFront ? "open" : null;
-  if (kind === "panel-tabs") return logFront ? null : "hand";
-  return null;
+// takesVcsOps(kind, { commitShown, logShown, folder }) → whether this copy opens the
+// popup. The key is a mod command, which reaches every shown copy at once, so exactly
+// one takes it: the Commit panel while it shows, else the Log panel block. A copy on a
+// chosen folder (a tab) never does: the popup is about the focused space's work.
+export function takesVcsOps(kind, { commitShown = false, logShown = false, folder = null } = {}) {
+  if (folder) return false;
+  if (kind === "commit") return commitShown;
+  if (kind === "log") return logShown && !commitShown;
+  return false;
 }
-
-// takesHandedVcsOps(e, { view, tab, space }) → whether this copy opens the popup the tab line
-// handed on: the Log panel block (not a Log tab), in the window whose active space sent it.
-// Another window's Log panel stays out of it.
-export const takesHandedVcsOps = (e, { view, tab, space }) =>
-  e?.type === VCS_OPS_EVENT && view === "log" && !tab && e.space != null && e.space === space;
 
 const findNode = (node, id) => {
   if (!node || typeof node !== "object") return null;

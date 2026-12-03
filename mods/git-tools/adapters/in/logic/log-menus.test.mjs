@@ -1,6 +1,6 @@
 // node log-menus.test.mjs: the Log panel's menus and toolbars from one model (no app, no git).
 import assert from "node:assert/strict";
-import { MENUS, menuItems, branchContext } from "./log-menus.js";
+import { MENUS, menuItems, branchContext, writes } from "./log-menus.js";
 import { popupRows, popupTarget } from "../../../core/app/git-heads.js";
 import { translator } from "../../../core/i18n/i18n.js";
 import { readFileSync } from "node:fs";
@@ -333,6 +333,14 @@ const all = (name, ctx = {}, t = ko) => look(menuItems(name, everything, ctx), t
   // again) and reads one set of commits at a time: arrowing through the list reads nothing.
   assert.match(details, /this\.warmKey \|\| this\.warmStay\.hold\(cx,/, "reading ahead without waiting for the selection to stay");
   assert.match(details, /warmLater\(cx\) \{ this\.warmStay\.moved\(\);/, "a move doesn't start the wait again");
+}
+
+// writes: the items that write to the repository, which the panel runs only on the
+// repository they were asked on, once found (view-log.js run). A dialog that writes after
+// asking (Push…) and what only reads or changes the view are not.
+{
+  assert.deepEqual(["branch.checkout", "branch.delete", "branch.newFrom", "commit.resetToHere", "log.fetch", "log.cherryPick"].filter((id) => !writes(id)), []);
+  assert.deepEqual(["branch.push", "commit.pushUpToHere", "log.refresh", "log.hide", "branches.expandAll", "commit.copyRevision", "file.showDiff", "no.such"].filter(writes), []);
 }
 
 console.log("ok");

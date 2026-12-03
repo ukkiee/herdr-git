@@ -177,6 +177,10 @@ const ITEMS = {
   "log.hide": { key: "log.hide", shown: (ctx) => !ctx.fixed && !ctx.inPanel },
 };
 
+// writes(id) → whether the item writes to the repository (its `write`): the screen runs it only
+// on the repository it was asked on, once found (view-log.js run).
+export const writes = (id) => ITEMS[id]?.write === true;
+
 // Order and separators. A branch row's menu depends on the row: a local branch, the
 // current branch, the HEAD row (the current branch without its tracked branch), a
 // remote branch.

@@ -24,7 +24,7 @@ import { factsCache } from "../logic/facts-cache.js";
 import { fetchAll, restoreBranch, trackedBranch } from "../../../core/app/git-branch.js";
 import { remoteFailure } from "../../../core/app/git-remote.js";
 import { location, watchSettled, panelFrame, toolbar, spacer, iconButton, notice, notRepository, errorStrip, noteBar, sentence, toggleLogPanel, logInFront, broadcast, scriptedRepo, takeWrite, releaseWrite, writeBlock, writeName, writingOn, readBlocked, fromRepo, gitButtonPlaced, openMenu, progressBar, TOOLBAR_PAD, TOOLBAR_GAP, ICON_BUTTON, failure } from "../shared/ui.js";
-import { sameRepo } from "../../out/lock.js";
+import { sameRepo, writeTarget } from "../../out/lock.js";
 import { serveBranch } from "../dialogs/view-branch-new.js";
 import { serveDeletedBranches } from "../dialogs/view-deleted-branches.js";
 import { serveAction } from "../shared/serve-actions.js";
@@ -35,7 +35,7 @@ import LogBranches, { TOOLS_WIDTH } from "./log-branches.js";
 import LogFilters, { SEARCH_MIN } from "./log-filters.js";
 import LogList from "./log-list.js";
 import LogDetails, { copyRevision, checkoutCommit, newBranchAt, DETAILS_EVENT } from "./log-details.js";
-import { menuItems } from "../logic/log-menus.js";
+import { menuItems, writes } from "../logic/log-menus.js";
 import { logFrame, inRepo } from "../logic/log-frame.js";
 import { gitPanel } from "../logic/git-panel.js";
 import { NONE, pickCommit, pickForMenu, keepPicked, pickedInOrder } from "../logic/log-select.js";
@@ -241,6 +241,7 @@ export default class LogView {
     this.catching = oneTimer(); // render's catchUp, one timer at a time
     this.stay = dwell(); // a folder moved to is read once it has stayed DWELL ms (refresh)
     this.checkOnly = false; // a move kept what was shown: the search after it only checks (refresh)
+    this.confirmed = false; // the search has found the repository shown for the folder followed now (writeRepo)
     this.watching = null; this.watcher = null; // the git folder's watch: its record and handle (watch)
     this.reloadAt = 0; // when the branches and the list were last asked for (reload)
     this.jumpTurn = 0; // one per hash jump; a search, a filter or a pick makes older ones void
@@ -445,8 +446,13 @@ export default class LogView {
   // items(menu, ctx) → what that menu or toolbar shows now: the model's items this panel does.
   items(menu, ctx) { return menuItems(menu, handled, { fixed: Boolean(this.fixed), ...ctx }); }
 
-  // Runs the item `id` on `target`.
-  run(id, target, cx) { if (handled(id)) ACTIONS[id](this, target, cx); }
+  // Runs the item `id` on `target`. A write (log-menus.js writes) runs only on `shown`, the
+  // repository a menu was opened on (a button: the panel's now), once the search has found
+  // it for the folder followed (lock.js writeTarget); otherwise nothing happens.
+  run(id, target, cx, shown = this.repo) {
+    if (!handled(id) || (writes(id) && !writeTarget(this, shown))) return;
+    ACTIONS[id](this, target, cx);
+  }
 
   // An item's tooltip: its reason when it is off, else its name.
   itemTitle(it) {
@@ -498,6 +504,12 @@ export default class LogView {
   // ("Another git operation is running in another repository: …"), another copy's
   // ("Another git operation is running: Committing…"), or null.
   writeBlock() { return writeBlock(this, this.repo); }
+
+  // The repository the panel's writes may go to now (lock.js writeTarget): the one shown, once
+  // the search has found it for the folder followed. A move to a folder remembered shows
+  // that folder's view at once, kept or recalled, but the folder may hold a repository of
+  // its own by now: none until the search answers.
+  writeRepo() { return this.confirmed ? this.repo : null; }
 
   // This panel's own write while it runs on the shown repository (its work, whose key says
   // which button spins), else null. The panel follows the focused pane while it writes.
@@ -622,8 +634,10 @@ export default class LogView {
   // Any other move leaves the panel with no repository until the search answers (or until
   // recall), so the panel writes nothing to the one left (the VCS widget in its toolbar
   // follows a repository of its own); a folder not remembered may hold a repository of its
-  // own (a submodule). A folder in another repository, or in none, shows at once: its
-  // remembered view, or the columns with their skeletons. A cd inside the repository shown
+  // own (a submodule). Whatever a move shows, nothing is written until the search answers
+  // (writeRepo): a folder remembered may hold a repository of its own by now too. A folder
+  // in another repository, or in none, shows at once: its remembered view, or the columns
+  // with their skeletons. A cd inside the repository shown
   // (log-frame.js inRepo) to a folder not remembered asks for no redraw: with nothing
   // picked the window keeps its last frame, that repository's, until the search answers,
   // and any frame drawn before then has the columns' skeletons. A picked commit is let go
@@ -634,7 +648,7 @@ export default class LogView {
     if (context !== this.context) {
       const left = this.context, kept = this.remember(), inside = inRepo({ folder, on }, this.repo);
       const back = moveRecent(this.seen, left, kept, context, SEEN), same = Boolean(back) && sameRepo(back.repo, this.repo);
-      this.context = context; this.error = null; this.writeError = null; this.notRepo = false; this.missing = false; this.read = same;
+      this.context = context; this.error = null; this.writeError = null; this.notRepo = false; this.missing = false; this.read = same; this.confirmed = false;
       this.lost = false; this.lostMark = null; this.jumpTurn++; this.checkOnly = same;
       this.finding.drop();
       if (!same) {
@@ -665,6 +679,7 @@ export default class LogView {
         this.lost = false; this.lostMark = null;
         this.notRepo = !top.ok; this.missing = Boolean(top.gone);
         if (!top.ok) { this.setRepo(null, cx); this.error = null; this.deleted = null; return; }
+        this.confirmed = true;
         if (top.root !== this.repo?.root || on !== this.repo?.on) this.foundRepo({ git, root: top.root, on, folder }, cx);
         // The same repository (recalled, or found again): its watch, if none goes yet.
         else {

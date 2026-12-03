@@ -1,7 +1,7 @@
 // node lock.test.mjs: one write at a time per repository, across copies of the mod that
 // share one value (no app, no git). The time is passed in, so the test sets it.
 import assert from "node:assert/strict";
-import { STALE, makeLocks, sameRepo, repoName } from "./lock.js";
+import { STALE, makeLocks, sameRepo, repoName, writeTarget } from "./lock.js";
 
 // One shared-state slot, as Herdr keeps it for every copy.
 const sharedSlot = (start) => {
@@ -175,6 +175,19 @@ const A_ON_VPS = { on: "vps", root: "/repo/a" };
   assert.equal(sameRepo(null, A), false);
   assert.equal(sameRepo(null, null), false);
   assert.equal(sameRepo({ on: null }, { on: null }), false, "no root is no repository");
+}
+
+// writeTarget: a write goes to the screen's repository found for the folder it follows
+// (writeRepo), and only while that is the one shown when the person asked.
+{
+  const screen = (repo, found = true) => ({ repo, writeRepo: () => (found ? repo : null) });
+  assert.equal(writeTarget(screen(A), A), A);
+  assert.equal(writeTarget(screen(A)), A, "a button: the screen's repository then");
+  assert.equal(writeTarget(screen(A), { root: "/repo/a", on: null }), A, "the same repository in another record");
+  assert.equal(writeTarget(screen(B), A), null, "the screen follows another repository now");
+  assert.equal(writeTarget(screen(A_ON_VPS), A), null, "the same path on another machine");
+  assert.equal(writeTarget(screen(A, false), A), null, "recalled, not found again yet");
+  assert.equal(writeTarget(screen(A), null), null, "asked with no repository shown");
 }
 
 // repoName: the folder name a failure from another repository is prefixed with.

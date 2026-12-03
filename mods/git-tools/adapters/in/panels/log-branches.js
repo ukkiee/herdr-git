@@ -535,7 +535,7 @@ export default class LogBranches {
   }
 
   menu(m, cx) {
-    const { host } = this, b = this.target(m), which = m ? this.menuOf(m, b) : null;
+    const { host } = this, repo = host.repo, b = this.target(m), which = m ? this.menuOf(m, b) : null;
     if (!which) return;
     const d = this.data, tr = host.t;
     // A remote's folder has no branch: its label stands in for the name.
@@ -552,7 +552,8 @@ export default class LogBranches {
       const pick = await openMenu(host.bus, rows, { width: 300, lang: host.lang });
       if (this.menuRow === m.key) this.menuRow = null;
       this.handle.focus();
-      if (pick) host.run(pick, target, cx);
+      // A write picked runs only on the repository the menu was opened on (view-log.js run).
+      if (pick) host.run(pick, target, cx, repo);
       cx.notify();
     });
   }

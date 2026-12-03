@@ -139,7 +139,7 @@ function openItems(host, items, target, cx, { width, hint, after, repo, live }) 
   cx.spawn(async (cx) => {
     const pick = await openMenu(host.bus, rowsOf(items), { width, lang: host.lang, live: live && ((update) => live((list) => update(rowsOf(list)), cx)) });
     after?.();
-    if (pick && (!repo || host.shows(repo))) host.run(pick, target, cx);
+    if (pick && (!repo || host.shows(repo))) host.run(pick, target, cx, repo);
     cx.notify();
   });
 }

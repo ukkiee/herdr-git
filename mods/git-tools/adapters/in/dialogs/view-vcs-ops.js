@@ -36,12 +36,16 @@ import { openRemotes } from "./view-remotes.js";
 
 // What each item does, run in the owning panel's copy: run(panel, cx, how).
 //   panel: the Log panel (kind "log") or the Commit panel (kind "commit"): repo, bus, t,
-//   lang, writeBlock(), setBusy(), writeFailed().
+//   lang, writeBlock(), setBusy(), writeFailed(); the Log panel's writeRepo() and run().
 //   how: { kind }.
 //   by: the panel kinds that can serve the item's write; without it, both.
 // A new operation is one line here; an id with no line never shows.
 const WHO = { commit: "ui.commitPanel", log: "ui.logPanel" };
-const repoOf = (panel) => (panel.repo?.root && !panel.writeBlock() ? panel.repo : null);
+// The repository the items act on: the panel's, while no write runs there. A Log panel's
+// only once it has found it for the folder it follows (view-log.js writeRepo): a folder it
+// remembers may hold a repository of its own by now.
+const ownRepo = (panel) => (typeof panel.writeRepo === "function" ? panel.writeRepo() : panel.repo);
+const repoOf = (panel) => { const r = ownRepo(panel); return r?.root && !panel.writeBlock() ? r : null; };
 export const VCS_ACTIONS = {
   "commit": { run: () => openCommitPanel() },
   // The owning panel runs the push (view-push.js servePush; both panels serve it).
@@ -49,7 +53,7 @@ export const VCS_ACTIONS = {
   "fetch": { run: (panel, cx, how) => fetchFrom(panel, how.kind, cx) },
   "branches": { run: (panel, cx, how) => openBranches(panel, cx, how) },
   "newBranch": { run: (panel, cx, how) => {
-    if (how.kind === "log") { panel.branches.newBranch(null, cx); return; }
+    if (how.kind === "log") { panel.run("branches.new", null, cx); return; }
     const r = repoOf(panel);
     if (r) openBranchNew({ root: r.root, on: r.on ?? null, owner: panel.bus.id, lang: panel.lang });
   } },
@@ -115,7 +119,7 @@ async function newestStash(panel) {
 // Fetch as the panel's own write: the Log panel's toolbar Fetch (its button spins), or in
 // the Commit panel the same write under the lock, with its failure in the panel's strip.
 function fetchFrom(panel, kind, cx) {
-  if (kind === "log") { panel.fetch(cx); return; }
+  if (kind === "log") { panel.run("log.fetch", null, cx); return; }
   const r = repoOf(panel);
   if (!r) return;
   // serveRequest wants a request: this one's key is answered to nobody.

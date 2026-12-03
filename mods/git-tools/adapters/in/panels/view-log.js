@@ -239,6 +239,7 @@ export default class LogView {
     this.finding = readTurns(); // the searches for the shown folder's repository (refresh)
     this.polls = readTurns(); // the poll's look at the refs
     this.catching = oneTimer(); // render's catchUp, one timer at a time
+    this.owed = new Set(); // the reads the panel didn't start while not in front (readsNow)
     this.stay = dwell(); // a folder moved to is read once it has stayed DWELL ms (refresh)
     this.watching = null; this.watcher = null; // the git folder's watch: its record and handle (watch)
     this.reloadAt = 0; // when the branches and the list were last asked for (reload)
@@ -275,10 +276,12 @@ export default class LogView {
     cx.timer.every(10000, (cx) => this.poll(cx));
   }
 
+  // → whether it read: the first search never answered, or a part's first read.
   firstLook(cx) {
-    if (!this.shown() || this.readBlocked()) return;
-    if (!this.read) this.refresh(cx);
-    else if (this.repo && (!this.list.read || !this.branches.read)) this.reload(cx);
+    if (!this.readsNow(cx, "firstLook") || this.readBlocked()) return false;
+    if (!this.read) { this.refresh(cx); return true; }
+    if (this.repo && (!this.list.read || !this.branches.read)) { this.reload(cx); return true; }
+    return false;
   }
 
   // A read that ends the loading skeleton (the repository, the Branch tree, the Commit
@@ -303,8 +306,33 @@ export default class LogView {
   where() { return this.fixed ?? location(); }
   contextKey() { const { folder, on } = this.where(); return JSON.stringify([folder, on]); }
   // Behind the Git console the panel is not shown: it reads nothing until it is in front
-  // again, and then catches up once (catchUp).
+  // again, and then catches up once (readsNow).
   shown() { return this.fixed ? true : logInFront() !== false; }
+
+  // readsNow(cx, what) → whether the panel may start a read now. Every read starts behind
+  // it: refresh (and with it the read a move held for DWELL ms), poll, firstLook, and the
+  // VCS widget in the toolbar (its host hook, view-vcs-widget.js), whose watch wakes it
+  // without the panel. A Log tab always reads; the panel only while it shows in front of the
+  // Git console. Otherwise nothing is read and `what` ("refresh" | "poll" | "firstLook" |
+  // "widget") is owed: once the panel is in front again it is read once (payOwed, from
+  // lookForFront's timer or render's catchUp).
+  readsNow(cx, what) {
+    if (this.shown()) return true;
+    this.owed.add(what);
+    this.lookForFront(cx);
+    return false;
+  }
+
+  // What the panel owes, read once: a refresh covers the rest, and a poll reads the widget too.
+  payOwed(cx) {
+    const owed = this.owed;
+    this.owed = new Set();
+    let polled = false;
+    if (owed.has("refresh")) this.refresh(cx);
+    else if (owed.has("firstLook") && this.firstLook(cx)) { /* the first reads, made now */ }
+    else if (owed.has("poll")) { this.poll(cx); polled = true; }
+    if (owed.has("widget") && !(polled && this.drawsWidget())) each(() => this.widget.refresh(cx));
+  }
   // In the Git panel stack, whose tab line has Hide (view-panel-tabs.js); not in a Log tab
   // or an older layout's Log panel block.
   inPanel() { return !this.fixed && gitPanel(layout())?.stack === true; }
@@ -622,6 +650,7 @@ export default class LogView {
   // search answers, and any frame drawn before then has the columns' skeletons. A picked
   // commit is let go of in setRepo, whose Commit details redraws at once.
   refresh(cx) {
+    if (!this.readsNow(cx, "refresh")) return;
     const { folder, on } = this.where(), context = this.contextKey();
     if (context !== this.context) {
       const left = this.context, kept = this.remember(), inside = inRepo({ folder, on }, this.repo);
@@ -763,8 +792,9 @@ export default class LogView {
   // one gone from under the panel (a worktree removed) shows its notice (refresh), not the
   // failed read's words, which for a folder that isn't there only say git "cannot run".
   poll(cx) {
+    if (!this.readsNow(cx, "poll")) return;
     // The widget's read is its own: one the host refuses costs this poll nothing.
-    if (this.drawsWidget() && this.shown()) each(() => this.widget.refresh(cx));
+    if (this.drawsWidget()) each(() => this.widget.refresh(cx));
     // A folder moved to is read once it has stayed DWELL ms (refresh): nothing of it before
     // then, and a read that lost its timer to the host's limit is made now.
     if (this.stay.late()) { this.refresh(cx); return; }
@@ -773,18 +803,14 @@ export default class LogView {
     // no folder among them): a hold there whose timer the host refused would leave late()
     // on, and refresh, which returns before hold with no folder, would never take it off.
     if ((repo || lost) && this.stay.hold(cx, (cx) => this.refresh(cx))) return;
-    const blocked = this.readBlocked(), front = blocked || this.shown();
-    if (blocked || !front) {
-      this.stale = Boolean(repo) || lost;
-      if (this.stale && !front) this.lookForFront(cx);
-      return;
-    }
+    // A write running there would be seen half done: read once it ends. Its release redraws
+    // every copy, and render's catchUp takes this up.
+    if (this.readBlocked()) { if (repo || lost) this.owed.add("poll"); return; }
     // Not beside a search still going: on a slow machine the checks would pile them up.
-    if (lost) { this.stale = false; if (!this.finding.busy()) this.refresh(cx); return; }
-    if (!repo) { this.stale = false; return; }
+    if (lost) { if (!this.finding.busy()) this.refresh(cx); return; }
+    if (!repo) return;
     if (this.polls.busy()) { this.again = true; return; }
     const turn = this.polls.start();
-    this.stale = false;
     cx.spawn(async (cx) => {
       const r = await readRefsState(repo.git, repo.root);
       const top = r.ok ? null : await repoRoot(repo.git, repo.root);
@@ -941,35 +967,36 @@ export default class LogView {
     return logButton(it.id, t, { title: this.itemTitle(it), disabled: it.disabled, busy, onClick: (_e, cx) => this.run(it.id, null, cx) });
   }
 
-  // Another folder to follow, changes that arrived while the panel was hidden, or a search
-  // for the repository whose answer never came: taken up in a timer, one at a time. A timer
-  // the host refuses leaves nothing set: the next render tries again (later.js).
+  // Another folder to follow, reads owed while the panel was not in front or a write ran, or
+  // a search for the repository whose answer never came: taken up in a timer, one at a time.
+  // A timer the host refuses leaves nothing set: the next render tries again (later.js).
   catchUp(cx) {
     if (this.catching.busy()) return;
     // A poll skipped while a write ran is taken up once the lock is released (the release
     // redraws every copy), even if the writer's "changed" never comes.
     const moved = this.contextKey() !== this.context || (this.finding.stuck() && this.shown()) || this.stay.late();
-    const waiting = this.stale && this.shown() && !this.readBlocked();
+    const waiting = this.owed.size > 0 && this.shown() && !this.readBlocked();
     if (!moved && !waiting) return;
     this.catching.after(cx, 0, (cx) => {
-      if (this.contextKey() !== this.context || this.finding.stuck() || this.stay.late()) this.refresh(cx);
-      else if (this.stale && this.shown()) this.poll(cx);
+      // A refresh covers what was owed; one behind the console is owed again (readsNow).
+      if (this.contextKey() !== this.context || this.finding.stuck() || this.stay.late()) { this.owed.clear(); this.refresh(cx); }
+      else if (this.owed.size > 0 && this.shown() && !this.readBlocked()) this.payOwed(cx);
     });
   }
 
   // Coming back to the front (the Git panel's Log tab picked, the panel shown) has been seen
   // to draw the panel without its render's catchUp taking up what came meanwhile: that
   // waited for the next 10 s poll (docs/herdr-mod-platform.md). So while hidden or behind
-  // the console with something unread, one timer looks at the layout every FRONT_LOOK and
-  // takes it up once the panel is in front.
+  // the console with reads owed, one timer looks at the layout every FRONT_LOOK and takes
+  // them up once the panel is in front.
   lookForFront(cx) {
     if (this.fronting) return;
     try {
       this.fronting = cx.timer.every(FRONT_LOOK, (cx) => {
-        if (this.stale && !this.shown()) return;
+        if (this.owed.size > 0 && !this.shown()) return;
         this.fronting?.cancel();
         this.fronting = null;
-        if (this.stale) this.catchUp(cx);
+        if (this.owed.size > 0) this.catchUp(cx);
       });
     } catch { this.fronting = null; }
   }

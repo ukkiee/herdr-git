@@ -1275,8 +1275,11 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
 - 작성자 목록은 팝업을 열 때 읽고, 저장소마다 마지막 목록을 8개 저장소까지 Log panel 사본의
   인스턴스에 둔다.
 - **Git console 뒤의 Log panel은 숨은 것과 같다.** stack의 뒤 자식도 사본이 살아 있고 타이머가 돈다.
-  그래서 `shown()`은 stack이 보이고 앞의 자식이 Log panel일 때만 참이고(`git-panel.js` `logInFront`),
-  그동안 10초 읽기·감시·다른 화면의 `changed`는 밀렸다는 표시만 남긴다. 밀린 것이 있으면 타이머
+  그래서 `shown()`은 stack이 보이고 앞의 자식이 Log panel일 때만 참이다(`git-panel.js` `logInFront`).
+  **읽기는 문 하나(`readsNow`)를 지난다**: `refresh`(옮긴 폴더를 DWELL ms 뒤 읽는 타이머 포함), 10초 읽기,
+  첫 6초 뒤 다시 보기, 도구 줄 VCS widget의 읽기(감시가 깨우는 것 포함)가 모두 읽기를 시작하기 직전에
+  묻는다. 앞이 아니면 아무것도 읽지 않고 빚진 읽기(`owed`)만 남긴다. 쓰기 잠금으로 미룬 읽기도 같은
+  표에 남고, 잠금이 풀리며 다시 그려질 때 `catchUp`이 갚는다. 밀린 것이 있으면 타이머
   하나가 1초마다 `layout()`을 보아, 앞으로 돌아오면 곧바로 한 번 읽는다(`lookForFront`). 돌아온 첫
   그림의 `catchUp`만으로는 다음 10초 읽기까지 기다리는 것을 보았기 때문이다([플랫폼](herdr-mod-platform.md)).
   사본은 그대로라 돌아와도 스켈레톤 없이 보던 자리다. 판단은 쓸 때마다 `layout()`을 읽는다: 레이아웃

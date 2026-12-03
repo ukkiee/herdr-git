@@ -165,6 +165,10 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
   assert.equal(said("fatal: unable to access 'https://bot:pa?ss@example.com/r.git/': x"), "fatal: unable to access 'https://***@example.com/r.git/': x");
   assert.equal(hideCredentials("https://u:p@example.com?email=me@example.org&access_token=SECRET"), "https://***@example.com?email=me@example.org&access_token=***");
   assert.equal(hideCredentials("https://example.com:8443?email=me@example.org"), "https://***@example.org");
+  // The query started in what was hidden as a user part: it is read from the host after it.
+  assert.equal(hideCredentials("https://example.com:8443?email=me@example.org&access_token=SECRET"), "https://***@example.org&access_token=***");
+  assert.equal(hideCredentials("https://[::1]:8443?email=me@example.org&access_token=SECRET"), "https://***@example.org&access_token=***");
+  assert.equal(said("fatal: unable to access 'https://example.com:8443?email=me@example.org&private_token=SECRET/': x"), "fatal: unable to access 'https://***@example.org&private_token=***': x");
   // A ? later in the outer query is not where the inner URL's own query starts.
   assert.equal(hideCredentials("https://example.com/cb?redirect=https://app.example/done&access_token=SECRET&next=/p?q=1"), "https://example.com/cb?redirect=https://app.example/done&access_token=***&next=/p?q=1");
   assert.equal(hideCredentials("https://example.com/?next=https://x.example/&access_token=SECRET?x=1"), "https://example.com/?next=https://x.example/&access_token=***?x=1");
@@ -237,6 +241,7 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
     "https://bot:UU?UU@example.com/r.git?x=1",
     "https://bot:UU#U?U@example.com/r.git",
     "ssh://git:UU?UU@example.com/r",
+    "https://example.com:8443?email=me@example.org&access_token=QQQQQQ",
   ];
   for (const url of urls) {
     // A line of one long part: each part is cut at max's half (keepEnds), so max picks the unit.

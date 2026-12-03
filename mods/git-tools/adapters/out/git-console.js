@@ -189,7 +189,8 @@ function hideIn(text, edits, base, next = 0, ask = 0, whole = false) {
   while (at >= 0) {
     const after = text.indexOf("://", at + 3);
     if (next >= 0 && next < at + 3) next = text.indexOf("@", at + 3);
-    let sign = -1;
+    // past: the user part was taken on past a ? or #, where a query may have started.
+    let sign = -1, past = false;
     if (next >= 0) {
       USER_RUN.lastIndex = at + 3;
       USER_RUN.test(text);
@@ -201,7 +202,7 @@ function hideIn(text, edits, base, next = 0, ask = 0, whole = false) {
         if (USER_COLON.lastIndex < stop) {
           PASSWORD_RUN.lastIndex = stop;
           PASSWORD_RUN.test(text);
-          if (next < PASSWORD_RUN.lastIndex) stop = PASSWORD_RUN.lastIndex;
+          if (next < PASSWORD_RUN.lastIndex) { stop = PASSWORD_RUN.lastIndex; past = true; }
         }
       }
       if (next < stop) sign = text.lastIndexOf("@", stop - 1);
@@ -222,11 +223,13 @@ function hideIn(text, edits, base, next = 0, ask = 0, whole = false) {
     const host = sign >= 0 ? sign + 1 : at + 3;
     if (ask >= 0 && ask < host) ask = text.indexOf("?", host);
     const own = ask >= 0 && (after < 0 || ask < after);
-    if (own || open) {
+    if (own || open || past) {
       run.lastIndex = host;
       run.test(text);
-      // In an outer query, its parameters may come before this URL's own ?: read from the host.
-      const end = run.lastIndex, q = open || !own ? host : ask;
+      // In an outer query, its parameters may come before this URL's own ?, and after a user part
+      // taken on past a ? or # (host:8443?email=a@b&token=…) its query may have started in it:
+      // read from the host.
+      const end = run.lastIndex, q = open || past || !own ? host : ask;
       open = end === after;
       if (end > q) {
         const query = text.slice(q, end);
@@ -299,6 +302,10 @@ const CUT_USER_START = /^(:?\/{0,2})(?:[^\s/"?#]+|[^\s/"?#:@]*:[^\s/"]*)@/;
 const CUT_SCHEME = /^([A-Za-z0-9+.-]*:\/\/)(?:[^\s/"?#]+|[^\s/"?#:@]*:[^\s/"]*)@/;
 const IN_PASSWORD = /^:\/\/[^\s/"?#:@]*:[^\s/"@]*$/;
 const CUT_PASSWORD = /^()[^\s/"]+@/;
+// A user part taken on past a ? or # may hold the start of a query (host:8443?email=a@b&token=…):
+// what follows its @ is read as the rest of a query's value, as hideIn reads it from the host.
+const QUERY_MARK = /[?#]/;
+const IN_QUERY = "://x/?a=";
 // What came before a cut, from its URL's "://" (urlBefore), when the cut is past the user part:
 // a space, a slash, a double quote, a ? or a # came first. An @ after the cut is then a
 // parameter's (an email's), not the end of a user part.
@@ -363,15 +370,16 @@ function hiddenAfter(prefix, text, edits, base) {
 function hiddenTail(s, start) {
   const tail = s.slice(start), edits = [], inLine = s.charAt(start - 1) !== "\n";
   const before = inLine ? urlBefore(s, start) : null;
-  let m = null;
-  if (inLine && before !== null && IN_PASSWORD.test(before)) m = CUT_PASSWORD.exec(tail);
+  let m = null, inPassword = false;
+  if (inLine && before !== null && IN_PASSWORD.test(before)) { inPassword = true; m = CUT_PASSWORD.exec(tail); }
   else if (inLine && !(before !== null && PAST_USER.test(before))) {
     m = CUT_USER_START.exec(tail);
     if (!m && isSchemeChar(s.charCodeAt(start - 1))) m = CUT_SCHEME.exec(tail);
   }
   if (m) {
     edits.push([m[1].length, m[0].length, 4]);
-    return { text: `${m[1]}***@${hiddenAfter("://", tail.slice(m[0].length), edits, m[0].length)}`, edits };
+    const past = QUERY_MARK.test(m[0]) || (inPassword && QUERY_MARK.test(before));
+    return { text: `${m[1]}***@${hiddenAfter(past ? IN_QUERY : "://", tail.slice(m[0].length), edits, m[0].length)}`, edits };
   }
   return { text: before === null ? hideCredentials(tail, edits) : hiddenAfter(before, tail, edits, 0), edits };
 }

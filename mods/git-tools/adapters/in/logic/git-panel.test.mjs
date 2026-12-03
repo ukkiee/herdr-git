@@ -82,13 +82,14 @@ const stack = (extra = {}) => ({
 }
 
 // A console-end reaches the console it brought forward only: the Git panel's, or the one in
-// the space tab it picked. A console tab that doesn't know its tab yet takes a tab's.
+// the space tab it picked. A console tab that doesn't know its tab can't tell it is the one
+// picked, so it takes none.
 {
   const panel = { panel: true, tab: null }, tabA = { panel: false, tab: "tA" }, tabB = { panel: false, tab: "tB" }, unknown = { panel: false, tab: null };
   const toPanel = { type: "console-end", panel: true }, toA = { type: "console-end", tab: "tA" };
   assert.deepEqual([panel, tabA, tabB, unknown].map((c) => consoleEndFor(toPanel, c)), [true, false, false, false]);
-  assert.deepEqual([panel, tabA, tabB, unknown].map((c) => consoleEndFor(toA, c)), [false, true, false, true]);
-  assert.deepEqual([panel, tabA].map((c) => consoleEndFor({ type: "console-end" }, c)), [false, true], "one that names neither: the tabs");
+  assert.deepEqual([panel, tabA, tabB, unknown].map((c) => consoleEndFor(toA, c)), [false, true, false, false]);
+  assert.deepEqual([panel, tabA, unknown].map((c) => consoleEndFor({ type: "console-end" }, c)), [false, false, false], "one that names neither: none");
 }
 
 console.log("git-panel ok");

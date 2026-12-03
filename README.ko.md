@@ -61,7 +61,7 @@ Herdr의 레이아웃 갤러리에서 받으면 이 저장소의 `layouts/git-to
 |---|---|
 | `cmd-k` | Commit panel을 열고, 키 입력을 그 목록으로 보냅니다 |
 | `cmd-shift-g` | Git panel을 보이거나 숨깁니다 |
-| `cmd-shift-v` | VCS 작업 팝업을 엽니다(Commit panel이나 Log panel이 보일 때) |
+| `cmd-shift-v` | VCS 작업 팝업을 엽니다(Commit panel이나 Git panel이 보일 때) |
 
 세 키는 `git-tools` 레이아웃에서만 동작합니다. 이미 다른 기능에 쓰는 키는 건드리지
 않습니다. `install.mjs`가 그 사실을 알려 주니, `keys.json`에서 다른 키에 묶으면 됩니다.
@@ -346,7 +346,7 @@ git update-ref -d refs/git-tools/deleted-branches
   빠집니다.** Herdr는 포커스된 pane의 터미널에서 브랜치를 읽는데, 이 pane들에는 터미널이
   없습니다. VCS 위젯은 그 화면이 보이는 저장소의 브랜치를 계속 보여 줍니다.
 - **메뉴 막대 메뉴가 없습니다.** Git 메뉴는 VCS 작업 팝업(`cmd-shift-v`)이고, **Commit panel이나
-  Log panel이 보일 때만 열립니다**.
+  Git panel이 보일 때만 열립니다**.
 - **알림에는 버튼을 하나까지만** 달 수 있어서, 편집을 위해 멈춘 리베이스 알림은 계속·중단 버튼
   대신 어디서 이어 갈지(VCS 위젯이나 Commit panel)를 알려 줍니다.
 - **F2는 Herdr가 먼저 받습니다**(탭 이름 바꾸기). Branch tree는 받지 못하니, 브랜치 이름은

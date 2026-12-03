@@ -373,13 +373,14 @@ for (const [what, options] of [["status", { errorFile: false }], ["layout.error"
 // warning: the install goes on and adds the keys.
 {
   const paths = setup();
-  const reason = 'colors.accent: "nothex" is not #rrggbb or #rrggbbaa; font_size 5 is outside 6..72';
+  const reason = 'colors.accent: "#000; #fff" is not #rrggbb or #rrggbbaa; font_size 5 is outside 6..72';
   const r = run(paths, fakeHerdr(paths.home, { refuse: `${reason}\n` }).herdr);
   assert.equal(r.code, 0, r.out.join("\n"));
   assert.equal(r.out[1], "Layout git-tools is shown. cmd-shift-l switches layouts; Herdr's main is unchanged.");
   assert.deepEqual(r.err, [
-    "Herdr says a look setting is wrong (in its settings.json or a theme, not from this install):",
+    "Herdr says a look setting is wrong (this install adds none):",
     reason,
+    "Look in Herdr's settings.json and the theme it names, and in the look settings of layouts/main.json (theme, colors, font_size…), which this layout copies.",
     "Fix it there. Until then that note would also hide a refusal of this layout: if the Git panel doesn't show, run this again once it's fixed.",
   ]);
   assert.equal(JSON.parse(fs.readFileSync(`${paths.home}/keys.json`, "utf8"))["layout:git-tools"]["cmd-shift-g"], "layout.toggle:git-log");
@@ -392,6 +393,11 @@ for (const [reason, look] of [
   ["font_weight_bold 950 is outside 100..900", true],
   ["minimum_contrast 0 is outside 1..21", true],
   ['colors.k-check: "nothex" is not #rrggbb or #rrggbbaa', true],
+  // A value is quoted as Rust's {:?} writes it: "; " inside the quotes is the value's.
+  ['colors.accent: "#000; #fff" is not #rrggbb or #rrggbbaa', true],
+  ['colors.accent: "a\\"; b" is not #rrggbb or #rrggbbaa; font_size 5 is outside 6..72', true],
+  ['colors.accent: "a; b" is not #rrggbb or #rrggbbaa; expected value at line 1 column 1', false],
+  ['colors.accent: "a; b is not #rrggbb or #rrggbbaa', false],
   ['theme "gone" is not one of light, dark and there is no themes/gone.json; themes/mine.json: expected value at line 1 column 1', true],
   ["expected value at line 1 column 1", false],
   ["missing field `type` at line 4 column 3", false],

@@ -32,7 +32,7 @@
 
 import { View, div } from "gpui-kit";
 import { props, nextCommand, theme } from "herdr";
-import { subscribe, broadcast, lockSide, LOCK_BEAT, UNKNOWN, openCommitPanel, close, speakAs, fixedLang, rememberedLang, rememberLang, readSystemLang, claimTab, tabRecorded } from "./adapters/in/shared/ui.js";
+import { subscribe, broadcast, lockSide, LOCK_BEAT, UNKNOWN, openCommitPanel, close, speakAs, fixedLang, rememberedLang, rememberLang, readSystemLang, claimTab, tabRecorded, activeSpaceId } from "./adapters/in/shared/ui.js";
 import { isTabScreen } from "./adapters/in/logic/focus-repo.js";
 import { letGo } from "./adapters/in/logic/let-go.js";
 import { translator } from "./core/i18n/i18n.js";
@@ -69,7 +69,8 @@ import Stash from "./adapters/in/dialogs/view-stash.js";
 import Unstash from "./adapters/in/dialogs/view-unstash.js";
 import VcsWidget from "./adapters/in/panels/view-vcs-widget.js";
 import VcsPopup from "./adapters/in/dialogs/view-vcs-popup.js";
-import VcsOps, { vcsOpsCommand } from "./adapters/in/dialogs/view-vcs-ops.js";
+import VcsOps, { vcsOpsCommand, openHandedVcsOps } from "./adapters/in/dialogs/view-vcs-ops.js";
+import { takesHandedVcsOps } from "./adapters/in/logic/vcs-ops.js";
 import Reword from "./adapters/in/dialogs/view-reword.js";
 import Squash from "./adapters/in/dialogs/view-squash.js";
 import DropCommits from "./adapters/in/dialogs/view-drop-commits.js";
@@ -205,8 +206,9 @@ export default class GitTools extends View {
     cx.spawn(async (cx) => {
       for (;;) {
         const name = await nextCommand();
+        // cmd-shift-v reaches every shown copy; the Log or Commit panel opens the popup, or
+        // the Git panel's tab line hands it to the Log panel behind the console.
         try {
-          // cmd-shift-v reaches every shown copy; the Log or Commit panel opens the popup.
           if (name === "vcs-ops") this.say(() => vcsOpsCommand(this.screen, p.view, cx, { folder: p.folder ?? null }));
           else this.say(() => this.screen.command?.(name, cx));
         } catch { /* this command is lost; the next one comes */ }
@@ -220,6 +222,7 @@ export default class GitTools extends View {
         let served = false;
         try {
           if (e.type === "request") served = this.say(() => this.screen.serve?.(e, cx));
+          else if (takesHandedVcsOps(e, { view: p.view, tab: isTabScreen(p) || Boolean(p.folder), space: activeSpaceId() })) this.say(() => this.screen.vcsOpsHanded?.(cx, openHandedVcsOps));
           else this.say(() => this.screen.event?.(e, cx));
         } catch { /* this event is lost; the next one comes */ }
         // Answered either way, so the dialog never waits for a screen that can't run it (an

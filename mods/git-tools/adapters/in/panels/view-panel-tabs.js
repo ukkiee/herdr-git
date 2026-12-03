@@ -3,6 +3,8 @@
 // underlined, and Hide at the right. A tab brings its screen to the front (layout.select);
 // Hide hides the whole panel, as the Git button does. It reads layout() on every draw, so
 // the underline follows the stack whoever changed it (a tab, Show Git Log, View in Console).
+// With the console in front it is also the shown copy that hands cmd-shift-v to the Log
+// panel behind it (main.js, view-vcs-ops.js vcsOpsCommand).
 
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";

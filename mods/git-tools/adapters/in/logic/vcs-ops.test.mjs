@@ -1,6 +1,6 @@
 // node mods/git-tools/adapters/in/logic/vcs-ops.test.mjs
 import assert from "node:assert/strict";
-import { VCS_OPS, vcsOpsItems, numberedPick, takesVcsOps, commitPanelShown } from "./vcs-ops.js";
+import { VCS_OPS, vcsOpsItems, numberedPick, takesVcsOps, takesHandedVcsOps, VCS_OPS_EVENT, commitPanelShown } from "./vcs-ops.js";
 import { translator } from "../../../core/i18n/i18n.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -94,17 +94,36 @@ const en = translator("en"), ko = translator("ko");
   assert.equal(numberedPick(items, "a"), -1);
 }
 
-// Which copy opens the popup for cmd-shift-v. The key reaches every shown copy, so
-// exactly one takes it: the Commit panel when it shows, else the Log panel block. A copy
-// on a chosen folder (a tab) never takes it.
+// Which copy acts on cmd-shift-v. The key reaches every shown copy, so in every state of
+// the panels exactly one acts: the Commit panel when it shows, else the Log panel block in
+// front, else (the Git console in front) the Git panel's tab line, which hands it on. A copy
+// on a chosen folder (a tab) never acts.
 {
-  assert.equal(takesVcsOps("commit", { commitShown: true, logShown: true }), true);
-  assert.equal(takesVcsOps("log", { commitShown: true, logShown: true }), false);
-  assert.equal(takesVcsOps("log", { commitShown: false, logShown: true }), true);
-  assert.equal(takesVcsOps("commit", { commitShown: false, logShown: true }), false);
-  assert.equal(takesVcsOps("log", { commitShown: false, logShown: true, folder: "/tmp/x" }), false);
-  assert.equal(takesVcsOps("commit", { commitShown: true, logShown: false, folder: "/tmp/x" }), false);
-  assert.equal(takesVcsOps("files", { commitShown: false, logShown: true }), false);
+  const KINDS = ["commit", "log", "panel-tabs", "console", "files"];
+  for (const commitShown of [false, true]) {
+    for (const logShown of [false, true]) {
+      for (const logFront of [false, true]) {
+        const acts = KINDS.map((kind) => [kind, takesVcsOps(kind, { commitShown, logShown, logFront })]).filter(([, does]) => does);
+        const state = JSON.stringify({ commitShown, logShown, logFront });
+        const want = commitShown ? [["commit", "open"]] : !logShown ? [] : logFront ? [["log", "open"]] : [["panel-tabs", "hand"]];
+        assert.deepEqual(acts, want, state);
+        for (const kind of KINDS) assert.equal(takesVcsOps(kind, { commitShown, logShown, logFront, folder: "/tmp/x" }), null, `${kind} on a folder, ${state}`);
+      }
+    }
+  }
+  assert.equal(takesVcsOps("log", { commitShown: false, logShown: true }), "open", "an older layout's Log panel block is in front");
+}
+
+// The Log panel the tab line handed it to: the panel block, not a Log tab, in the window
+// whose active space sent it.
+{
+  const e = { type: VCS_OPS_EVENT, space: "s1" };
+  assert.equal(takesHandedVcsOps(e, { view: "log", tab: false, space: "s1" }), true);
+  assert.equal(takesHandedVcsOps(e, { view: "log", tab: false, space: "s2" }), false, "another window's");
+  assert.equal(takesHandedVcsOps(e, { view: "log", tab: true, space: "s1" }), false, "a Log tab");
+  assert.equal(takesHandedVcsOps(e, { view: "commit", tab: false, space: "s1" }), false);
+  assert.equal(takesHandedVcsOps({ type: VCS_OPS_EVENT, space: null }, { view: "log", tab: false, space: null }), false, "no space known");
+  assert.equal(takesHandedVcsOps({ type: "changed", space: "s1" }, { view: "log", tab: false, space: "s1" }), false);
 }
 
 // The Commit panel shows when the side panel does and its stack has Changes up.

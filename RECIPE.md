@@ -913,7 +913,8 @@ Diff popup changes nothing: they follow what had the focus under it.
   Git Console there and an error strip's View in Console with the console in front, at its
   end. In a layout without the Git panel those two open or pick the space's Console tab.
 - **`cmd-shift-v`**: the VCS Operations popup, opened by the Commit panel when it shows,
-  else by the Log panel; nothing when neither shows. In it 1–9 and 0 run the numbered
+  else by the Log panel, also with the Git console in front of it; nothing when neither the
+  Commit panel nor the Git panel shows. In it 1–9 and 0 run the numbered
   items, ↑ ↓ and Enter pick, Esc closes.
 - In the Commit list, Shift-click picks a range, Cmd-click adds or takes off one,
   Cmd-Shift-click adds a range; ← goes to the child commit and → to the parent.
@@ -1514,7 +1515,8 @@ The rules and their reasons are in `docs/design.md` (section 4); what a person s
   in front (in a layout without the Git panel it opens or picks the space's Console tab); a
   console it brings forward reads the log again and shows its end, where the failed command
   is, even if it was scrolled up (it posts `{ type: "console-end" }` naming that console:
-  `panel: true`, or the `tab` it picked; other consoles stay as they were). A console
+  `panel: true`, or the `tab` it picked; other consoles stay as they were, and so does a
+  console tab that doesn't know its tab yet, which can't tell it was the one picked). A console
   cleared with Clear All shows the whole log again then, that failure included.
 - **git's words show with a URL's credentials hidden** as in the Git console: every error
   strip and a dialog's error text (`ui.js` `scrollText`), centered words (`ui.js` `notice`,
@@ -1683,10 +1685,12 @@ nothing over. `layout.test.mjs` checks that file's shape, and where the app home
    `theme "…" is not one of …`, `themes/….json: …`, `colors.…: "…" is not #rrggbb or #rrggbbaa`,
    `minimum_contrast … is outside 1..21`, `font_weight… … is outside 100..900`,
    `font_size … is outside 6..72`, joined by `; `): Herdr writes those, in the same form,
-   after the layout applied. The install prints `Herdr says a look setting is wrong (in its
-   settings.json or a theme, not from this install):`, the reason and `Fix it there. Until then
-   that note would also hide a refusal of this layout: if the Git panel doesn't show, run this
-   again once it's fixed.` on stderr, and goes on.
+   after the layout applied. A value is quoted as Rust's `{:?}` writes it, so a `; ` inside
+   quotes is the value's (`lookParts`). The install prints `Herdr says a look setting is wrong (this install adds none):`, the reason,
+   `Look in Herdr's settings.json and the theme it names, and in the look settings of layouts/main.json (theme, colors, font_size…), which this layout copies.` (a layout's own look wins over the person's, and this one is built from
+   main's on every run) and `Fix it there. Until then that note would also hide a refusal
+   of this layout: if the Git panel doesn't show, run this again once it's fixed.` on
+   stderr, and goes on.
 8. Adds the keys of `keys.json` to the app home's `keys.json` (`addKeys`, which merges
    with the pure `mergeKeys`): a key already bound in the same section, `global` or
    `terminal` is left alone and reported. When it adds any, it writes
@@ -1702,7 +1706,7 @@ it against a temporary app home and a stand-in `herdr-app`.
 
 Section `layout:git-tools`: `cmd-k` → `mod.open:git-tools`, `cmd-shift-g` →
 `layout.toggle:git-log`, `cmd-shift-v` → `git-tools.vcs-ops` (a mod command: every shown
-copy gets it, and `takesVcsOps` in `vcs-ops.js` lets one of them open the popup).
+copy gets it, and `takesVcsOps` in `vcs-ops.js` lets one of them act).
 
 ### Mod: `mods/git-tools/`
 
@@ -2230,7 +2234,13 @@ filter or read run everywhere.
   `branch-dialog-cancel` anywhere; `branch-new-create`, `branch-new-name:<text>` and
   `branch-delete-confirm` with the guard above.
 - `vcs-ops` (`cmd-shift-v`): opens the VCS Operations popup from the copy `takesVcsOps`
-  picks. `commit-stash`, `commit-unstash`: open the Stash and Unstash dialogs. The git
+  picks: the Commit panel while it shows, else the Log panel block in front. With the Git
+  console in front the Log panel's copy is hidden and gets no command, so the Git panel's
+  tab line sends `vcs-ops-hand` with the window's active space, and the Log panel block of
+  that space (`takesHandedVcsOps`, not a Log tab) opens it (`vcsOpsHanded`). Its items run on
+  its repository, which behind the console isn't read after a move: then it reads the
+  focused folder once, the one read its gate lets through there, and opens when that answers.
+  `commit-stash`, `commit-unstash`: open the Stash and Unstash dialogs. The git
   operations have no commands that write; they run from the screens only.
 - Deleted Branches dialog: `refresh`, `deleted-branches-toggle-all`,
   `deleted-branches-cancel` anywhere; `deleted-branches-run` with the guard above.
@@ -3333,10 +3343,14 @@ in English.
   does.
 - The Log panel skips its 10 s check while hidden or behind the Git console (Herdr keeps a
   hidden copy's timers running, and a stack's child behind another keeps its copy) and
-  catches up when shown.
+  catches up when shown. A refresh there still takes up a move (`follow`: the repository
+  left is let go of) and waits only with the read; a read begun in front whose answer comes
+  then starts nothing more (it is owed as a poll), and a poll made in front pays one owed.
 - A panel moving to another repository is noticed in `render`, which can't start
   anything: the move happens in a `cx.timer.after(0, …)` of that copy. Starting the
-  read from render throws at its `cx.notify()` and leaves the Log panel loading. The
+  read from render throws at its `cx.notify()` and leaves the Log panel loading. Until that
+  timer takes the move up, `this.repo` is the repository left, so `setBusy` refuses a
+  write on it. The
   Commit panel takes up what it shows in `render` itself (the rows it kept for that
   folder, none built), so its first frame there isn't the folder left; stopping the old
   watches and reading wait for the timer.
@@ -4395,8 +4409,10 @@ commit `main` lacks)
      source is then only where the new branch starts); Create opens a new space on that
      folder.
 234. Press `cmd-shift-v` with the Commit panel showing: a `VCS Operations` popup with
-     group Git and numbered items; press a number to run one, Esc closes it. With only the
-     Files panel showing, nothing opens.
+     group Git and numbered items; press a number to run one, Esc closes it. With the Files
+     panel showing and the Git panel showing `Console` in front, it opens once too; after
+     moving to a space on another repository meanwhile, its items act on that one (Push…
+     names its branch). With only the Files panel showing, nothing opens.
 235. Pick Git Console: the Git panel shows with `Console` in front (in a layout without
      the Git panel, a `Console` space tab); it lists the git commands git-tools ran with time,
      repository, command and output, a failure with `Exit code N`; a new commit's commands

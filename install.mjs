@@ -147,6 +147,17 @@ export function layoutRefusal({ fs, herdr, home }) {
   return line === undefined ? null : line.slice(said.length);
 }
 
+// lookProblem(reason) → whether a "was not applied" reason is Herdr's note on the look
+//   settings rather than a refusal of the layout. A switch reads the layout, then checks the
+//   look (the person's settings.json and the theme it names) and writes what is wrong there
+//   in the same form, the problems joined by "; ", over the layout's own line: the layout is
+//   applied. Only a reason whose every part has one of those forms is a look note. A form
+//   this doesn't know stays a refusal, so the install stops rather than claim a layout that
+//   didn't apply. serde's "at line N column M" tail can't tell them apart: a broken theme
+//   file's part ends with it too.
+const LOOK = /^(theme "|themes\/|colors\.|minimum_contrast |font_weight(_bold)? |font_size )/;
+export const lookProblem = (reason) => reason.split("; ").every((part) => LOOK.test(part));
+
 // install({ fs, herdr, here, home, button, log, warn }) → exit code
 //   here: this repository's folder. home: the Herdr app's home. herdr: `herdrApp` or a
 //   stand-in. button: whether the layout gets the Git button (`toMainGit`). log and warn
@@ -209,12 +220,17 @@ export function install({ fs, herdr, here, home, button, log = console.log, warn
   const switched = herdr(["do", "layout.switch", JSON.stringify({ name: MOD })], "errors");
   if (switched !== 0) return switched;
   const refused = layoutRefusal({ fs, herdr, home });
-  if (refused !== null) {
+  if (refused !== null && !lookProblem(refused)) {
     log("Herdr refused the new layout:");
     log(refused);
     return 1;
   }
   log("Layout git-tools is shown. cmd-shift-l switches layouts; Herdr's main is unchanged.");
+  if (refused !== null) {
+    warn("Herdr says a look setting is wrong (in its settings.json or a theme, not from this install):");
+    warn(refused);
+    warn("Fix it there. Until then that note would also hide a refusal of this layout: if the Git panel doesn't show, run this again once it's fixed.");
+  }
 
   // keys.json holds every key, the defaults included, so it's only ever added to.
   const keys = `${home}/keys.json`;

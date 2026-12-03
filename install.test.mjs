@@ -7,7 +7,7 @@ import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { install, mergeKeys, addKeys } from "./install.mjs";
+import { install, mergeKeys, addKeys, lookProblem } from "./install.mjs";
 import { LOG_ID } from "./layout.mjs";
 
 const tmp = realpathSync(mkdtempSync(`${tmpdir()}/git-tools-install-`));
@@ -352,10 +352,10 @@ if (caseInsensitive) {
 {
   const paths = setup();
   const keysBefore = fs.readFileSync(`${paths.home}/keys.json`, "utf8");
-  const { herdr } = fakeHerdr(paths.home, { refuse: "node `git-log`: unknown field\n" });
+  const { herdr } = fakeHerdr(paths.home, { refuse: "unknown variant `deck`, expected one of `row`, `column`, `stack`, `block` at line 9 column 21\n" });
   const r = run(paths, herdr);
   assert.equal(r.code, 1);
-  assert.deepEqual(r.out.slice(1), ["Herdr refused the new layout:", "node `git-log`: unknown field"]);
+  assert.deepEqual(r.out.slice(1), ["Herdr refused the new layout:", "unknown variant `deck`, expected one of `row`, `column`, `stack`, `block` at line 9 column 21"]);
   assert.equal(fs.readFileSync(`${paths.home}/keys.json`, "utf8"), keysBefore);
 }
 
@@ -363,10 +363,42 @@ if (caseInsensitive) {
 // read): either one stops the install.
 for (const [what, options] of [["status", { errorFile: false }], ["layout.error", { readable: false }]]) {
   const paths = setup();
-  const { herdr } = fakeHerdr(paths.home, { refuse: "expected struct Header at line 9\n", ...options });
+  const { herdr } = fakeHerdr(paths.home, { refuse: "invalid type: string \"top\", expected struct Header at line 9 column 14\n", ...options });
   const r = run(paths, herdr);
   assert.equal(r.code, 1, `refused, said in ${what} only`);
-  assert.deepEqual(r.out.slice(1), ["Herdr refused the new layout:", "expected struct Header at line 9"], `refused, said in ${what} only`);
+  assert.deepEqual(r.out.slice(1), ["Herdr refused the new layout:", "invalid type: string \"top\", expected struct Header at line 9 column 14"], `refused, said in ${what} only`);
+}
+
+// Herdr's note on the look settings, written in the same form after the layout applied, is a
+// warning: the install goes on and adds the keys.
+{
+  const paths = setup();
+  const reason = 'colors.accent: "nothex" is not #rrggbb or #rrggbbaa; font_size 5 is outside 6..72';
+  const r = run(paths, fakeHerdr(paths.home, { refuse: `${reason}\n` }).herdr);
+  assert.equal(r.code, 0, r.out.join("\n"));
+  assert.equal(r.out[1], "Layout git-tools is shown. cmd-shift-l switches layouts; Herdr's main is unchanged.");
+  assert.deepEqual(r.err, [
+    "Herdr says a look setting is wrong (in its settings.json or a theme, not from this install):",
+    reason,
+    "Fix it there. Until then that note would also hide a refusal of this layout: if the Git panel doesn't show, run this again once it's fixed.",
+  ]);
+  assert.equal(JSON.parse(fs.readFileSync(`${paths.home}/keys.json`, "utf8"))["layout:git-tools"]["cmd-shift-g"], "layout.toggle:git-log");
+}
+
+// What a look note is made of: Herdr's look problems only. A broken theme file's part ends
+// in serde's tail as a refusal does; a part of any other form keeps the whole a refusal.
+for (const [reason, look] of [
+  ["font_size 100 is outside 6..72", true],
+  ["font_weight_bold 950 is outside 100..900", true],
+  ["minimum_contrast 0 is outside 1..21", true],
+  ['colors.k-check: "nothex" is not #rrggbb or #rrggbbaa', true],
+  ['theme "gone" is not one of light, dark and there is no themes/gone.json; themes/mine.json: expected value at line 1 column 1', true],
+  ["expected value at line 1 column 1", false],
+  ["missing field `type` at line 4 column 3", false],
+  ["font_size 5 is outside 6..72; unknown field `x` at line 3 column 5", false],
+  ["", false],
+]) {
+  assert.equal(lookProblem(reason), look, reason);
 }
 
 // Another layout's refusal, in status and left in layout.error, isn't this install's.

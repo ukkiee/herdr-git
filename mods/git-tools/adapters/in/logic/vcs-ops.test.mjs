@@ -118,8 +118,8 @@ const en = translator("en"), ko = translator("ko");
 
 // Branches…: the Log panel's own VCS widget opens the popup only while it follows the
 // panel's repository, path and machine. Right after a move it may still follow the folder
-// left (it reads a new folder once it has stayed), and a checkout or delete from its popup
-// would run there.
+// left (it takes a move up in a timer after its next draw), and a checkout or delete from
+// its popup would run there.
 {
   const local = { root: "/repo", on: null }, remote = { root: "/repo", on: "vps" };
   const following = (repo) => ({ repo: { ...repo } });

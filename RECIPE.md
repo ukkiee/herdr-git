@@ -777,9 +777,10 @@ dialog's own (`openDialog` in its file).
   repository (the Git button is in the window's top bar, or the widget still follows the
   folder just left, the same path on another machine too), the items join once the popup's
   read answers; the widget made for that pick reads the repository once and doesn't watch it.
-  A pick made after the widget has moved to another repository does nothing. A Recent row shows the branch it tracks on
-  its right (11px `dim`), none when that branch is gone from the remote. Local and Remote read favorites (★) first,
-  then the current branch, then by name.
+  A pick made after the widget has moved to another repository does nothing. A Recent row
+  shows the branch it tracks on its right (11px `dim`), none when that branch is gone from
+  the remote. Local and Remote read favorites (★) first, then the current branch, then by
+  name.
 - **VCS Operations popup** (`cmd-shift-v`, 300px wide, as tall as its rows): title `VCS
   Operations`, group `Git`, then Commit…, Push…, Update Project…, Pull…, Fetch │ Merge…,
   Rebase… │ Branches…, New Branch…, New Tag…, Reset HEAD… │ New Worktree… │ Show Git

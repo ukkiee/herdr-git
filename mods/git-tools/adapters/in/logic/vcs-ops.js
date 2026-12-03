@@ -81,7 +81,7 @@ export function commitPanelShown(tree) {
 
 // branchesWidget(own, repo) → the VCS widget Branches… opens its popup with: the panel's
 // own (`own`) when it follows `repo`, path and machine, else null (the screen makes one
-// for the pick). The widget reads a folder moved to only once it has stayed there
-// (later.js DWELL), so right after a move it may still follow the one left, at the same
-// path on another machine too: its popup's checkout and delete would run there.
+// for the pick). The widget takes up a folder moved to in a timer after its next draw
+// (catchUp), so right after a move it may still follow the one left, at the same path on
+// another machine too: its popup's checkout and delete would run there.
 export const branchesWidget = (own, repo) => (own && sameRepo(own.repo, repo) ? own : null);

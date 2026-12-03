@@ -5,6 +5,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { consoleEntry, readEntries, appendEntries, consoleRows, afterClear, updateText, keepEnds, cutMiddle, hideCredentials, hideUrl, hideEnds, OUTPUT_CHARS, LOG_BYTES } from "./git-console.js";
 import { makeGit, inConsole } from "./git.js";
 import { push } from "../../core/app/git-push.js";
@@ -723,4 +724,27 @@ exit 1
   assert.deepEqual(afterClear(log.slice(2), "b").map((e) => e.id), ["c"]);
 }
 
+// A long output's count is not kept past the run of code that cut it: after a 6.8 MB output
+// and a short one go to the console, the heap all mods share comes back to where it was. Run
+// under node, whose heap counts strings and lets a test start a collection.
+{
+  const child = `
+    import { consoleEntry } from ${JSON.stringify(new URL("./git-console.js", import.meta.url).href)};
+    const heap = async () => { await new Promise((r) => setTimeout(r, 0)); gc(); gc(); return process.memoryUsage().heapUsed; };
+    const before = await heap();
+    (() => {
+      const out = Array.from({ length: 90000 }, (_, i) => "GET 200 https://ci.example.com/b?id=" + i + "&private_token=glpat-AbCdEf123456 3ms\\n").join("");
+      consoleEntry({ at: 1, args: ["fetch"], code: 0, stdout: out, stderr: "" });
+    })();
+    consoleEntry({ at: 2, args: ["status"], code: 0, stdout: "ok", stderr: "" });
+    console.log(Math.round((await heap() - before) / 1024));
+  `;
+  const r = spawnSync("node", ["--expose-gc", "--input-type=module", "-e", child], { encoding: "utf8" });
+  if (r.error) console.log(`skip: the heap after a long output (node: ${r.error.code})`);
+  else {
+    assert.equal(r.status, 0, r.stderr);
+    const grew = Number(r.stdout.trim());
+    assert.ok(grew < 1024, `${grew} KiB kept`);
+  }
+}
 console.log("ok");

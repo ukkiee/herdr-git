@@ -258,6 +258,8 @@ for (const before of ["_", "1", "\x1b7", "\x9b31m", "\x1b[31m"]) {
     slices: `${"x".repeat(65535)}\u{1F600}`.repeat(6),
     lone: "\ud83d x \ude00 y\n".repeat(30000),
     line: `https://bot:tok@example.com/r?${"key".repeat(200000)}`,
+    // A lone first half right before an emoji, at the end of the first 65,536 units a count reads.
+    lone65536: `${"x".repeat(65535)}\ud800\u{1F600}${"x".repeat(65536)}`,
   };
   const other = "z".repeat(300000);
   for (const [name, text] of Object.entries(texts)) {
@@ -308,6 +310,12 @@ for (const before of ["_", "1", "\x1b7", "\x9b31m", "\x1b[31m"]) {
     });
     assert.ok(read < 2 * text.length, `${name}: ${read} read for ${text.length}`);
   }
+  // The count lasts only the run of code that cut (the answer, the event and the strip are cut
+  // one after another): once that run ends, the same text is counted again, nothing kept of it.
+  const last = texts.git;
+  assert.ok(counted(() => shareText(last, mark(en))) < last.length / 4);
+  await Promise.resolve();
+  assert.ok(counted(() => shareText(last, mark(en))) > last.length);
 }
 
 console.log("shared-text: ok");

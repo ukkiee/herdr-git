@@ -20,7 +20,8 @@ const secondHalf = (code) => code >= 0xdc00 && code <= 0xdfff;
 // The characters (code points) of s from `from` to `to`: a pair of UTF-16 halves is one.
 // Native search and replace, not a loop over each unit: the app's engine has no JIT, and the
 // gap of a long output can be megabytes (a JS loop over 5 MB runs past a view's init limit).
-// Counted SLICE units at a time, a slice never ending between two halves: what one count
+// Counted SLICE units at a time, a slice never ending inside a pair (a first half with no second
+// half after it may end one): what one count
 // holds at once stays that small, as every mod shares one heap. A run of pairs goes as one
 // match, so a gap of emoji makes few.
 const SLICE = 1 << 16;
@@ -32,7 +33,7 @@ function charsBetween(s, from, to) {
   let halves = 0;
   for (let at = from; at < to;) {
     let end = Math.min(to, at + SLICE);
-    if (end < to && firstHalf(s.charCodeAt(end - 1))) end++;
+    if (end < to && splitAt(s, end)) end++;
     const part = s.slice(at, end);
     if (NO_FIRST_HALF.exec(part)[0].length < part.length) halves += part.length - part.replace(PAIR_RUNS, "").length;
     at = end;
@@ -41,17 +42,23 @@ function charsBetween(s, from, to) {
 }
 
 // The characters of the gap a cut leaves (keepEnds), for a text cut to several limits: one
-// failure goes to a dialog's answer, a failed push's event and an error strip in one task step
-// (4,000, 4,000 and 100,000 units, shared-text.js), and counting a long gap again for each
+// failure goes to a dialog's answer, a failed push's event and an error strip one after another
+// (4,000, 4,000 and 100,000 units, ui.js serveRequest), and counting a long gap again for each
 // reads megabytes again. A gap of SLICE units or more is the whole text's count less what lies
-// before and after it, the whole counted once for the last such text: kept until another long
-// text is cut (a failure's error strip keeps its text too). A pair of halves split at either
-// end is counted directly, as charsBetween counts it.
-let whole = { text: "", chars: 0 };
+// before and after it, the whole counted once for the text cut last. That count lasts the run of
+// code that made it and is let go when the run ends (a microtask), so no long text stays in the
+// heap all mods share after the step that cut it. A pair of halves split at either end is
+// counted directly, as charsBetween counts it.
+const NOTHING = { text: "", chars: 0 };
+let whole = NOTHING;
+const forget = () => { whole = NOTHING; };
 const splitAt = (s, i) => firstHalf(s.charCodeAt(i - 1)) && secondHalf(s.charCodeAt(i));
 function gapChars(s, from, to) {
   if (to - from < SLICE || splitAt(s, from) || splitAt(s, to)) return charsBetween(s, from, to);
-  if (whole.text !== s) whole = { text: s, chars: charsBetween(s, 0, s.length) };
+  if (whole.text !== s) {
+    whole = { text: s, chars: charsBetween(s, 0, s.length) };
+    Promise.resolve().then(forget);
+  }
   return whole.chars - charsBetween(s, 0, from) - charsBetween(s, to, s.length);
 }
 

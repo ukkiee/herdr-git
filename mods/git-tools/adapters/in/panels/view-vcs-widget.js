@@ -40,8 +40,8 @@ import { readOperation, continueOperation, abortOperation, skipOperation, operat
 import { checkout, deleteBranch, readFavorites } from "../../../core/app/git-branch.js";
 import { pressSpot, widgetBlockWidth, widgetWidth } from "../logic/ui-size.js";
 import { openConflicts, openConflictsIfStopped } from "../dialogs/view-conflicts.js";
-import { sameRepo } from "../../out/lock.js";
 import { location, watchSettled, uiGlyph, iconButton, darkLook, skeleton, broadcast, openCommitPanel, openMenu, takeWrite, releaseWrite, writeBlock, readBlocked, sentence, notify } from "../shared/ui.js";
+import { writeTarget } from "../../out/lock.js";
 import { openPush, servePush } from "../dialogs/view-push.js";
 import { openBranchNew, openBranchDelete, serveBranch } from "../dialogs/view-branch-new.js";
 import { serveAction } from "../shared/serve-actions.js";
@@ -225,10 +225,18 @@ export class VcsWidget {
 
   // ---- writes
 
+  // The repository the widget's writes may go to now (lock.js writeTarget): the one it follows,
+  // once a read of the folder has found it, and while the focus is still on that folder.
+  // None while what shows was recalled (the folder may hold a repository of its own by now),
+  // nor once the focus has moved and the move isn't taken up yet (catchUp runs it in a timer).
+  writeRepo() { return !this.recalled && this.contextKey() === this.context ? this.repo : null; }
+
   // One git write under the repository's lock, as the host copy's work. Every screen on
   // the repository reads again after it, a refusal included (a hook may have moved things).
-  write(work, run, cx) {
-    const host = this.host, repo = this.repo;
+  // shown: the repository the widget showed when the person asked (a popup's or a menu's,
+  // ■'s before it asked); nothing runs on any other.
+  write(work, run, cx, shown = this.repo) {
+    const host = this.host, repo = writeTarget(this, shown);
     if (!repo) return;
     if (!host.setBusy(work, cx, repo)) {
       const why = writeBlock(host, repo);
@@ -256,46 +264,52 @@ export class VcsWidget {
 
   // op: the operation to act on; the popup's in-progress items pass the one the popup
   // showed, ≫ and ■ the widget's own.
-  abort(cx, op = this.op) {
-    const host = this.host, kind = op?.kind;
-    if (!kind || !this.repo) return;
+  // shown: the repository ≫ and ■ were drawn on (render); the popup's items, the one the
+  // widget follows when the pick comes (open checks it is the popup's). Nothing acts on
+  // any other.
+  // ■ asks only where the widget may write (none while it shows a recalled folder), and the
+  // yes aborts only the operation it asked about: another one in progress by then is left.
+  abort(cx, op = this.op, shown = this.repo) {
+    const host = this.host, kind = op?.kind, target = writeTarget(this, shown);
+    if (!kind || !target) return;
     cx.spawn(async (cx) => {
       if (!(await askAbort(host.bus, kind, host.lang))) return;
-      this.write({ key: "ops.aborting" }, (repo) => abortOperation(repo.git, repo.root), cx);
+      this.write({ key: "ops.aborting" }, (repo) => abortOperation(repo.git, repo.root, { kind }), cx, target);
       cx.notify();
     });
   }
 
   // ≫ and the popup's Continue: the Conflicts dialog while a file is in conflict, else
   // go on with what is staged and the operation's own message.
-  goOn(cx, op = this.op) {
-    if (!op?.kind || !this.repo) return;
-    if (op.conflicts.length) { this.openConflicts(); return; }
-    this.write({ key: "ops.continuing" }, (repo) => continueOperation(repo.git, repo.root), cx);
+  goOn(cx, op = this.op, shown = this.repo) {
+    if (!op?.kind || !writeTarget(this, shown)) return;
+    if (op.conflicts.length) { this.openConflicts(shown); return; }
+    this.write({ key: "ops.continuing" }, (repo) => continueOperation(repo.git, repo.root, { kind: op.kind }), cx, shown);
   }
 
-  skip(cx, op = this.op) {
+  skip(cx, op = this.op, shown = this.repo) {
     if (!op?.canSkip) return;
-    this.write({ key: "ops.skipping" }, (repo) => skipOperation(repo.git, repo.root), cx);
+    this.write({ key: "ops.skipping" }, (repo) => skipOperation(repo.git, repo.root, { kind: op.kind }), cx, shown);
   }
 
   // The Conflicts dialog's writes are the host copy's (serve-actions.js, served by both hosts).
   conflictArgs(repo) { return { root: repo.root, on: repo.on, owner: this.host.bus.id, lang: this.host.lang, who: this.who }; }
 
-  openConflicts() {
-    if (this.repo) openConflicts(this.conflictArgs(this.repo));
+  openConflicts(shown = this.repo) {
+    const repo = writeTarget(this, shown);
+    if (repo) openConflicts(this.conflictArgs(repo));
   }
 
   openCommit() { openCommitPanel(); }
 
   openPush() {
-    const repo = this.repo, host = this.host;
+    const repo = this.writeRepo(), host = this.host;
     if (repo) openPush({ root: repo.root, on: repo.on, owner: host.bus.id, lang: host.lang });
   }
 
   // b: a popup branch row's target, or null: from HEAD.
   newBranch(b) {
-    const repo = this.repo, host = this.host;
+    const repo = this.writeRepo(), host = this.host;
     if (!repo || writeBlock(host, repo)) return;
     const from = b ? `${b.scope === "remote" ? "refs/remotes/" : "refs/heads/"}${b.name}` : null;
     openBranchNew({ root: repo.root, on: repo.on, from, label: b ? b.name : "HEAD", owner: host.bus.id, lang: host.lang });
@@ -341,8 +355,9 @@ export class VcsWidget {
       const kept = this.heads?.ok && this.heads.local ? { heads: this.heads, prefs: this.prefs } : null;
       try { pick = await openVcsPopup(host.bus, { root: repo.root, on: repo.on, lang: host.lang, at, side: host.popupSide?.(), op: this.op, kept }); }
       finally { this.presses.closed(shown); }
-      // The pick is about the repository the popup showed: none once the widget follows another.
-      if (!pick || !sameRepo(this.repo, repo)) return;
+      // The pick is about the repository the popup showed: none once the widget follows
+      // another, nor while it shows a recalled folder whose repository it hasn't found again.
+      if (!pick || !writeTarget(this, repo)) return;
       // A branch menu's item comes with its branch; the popup's own actions with the pick.
       if (popupHandles(pick.id)) POPUP_ACTIONS[pick.id](this, pick.target ?? pick, cx);
       cx.notify();
@@ -352,13 +367,14 @@ export class VcsWidget {
   // A branch's menu, as the Branch tree has it for that kind of branch (log-menus.js),
   // with the items the popup does, at the pointer (view-vcs-popup.js says why).
   branchMenu(b, cx) {
-    const host = this.host;
-    if (!this.repo) return;
-    const rows = branchMenuRows(b, { head: this.heads?.head, writing: writeBlock(host, this.repo), tr: host.t });
+    const host = this.host, repo = this.repo;
+    if (!repo) return;
+    const rows = branchMenuRows(b, { head: this.heads?.head, writing: writeBlock(host, repo), tr: host.t });
     if (!rows.length) return;
     cx.spawn(async (cx) => {
       const pick = await openMenu(host.bus, rows, { width: 300, lang: host.lang });
-      if (pick && popupHandles(pick)) POPUP_ACTIONS[pick](this, b, cx);
+      // As the popup's pick (open): only on the repository the menu was opened on.
+      if (pick && popupHandles(pick) && writeTarget(this, repo)) POPUP_ACTIONS[pick](this, b, cx);
       cx.notify();
     });
   }
@@ -396,13 +412,16 @@ export class VcsWidget {
     }
     main = main.child(uiGlyph("chevron-down", { dark }).text_color(t.muted));
     if (face.kind !== "progress") return main;
-    const next = face.next.run === "conflicts" ? () => this.openConflicts() : (_e, cx) => this.goOn(cx);
+    // A press acts on the repository the buttons were drawn on: the widget may have read
+    // another since, with no frame drawn yet.
+    const drawnOn = this.repo;
+    const next = face.next.run === "conflicts" ? () => this.openConflicts(drawnOn) : (_e, cx) => this.goOn(cx, this.op, drawnOn);
     return h_flex().id("vcs-widget-progress").min_w(0).gap(2).items_center()
       .child(main)
       .child(div().flex_none().on_mouse_down("left", stop)
         .child(iconButton("vcs-widget-next", "continue", t, { title: tr(face.next.key), onClick: next })))
       .child(div().flex_none().on_mouse_down("left", stop)
-        .child(iconButton("vcs-widget-stop", "abort", t, { title: tr(face.stop.key), onClick: (_e, cx) => this.abort(cx) })));
+        .child(iconButton("vcs-widget-stop", "abort", t, { title: tr(face.stop.key), onClick: (_e, cx) => this.abort(cx, this.op, drawnOn) })));
   }
 }
 

@@ -52,7 +52,7 @@ export function pushTagMenu(widget, b, at, cx) {
       ? list.remotes.map((remote) => ({ label: tr("refs.pushTo", { remote }), value: remote }))
       : [{ label: tr("refs.noRemotes"), value: "", disabled: true }];
     const remote = await openMenu(host.bus, rows, { width: 260, ...(at ? { at } : {}), lang: host.lang });
-    if (remote) widget.write({ key: "refs.pushingTag" }, async (repo) => remoteFailure(tr, await pushTag(repo.git, repo.root, { tag: b.name, remote }), "push"), cx);
+    if (remote) widget.write({ key: "refs.pushingTag" }, async (on) => remoteFailure(tr, await pushTag(on.git, on.root, { tag: b.name, remote }), "push"), cx, repo);
     cx.notify();
   });
 }

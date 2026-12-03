@@ -15,6 +15,7 @@ import { exec, theme, layout, openOverlay, closeOverlay } from "herdr";
 import { MOD, answerMenu, logPanelShown, openCommitPanel, showLogPanel, showConsole, serveRequest, uiGlyph, darkLook } from "../shared/ui.js";
 import { vcsOpsItems, numberedPick, takesVcsOps, commitPanelShown, branchesWidget } from "../logic/vcs-ops.js";
 import { makeGit } from "../../out/git.js";
+import { sameRepo } from "../../out/lock.js";
 import { fetchAll } from "../../../core/app/git-branch.js";
 import { remoteFailure } from "../../../core/app/git-remote.js";
 import { openPush } from "./view-push.js";
@@ -36,49 +37,54 @@ import { openRemotes } from "./view-remotes.js";
 
 // What each item does, run in the owning panel's copy: run(panel, cx, how).
 //   panel: the Log panel (kind "log") or the Commit panel (kind "commit"): repo, bus, t,
-//   lang, writeBlock(), setBusy(), writeFailed().
-//   how: { kind }.
+//   lang, writeBlock(), setBusy(), writeFailed(); the Log panel's writeRepo() and run().
+//   how: { kind, shown }: shown, the repository the popup was opened on.
 //   by: the panel kinds that can serve the item's write; without it, both.
 // A new operation is one line here; an id with no line never shows.
 const WHO = { commit: "ui.commitPanel", log: "ui.logPanel" };
-const repoOf = (panel) => (panel.repo?.root && !panel.writeBlock() ? panel.repo : null);
+// The repository the items act on: the one the popup was opened on (how.shown), while the
+// panel still follows it and no write runs there; none once it follows another. A Log
+// panel's only once it has found it for the folder it follows (view-log.js writeRepo): a
+// folder it remembers may hold a repository of its own by now.
+const ownRepo = (panel) => (typeof panel.writeRepo === "function" ? panel.writeRepo() : panel.repo);
+const repoOf = (panel, how) => { const r = ownRepo(panel); return r?.root && sameRepo(r, how?.shown) && !panel.writeBlock() ? r : null; };
 export const VCS_ACTIONS = {
   "commit": { run: () => openCommitPanel() },
   // The owning panel runs the push (view-push.js servePush; both panels serve it).
-  "push": { run: (panel) => { const r = repoOf(panel); if (r) openPush({ root: r.root, on: r.on ?? null, owner: panel.bus.id, lang: panel.lang }); } },
-  "fetch": { run: (panel, cx, how) => fetchFrom(panel, how.kind, cx) },
+  "push": { run: (panel, _cx, how) => { const r = repoOf(panel, how); if (r) openPush({ root: r.root, on: r.on ?? null, owner: panel.bus.id, lang: panel.lang }); } },
+  "fetch": { run: (panel, cx, how) => fetchFrom(panel, how, cx) },
   "branches": { run: (panel, cx, how) => openBranches(panel, cx, how) },
   "newBranch": { run: (panel, cx, how) => {
-    if (how.kind === "log") { panel.branches.newBranch(null, cx); return; }
-    const r = repoOf(panel);
+    if (how.kind === "log") { panel.run("branches.new", null, cx, how.shown); return; }
+    const r = repoOf(panel, how);
     if (r) openBranchNew({ root: r.root, on: r.on ?? null, owner: panel.bus.id, lang: panel.lang });
   } },
-  "newTag": { run: (panel, cx, how) => newTagAtHead(panel, repoOf(panel), cx, WHO[how.kind]) },
-  "resetHead": { run: (panel, _cx, how) => { const r = repoOf(panel); if (r) openResetHead({ root: r.root, on: r.on ?? null, owner: panel.bus.id, who: WHO[how.kind], lang: panel.lang }); } },
-  "newWorktree": { run: (panel, _cx, how) => openNewWorktree(panel, repoOf(panel), null, WHO[how.kind]) },
+  "newTag": { run: (panel, cx, how) => newTagAtHead(panel, repoOf(panel, how), cx, WHO[how.kind]) },
+  "resetHead": { run: (panel, _cx, how) => { const r = repoOf(panel, how); if (r) openResetHead({ root: r.root, on: r.on ?? null, owner: panel.bus.id, who: WHO[how.kind], lang: panel.lang }); } },
+  "newWorktree": { run: (panel, _cx, how) => openNewWorktree(panel, repoOf(panel, how), null, WHO[how.kind]) },
   "showLog": { run: () => showLogPanel() },
-  "stash": { run: (panel, _cx, how) => { const r = repoOf(panel); if (r) openStash({ root: r.root, on: r.on ?? null, owner: panel.bus.id, lang: panel.lang, who: WHO[how.kind] }); } },
+  "stash": { run: (panel, _cx, how) => { const r = repoOf(panel, how); if (r) openStash({ root: r.root, on: r.on ?? null, owner: panel.bus.id, lang: panel.lang, who: WHO[how.kind] }); } },
   // The Unstash dialog is for one stash: the newest. Off while there is none.
   "unstash": {
     off: async (panel) => !(await newestStash(panel)),
-    run: (panel, cx) => cx.spawn(async (cx) => {
-      const r = repoOf(panel), stash = r ? await newestStash(panel) : null;
-      if (stash && r === repoOf(panel)) openUnstash({ root: r.root, on: r.on ?? null, owner: panel.bus.id, lang: panel.lang, stash: { hash: stash.hash, ref: stash.ref, message: stash.message } });
+    run: (panel, cx, how) => cx.spawn(async (cx) => {
+      const r = repoOf(panel, how), stash = r ? await newestStash(panel) : null;
+      if (stash && r === repoOf(panel, how)) openUnstash({ root: r.root, on: r.on ?? null, owner: panel.bus.id, lang: panel.lang, stash: { hash: stash.hash, ref: stash.ref, message: stash.message } });
       cx.notify();
     }),
   },
   // The Commit panel's Rollback with nothing selected: every changed file, checked.
-  "rollback": { by: ["commit"], run: (panel) => panel.rollback(null) },
+  "rollback": { by: ["commit"], run: (panel, _cx, how) => { if (repoOf(panel, how)) panel.rollback(null); } },
   "console": { run: (panel) => showConsole(panel.t) },
-  "updateProject": { run: (panel, cx, how) => startUpdateProject(panel, repoOf(panel), WHO[how.kind], cx) },
-  "pull": { run: (panel, _cx, how) => { const r = repoOf(panel); if (r) openPull({ root: r.root, on: r.on ?? null, owner: panel.bus.id, lang: panel.lang, who: WHO[how.kind] }); } },
-  "merge": { run: (panel, _cx, how) => { const r = repoOf(panel); if (r) openMerge({ root: r.root, on: r.on ?? null, owner: panel.bus.id, who: WHO[how.kind], lang: panel.lang }); } },
-  "rebase": { run: (panel, _cx, how) => { const r = repoOf(panel); if (r) openRebase({ root: r.root, on: r.on ?? null, owner: panel.bus.id, who: WHO[how.kind], lang: panel.lang }); } },
+  "updateProject": { run: (panel, cx, how) => startUpdateProject(panel, repoOf(panel, how), WHO[how.kind], cx) },
+  "pull": { run: (panel, _cx, how) => { const r = repoOf(panel, how); if (r) openPull({ root: r.root, on: r.on ?? null, owner: panel.bus.id, lang: panel.lang, who: WHO[how.kind] }); } },
+  "merge": { run: (panel, _cx, how) => { const r = repoOf(panel, how); if (r) openMerge({ root: r.root, on: r.on ?? null, owner: panel.bus.id, who: WHO[how.kind], lang: panel.lang }); } },
+  "rebase": { run: (panel, _cx, how) => { const r = repoOf(panel, how); if (r) openRebase({ root: r.root, on: r.on ?? null, owner: panel.bus.id, who: WHO[how.kind], lang: panel.lang }); } },
   // Patch ▸. Create Patch… takes the Commit panel's checked files and message when it owns the popup.
-  "createPatch": { run: (panel, _cx, how) => createPatchFrom(panel, repoOf(panel), WHO[how.kind], how.kind) },
-  "applyPatch": { run: (panel, _cx, how) => openApplyPatch(panel, repoOf(panel), WHO[how.kind]) },
-  "applyPatchFromClipboard": { run: (panel, _cx, how) => openApplyPatch(panel, repoOf(panel), WHO[how.kind], { clipboard: true }) },
-  "manageRemotes": { run: (panel) => openRemotes(panel, repoOf(panel)) },
+  "createPatch": { run: (panel, _cx, how) => createPatchFrom(panel, repoOf(panel, how), WHO[how.kind], how.kind) },
+  "applyPatch": { run: (panel, _cx, how) => openApplyPatch(panel, repoOf(panel, how), WHO[how.kind]) },
+  "applyPatchFromClipboard": { run: (panel, _cx, how) => openApplyPatch(panel, repoOf(panel, how), WHO[how.kind], { clipboard: true }) },
+  "manageRemotes": { run: (panel, _cx, how) => openRemotes(panel, repoOf(panel, how)) },
 };
 
 // Branches…: the VCS widget's popup on the panel's repository. The Log panel's own widget
@@ -89,7 +95,7 @@ export const VCS_ACTIONS = {
 // answers, so the popup's in-progress items stand from the start; picked, they run on the
 // operation the popup showed (view-vcs-popup.js POPUP_ACTIONS).
 function openBranches(panel, cx, how) {
-  const r = repoOf(panel);
+  const r = repoOf(panel, how);
   if (!r) return;
   let w = branchesWidget(panel.widget, r);
   if (!w) {
@@ -114,9 +120,9 @@ async function newestStash(panel) {
 
 // Fetch as the panel's own write: the Log panel's toolbar Fetch (its button spins), or in
 // the Commit panel the same write under the lock, with its failure in the panel's strip.
-function fetchFrom(panel, kind, cx) {
-  if (kind === "log") { panel.fetch(cx); return; }
-  const r = repoOf(panel);
+function fetchFrom(panel, how, cx) {
+  if (how.kind === "log") { panel.run("log.fetch", null, cx, how.shown); return; }
+  const r = repoOf(panel, how);
   if (!r) return;
   // serveRequest wants a request: this one's key is answered to nobody.
   const e = { key: `vcs-ops-fetch-${Date.now().toString(36)}`, args: { root: r.root, on: r.on ?? null } };
@@ -148,19 +154,22 @@ async function ask(panel, kind, group) {
 // or "commit". folder: the copy's props.folder (a tab on a chosen folder never opens it).
 export function vcsOpsCommand(panel, kind, cx, { folder = null } = {}) {
   if (!takesVcsOps(kind, { commitShown: commitPanelShown(layout()), logShown: logPanelShown() === true, folder })) return;
-  openGroup(panel, kind, undefined, cx);
+  openGroup(panel, kind, undefined, cx, panel.repo);
 }
 
 // Shows the popup for `group` (the top list when undefined) and takes the pick: a group
 // opens the same way, an item runs. A function of the module, handed the panel: a closure
 // inside vcsOpsCommand that called itself would hold itself, and the panel with it, in a
 // cycle, and the app's JS engine frees no cycles.
-function openGroup(panel, kind, group, cx) {
+// shown: the panel's repository when the top list opened; a group opened from it and the
+// item picked keep it, so a pick made after the panel moved to another one does nothing
+// there (repoOf).
+function openGroup(panel, kind, group, cx, shown) {
   cx.spawn(async (cx) => {
     const pick = await ask(panel, kind, group);
     if (!pick || typeof pick.id !== "string") return;
-    if (vcsOpsItems(handledBy(kind), pick.id).length) { openGroup(panel, kind, pick.id, cx); return; }
-    if (handledBy(kind)(pick.id)) VCS_ACTIONS[pick.id].run(panel, cx, { kind });
+    if (vcsOpsItems(handledBy(kind), pick.id).length) { openGroup(panel, kind, pick.id, cx, shown); return; }
+    if (handledBy(kind)(pick.id)) VCS_ACTIONS[pick.id].run(panel, cx, { kind, shown });
     cx.notify();
   });
 }

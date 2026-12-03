@@ -3,7 +3,6 @@
 import "../../../../../tools/test-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { diffSyntax, paintJob, paintSome, KINDS, pieceStart, pieceKind, layers, LONG_LINE, SLICE } from "./diff-syntax.js";
@@ -302,7 +301,33 @@ for (const path of ["notes.txt", "x.vim", "x.unknownext", "README", "style.sass"
 // ---- pieces and parts
 
 const here = dirname(fileURLToPath(import.meta.url));
-const SOURCE = readFileSync(join(here, "../shared/ui.js"), "utf8").split("\n").map((line) => line.replaceAll("\t", "    "));
+// The source the largest diffs below are made of, made here so that no other file's text
+// decides what they hold. Its doc comments and template strings run over lines: a row
+// deleted or added inside one leaves the two sides of the context rows after it in
+// different states, and paintSome reads such a row twice (the budgets below count that).
+function codeSample() {
+  const lines = [];
+  for (let i = 0; i < 60; i++) {
+    lines.push(
+      "/**",
+      ` * Reads entry ${i} of the list and returns its parts, or null when the entry is gone:`,
+      ` * the caller keeps the last one it drew (see view-${i % 7}.js) until this answers.`,
+      " */",
+      `export async function readEntry${i}(git, root, { limit = ${i * 25 + 10}, wait = false } = {}) {`,
+      '  const out = await git.run(["log", "-z", "--max-count=" + limit, "--format=%H%x00%s"], { cwd: root, wait });',
+      '  if (!out.ok) return { ok: false, err: out.stderr.trim() || "git exited with " + out.code };',
+      '  const rows = out.stdout.split("\\0").filter(Boolean).map((text, k) => ({ text, k, hash: text.slice(0, 40) }));',
+      `  const title = \`entry ${i}: \${rows.length} rows,`,
+      '    newest ${rows[0]?.hash ?? "none"}`;',
+      `  for (const row of rows) if (/^[0-9a-f]{40}$/.test(row.hash) && row.k % ${i % 5 + 2} === 0) row.even = true;`,
+      `  return { ok: true, title, rows, size: rows.length * ${i + 1}.5, at: Date.now() - 0x${(i * 4099).toString(16)} }; // ${i}`,
+      "}",
+      "",
+    );
+  }
+  return lines;
+}
+const SOURCE = codeSample();
 
 // A largest diff (MAX_ROWS rows and about MAX_CHARS characters, git-diff.js), or its first
 // `count` rows: hunks of 40 rows of context, deleted and added lines, each cut or filled to
@@ -379,7 +404,10 @@ function largestDiff(lines, width, count = 5000) {
   const sum = (xs) => xs.reduce((n, x) => n + x, 0);
   for (const [name, rows] of [["code", largestDiff(SOURCE, 80)], ["long lines", largestDiff(SOURCE, LONG_LINE - 1, 101)]]) {
     const cost = costs(rows);
-    if (name === "code") assert.ok(cost.some((c, i) => c > rows[i].text.length + ROW_COST), "some context row is read twice");
+    // Context rows read twice, and many: with few, a part that counted each once would still
+    // stay within its budget.
+    const twice = cost.filter((c, i) => c > rows[i].text.length + ROW_COST).length;
+    if (name === "code") assert.ok(twice > rows.length / 10, `${twice} context rows of ${rows.length} are read twice`);
     for (const budget of [5000, undefined]) {
       const limit = budget ?? SLICE, what = `budget ${limit}, ${name}`;
       const job = paintJob(diffSyntax("a.js"), rows);
@@ -505,14 +533,14 @@ assert.equal(layered("a.js", 's = "😀" + x;'), null, "an emoji");
 // instead.
 {
   const code = `
-    import { readFileSync } from "node:fs";
     import { diffSyntax, paintJob, paintSome, LONG_LINE } from ${JSON.stringify(pathToFileURL(join(here, "diff-syntax.js")).href)};
-    const source = readFileSync(${JSON.stringify(join(here, "../shared/ui.js"))}, "utf8").split("\\n").map((l) => l.replaceAll("\\t", "    "));
+    ${codeSample.toString()}
+    const source = codeSample();
     const data = Array.from({ length: 200 }, (_, i) => '  { "id": ' + i + ', "name": "item ' + i + '", "tags": ["a", "b", ' + i * 7 + '], "ok": ' + (i % 2 ? "true" : "null") + ', "price": ' + i + '.5e2 },');
     const markup = source.map((l) => '<div class="row" data-x=\\'' + l.length + '\\'>' + l.replaceAll("<", "").replaceAll(">", "") + ' &amp; <b>x</b></div>');
     ${largestDiff.toString()}
     const cases = [["code", "a.js", largestDiff(source, 80)], ["data", "a.json", largestDiff(data, 80)],
-      ["long lines", "a.js", largestDiff(source.filter((l) => !l.includes("//") && !l.includes("/*")), LONG_LINE - 1, 101)], ["markup", "a.html", largestDiff(markup, 80)]];
+      ["long lines", "a.js", largestDiff(source.filter((l) => !l.includes("//") && !l.includes("/*") && !l.trimStart().startsWith("*")), LONG_LINE - 1, 101)], ["markup", "a.html", largestDiff(markup, 80)]];
     const median = (xs) => xs.slice().sort((a, b) => a - b)[xs.length >> 1];
     const best = new Map();
     let loop = Infinity;

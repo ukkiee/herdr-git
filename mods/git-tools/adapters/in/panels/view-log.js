@@ -24,7 +24,7 @@ import { factsCache } from "../logic/facts-cache.js";
 import { fetchAll, restoreBranch, trackedBranch } from "../../../core/app/git-branch.js";
 import { remoteFailure } from "../../../core/app/git-remote.js";
 import { location, watchSettled, panelFrame, toolbar, spacer, iconButton, notice, notRepository, errorStrip, noteBar, sentence, toggleLogPanel, logInFront, broadcast, scriptedRepo, takeWrite, releaseWrite, writeBlock, writeName, writingOn, readBlocked, fromRepo, gitButtonPlaced, openMenu, progressBar, TOOLBAR_PAD, TOOLBAR_GAP, ICON_BUTTON, failure } from "../shared/ui.js";
-import { sameRepo } from "../../out/lock.js";
+import { sameRepo, writeTarget } from "../../out/lock.js";
 import { serveBranch } from "../dialogs/view-branch-new.js";
 import { serveDeletedBranches } from "../dialogs/view-deleted-branches.js";
 import { serveAction } from "../shared/serve-actions.js";
@@ -35,7 +35,7 @@ import LogBranches, { TOOLS_WIDTH } from "./log-branches.js";
 import LogFilters, { SEARCH_MIN } from "./log-filters.js";
 import LogList from "./log-list.js";
 import LogDetails, { copyRevision, checkoutCommit, newBranchAt, DETAILS_EVENT } from "./log-details.js";
-import { menuItems } from "../logic/log-menus.js";
+import { menuItems, writes } from "../logic/log-menus.js";
 import { logFrame, inRepo } from "../logic/log-frame.js";
 import { gitPanel } from "../logic/git-panel.js";
 import { NONE, pickCommit, pickForMenu, keepPicked, pickedInOrder } from "../logic/log-select.js";
@@ -89,6 +89,13 @@ const store = (column, width) => { try { localStorage.setItem(column.key, String
 // chosen folder or for a repository with `gittools.scripted` set (ui.js scriptedRepo).
 // Fetch is one of them: it moves remote branches and prunes the gone ones.
 const WRITES = new Set(["branches-checkout", "branches-delete", "details-checkout-revision", "log-fetch", "branches-fetch", "log-restore-branch"]);
+// The menu item a command stands for, where the item writes (log-menus.js writes): such a
+// command, from a script or a key, writes only where its item would (route). Restore isn't
+// one: it goes to the repository the branch was deleted from (restoreDeleted).
+const COMMAND_ITEMS = {
+  "log-fetch": "log.fetch", "branches-fetch": "branches.fetch", "branches-checkout": "branch.checkout", "branches-delete": "branch.delete",
+  "branches-new": "branches.new", "branches-new-from": "branch.newFrom", "details-checkout-revision": "commit.checkoutRevision", "details-new-branch": "commit.newBranch",
+};
 
 // What each menu and toolbar item of the Log panel does (log-menus.js has the items, their
 // order and names). An item shows only when it is here. Each gets (host, target, cx):
@@ -175,7 +182,7 @@ const ACTIONS = {
   "branch.newWorktreeFrom": (host, b) => openNewWorktree(host, host.repo, b),
   "branches.hide": (host, _b, cx) => host.branches.toggle("hidden", cx),
   "branches.showMine": (host, _b, cx) => host.branches.toggle("mine", cx),
-  "branches.favorite": (host, b, cx) => host.branches.toggleFavorite(b, cx),
+  "branches.favorite": (host, b, cx, shown) => host.branches.toggleFavorite(b, cx, shown),
   "branches.navigateLog": (host, b, cx) => host.branches.navigate(b, cx),
   "branches.settings": (host, _b, cx) => host.branches.openSettings(cx),
 };
@@ -241,6 +248,7 @@ export default class LogView {
     this.catching = oneTimer(); // render's catchUp, one timer at a time
     this.stay = dwell(); // a folder moved to is read once it has stayed DWELL ms (refresh)
     this.checkOnly = false; // a move kept what was shown: the search after it only checks (refresh)
+    this.confirmed = false; // the search has found the repository shown for the folder followed now (writeRepo)
     this.watching = null; this.watcher = null; // the git folder's watch: its record and handle (watch)
     this.reloadAt = 0; // when the branches and the list were last asked for (reload)
     this.jumpTurn = 0; // one per hash jump; a search, a filter or a pick makes older ones void
@@ -445,8 +453,13 @@ export default class LogView {
   // items(menu, ctx) → what that menu or toolbar shows now: the model's items this panel does.
   items(menu, ctx) { return menuItems(menu, handled, { fixed: Boolean(this.fixed), ...ctx }); }
 
-  // Runs the item `id` on `target`.
-  run(id, target, cx) { if (handled(id)) ACTIONS[id](this, target, cx); }
+  // Runs the item `id` on `target`. A write (log-menus.js writes) runs only on `shown`, the
+  // repository a menu was opened on (a button: the panel's now), once the search has found
+  // it for the folder followed (lock.js writeTarget); otherwise nothing happens.
+  run(id, target, cx, shown = this.repo) {
+    if (!handled(id) || (writes(id) && !writeTarget(this, shown))) return;
+    ACTIONS[id](this, target, cx, shown);
+  }
 
   // An item's tooltip: its reason when it is off, else its name.
   itemTitle(it) {
@@ -498,6 +511,13 @@ export default class LogView {
   // ("Another git operation is running in another repository: …"), another copy's
   // ("Another git operation is running: Committing…"), or null.
   writeBlock() { return writeBlock(this, this.repo); }
+
+  // The repository the panel's writes may go to now (lock.js writeTarget): the one shown, once
+  // the search has found it for the folder followed, and while the focus is still there. A
+  // move to a folder remembered shows that folder's view at once, kept or recalled, but the
+  // folder may hold a repository of its own by now: none until the search answers. Nor once
+  // the focus has moved and the move isn't taken up yet (catchUp runs refresh in a timer).
+  writeRepo() { return this.confirmed && this.contextKey() === this.context ? this.repo : null; }
 
   // This panel's own write while it runs on the shown repository (its work, whose key says
   // which button spins), else null. The panel follows the focused pane while it writes.
@@ -622,8 +642,10 @@ export default class LogView {
   // Any other move leaves the panel with no repository until the search answers (or until
   // recall), so the panel writes nothing to the one left (the VCS widget in its toolbar
   // follows a repository of its own); a folder not remembered may hold a repository of its
-  // own (a submodule). A folder in another repository, or in none, shows at once: its
-  // remembered view, or the columns with their skeletons. A cd inside the repository shown
+  // own (a submodule). Whatever a move shows, nothing is written until the search answers
+  // (writeRepo): a folder remembered may hold a repository of its own by now too. A folder
+  // in another repository, or in none, shows at once: its remembered view, or the columns
+  // with their skeletons. A cd inside the repository shown
   // (log-frame.js inRepo) to a folder not remembered asks for no redraw: with nothing
   // picked the window keeps its last frame, that repository's, until the search answers,
   // and any frame drawn before then has the columns' skeletons. A picked commit is let go
@@ -634,7 +656,7 @@ export default class LogView {
     if (context !== this.context) {
       const left = this.context, kept = this.remember(), inside = inRepo({ folder, on }, this.repo);
       const back = moveRecent(this.seen, left, kept, context, SEEN), same = Boolean(back) && sameRepo(back.repo, this.repo);
-      this.context = context; this.error = null; this.writeError = null; this.notRepo = false; this.missing = false; this.read = same;
+      this.context = context; this.error = null; this.writeError = null; this.notRepo = false; this.missing = false; this.read = same; this.confirmed = false;
       this.lost = false; this.lostMark = null; this.jumpTurn++; this.checkOnly = same;
       this.finding.drop();
       if (!same) {
@@ -665,6 +687,7 @@ export default class LogView {
         this.lost = false; this.lostMark = null;
         this.notRepo = !top.ok; this.missing = Boolean(top.gone);
         if (!top.ok) { this.setRepo(null, cx); this.error = null; this.deleted = null; return; }
+        this.confirmed = true;
         if (top.root !== this.repo?.root || on !== this.repo?.on) this.foundRepo({ git, root: top.root, on, folder }, cx);
         // The same repository (recalled, or found again): its watch, if none goes yet.
         else {
@@ -831,6 +854,10 @@ export default class LogView {
     }
     // Not beside a search still going: on a slow machine the checks would pile them up.
     if (lost) { this.stale = false; if (!this.finding.busy()) this.refresh(cx); return; }
+    // A search that answers while the focus is away for a moment is dropped (refresh), and the
+    // focus can come back before the panel takes the move up: the repository shown is then
+    // never confirmed and every write stays refused. Look for it again, as a check only.
+    if (repo && !this.confirmed && !this.finding.busy()) { this.stale = false; this.checkOnly = true; this.refresh(cx); return; }
     if (!repo) { this.stale = false; return; }
     if (this.polls.busy()) { this.again = true; return; }
     const turn = this.polls.start();
@@ -864,12 +891,17 @@ export default class LogView {
   // `git-tools.<name>`: refresh, log-fetch, log-restore-branch (the Restore notice's
   // button), focus (Herdr sends it when a popup over the panel closes), and the parts'
   // branches-*, details-*, log-* names (see each part).
+  // A command that writes is asked about when it comes, as a menu item picked then would
+  // be, and again when it runs: a scripted one waits for the repository's setting first.
   command(name, cx) {
-    if (WRITES.has(name)) this.whenScripted(cx, (cx) => this.route(name, cx));
-    else this.route(name, cx);
+    const shown = this.repo;
+    if (writes(COMMAND_ITEMS[name]) && !writeTarget(this, shown)) return;
+    if (WRITES.has(name)) this.whenScripted(cx, (cx) => this.route(name, cx, shown));
+    else this.route(name, cx, shown);
   }
 
-  route(name, cx) {
+  route(name, cx, shown = this.repo) {
+    if (writes(COMMAND_ITEMS[name]) && !writeTarget(this, shown)) return;
     if (name === "refresh") this.run("log.refresh", null, cx);
     else if (name === "focus") this.list.handle.focus();
     else if (name === "log-fetch") this.fetch(cx);
@@ -989,10 +1021,11 @@ export default class LogView {
         .child(div().id("log-details").flex_none().w(c.details).h_full().min_h(0).overflow_hidden().child(this.details.render(cx))));
   }
 
-  // A Log toolbar item as a button (LOG_BUTTONS).
+  // A Log toolbar item as a button (LOG_BUTTONS). A click acts on the repository the button
+  // was drawn on (run's shown), as a menu acts on the one it was opened on.
   toolButton(it, t, spinning = false) {
-    const busy = spinning || (it.work !== null && this.writingHere()?.key === it.work);
-    return logButton(it.id, t, { title: this.itemTitle(it), disabled: it.disabled, busy, onClick: (_e, cx) => this.run(it.id, null, cx) });
+    const busy = spinning || (it.work !== null && this.writingHere()?.key === it.work), shown = this.repo;
+    return logButton(it.id, t, { title: this.itemTitle(it), disabled: it.disabled, busy, onClick: (_e, cx) => this.run(it.id, null, cx, shown) });
   }
 
   // Another folder to follow, changes that arrived while the panel was hidden, or a search

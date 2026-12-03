@@ -1507,8 +1507,11 @@ The rules and their reasons are in `docs/design.md` (section 4); what a person s
   in front (in a layout without the Git panel it opens or picks the space's Console tab); a
   console it brings forward reads the log again and shows its end, where the failed command
   is, even if it was scrolled up (it posts `{ type: "console-end" }` naming that console:
-  `panel: true`, or the `tab` it picked; other consoles stay as they were, and so does a
-  console tab that doesn't know its tab yet, which can't tell it was the one picked). A console
+  `panel: true` with the window's active `space`, or the `tab` it picked; other consoles
+  stay as they were, the Git panel's console in another window included, and so does a
+  console tab that doesn't know its tab yet, which can't tell it was the one picked; a
+  console tab is opened as `newTab` opens every tab, with a claim, so its screen finds its
+  tab again after a restart). A console
   cleared with Clear All shows the whole log again then, that failure included.
 - **git's words show with a URL's credentials hidden** as in the Git console: every error
   strip and a dialog's error text (`ui.js` `scrollText`), centered words (`ui.js` `notice`,

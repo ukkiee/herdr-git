@@ -81,13 +81,14 @@ const stack = (extra = {}) => ({
   assert.equal(panelTabs(null), null);
 }
 
-// A console-end reaches the console it brought forward only: the Git panel's, or the one in
-// the space tab it picked. A console tab that doesn't know its tab can't tell it is the one
-// picked, so it takes none.
+// A console-end reaches the console it brought forward only: the Git panel's in the window it
+// was sent from (that window's active space), or the one in the space tab it picked. A
+// console tab that doesn't know its tab can't tell it is the one picked, so it takes none.
 {
-  const panel = { panel: true, tab: null }, tabA = { panel: false, tab: "tA" }, tabB = { panel: false, tab: "tB" }, unknown = { panel: false, tab: null };
-  const toPanel = { type: "console-end", panel: true }, toA = { type: "console-end", tab: "tA" };
-  assert.deepEqual([panel, tabA, tabB, unknown].map((c) => consoleEndFor(toPanel, c)), [true, false, false, false]);
+  const panel = { panel: true, tab: null, space: "s1" }, elsewhere = { panel: true, tab: null, space: "s2" };
+  const tabA = { panel: false, tab: "tA" }, tabB = { panel: false, tab: "tB" }, unknown = { panel: false, tab: null };
+  const toPanel = { type: "console-end", panel: true, space: "s1" }, toA = { type: "console-end", tab: "tA" };
+  assert.deepEqual([panel, elsewhere, tabA, tabB, unknown].map((c) => consoleEndFor(toPanel, c)), [true, false, false, false, false], "the panel's console in another window: none");
   assert.deepEqual([panel, tabA, tabB, unknown].map((c) => consoleEndFor(toA, c)), [false, true, false, false]);
   assert.deepEqual([panel, tabA, unknown].map((c) => consoleEndFor({ type: "console-end" }, c)), [false, false, false], "one that names neither: none");
 }

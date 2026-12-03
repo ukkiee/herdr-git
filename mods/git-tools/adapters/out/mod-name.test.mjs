@@ -3,11 +3,11 @@
 // that fails; under "git-tools" every name the mod gives Herdr is the one it always was; a
 // copy of the mod in a folder of another name names itself, its children and its tabs by it.
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { modName, MOD, ASSETS, APP_FOLDER, sharedKey } from "./mod-name.js";
+import { modName, MOD, ASSETS, APP_FOLDER, appFolder, sharedKey, commonKey } from "./mod-name.js";
 
 const modRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 
@@ -44,8 +44,51 @@ const HOME = "/home/me/.config/herdr-app";
   assert.equal(MOD, "git-tools");
   assert.equal(ASSETS, "mods/git-tools/");
   assert.equal(APP_FOLDER, "git-tools");
-  assert.deepEqual(["lang", "bus", "copy", "tabs", "menu-rows", "menus"].map(sharedKey),
-    ["git-tools.lang", "git-tools.bus", "git-tools.copy", "git-tools.tabs", "git-tools.menu-rows", "git-tools.menus"]);
+  assert.deepEqual(["lang", "bus", "copy", "menu-rows", "menus"].map(sharedKey),
+    ["git-tools.lang", "git-tools.bus", "git-tools.copy", "git-tools.menu-rows", "git-tools.menus"]);
+  assert.deepEqual(["lock", "tabs", "bus"].map(commonKey), ["git-tools.lock", "git-tools.tabs", "git-tools.bus"]);
+}
+
+// Under another name the folder in the app home is one of git-tools' own, never a folder of
+// the app home itself: a mod installed as "layouts" would write its settings over a layout.
+{
+  assert.equal(appFolder("git-tools"), "git-tools");
+  assert.equal(appFolder("git-tools-2"), "git-tools/installed-as/git-tools-2");
+  for (const name of ["layouts", "mods", "data", "themes", "깃 도구 (2)"]) assert.equal(appFolder(name), `git-tools/installed-as/${name}`);
+}
+
+// A stand-in for the app's modules (herdr, gpui-kit, gpui-base), enough to load the screens'
+// shared parts (ui.js): each name the mod imports from them is a function that takes anything
+// and gives back the same, but the shared state, the panes, the focus, the spaces and the app
+// home's files, which the test sets and reads (globalThis.fakeApp). One module for every
+// installed copy, as Herdr's shared state is one for the app.
+function fakeApp(root) {
+  globalThis.fakeApp = { shared: new Map(), panes: [], focused: null, spaces: [], home: "/" };
+  const names = { herdr: new Set(), "gpui-kit": new Set(), "gpui-base": new Set() };
+  for (const f of readdirSync(modRoot, { recursive: true }).filter((f) => f.endsWith(".js"))) {
+    for (const [, list, from] of readFileSync(join(modRoot, f), "utf8").matchAll(/import \{([^}]*)\} from "(herdr|gpui-kit|gpui-base)"/g)) {
+      for (const one of list.split(",")) if (one.trim()) names[from].add(one.trim().split(/\s+as\s+/)[0]);
+    }
+  }
+  const OWN = {
+    shared: "(key) => app.shared.get(key)",
+    setShared: "(key, value) => { app.shared.set(key, JSON.parse(JSON.stringify(value))); }",
+    panes: "() => app.panes", focused: "() => app.focused", spaces: "() => app.spaces",
+    machines: "() => []", appHome: "() => app.home", props: "() => ({})", settings: "() => ({})",
+    readTextFile: "async (path) => (existsSync(path) ? readFileSync(path, \"utf8\") : null)",
+    writeTextFile: "async (path, text) => { writeFileSync(path, text); }",
+  };
+  const head = [
+    `import { existsSync, readFileSync, writeFileSync } from "node:fs";`,
+    `const app = globalThis.fakeApp;`,
+    `const any = new Proxy(function () {}, { get: (_, key) => (key === "then" ? undefined : key === "prototype" ? {} : any), apply: () => any, construct: () => any });`,
+  ];
+  for (const [name, list] of Object.entries(names)) {
+    const dir = join(root, "node_modules", name);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name, type: "module", main: "index.js" }));
+    writeFileSync(join(dir, "index.js"), [...head, ...[...list].map((n) => `export const ${n} = ${OWN[n] ?? "any"};`)].join("\n"));
+  }
 }
 
 // A copy of the mod in a folder of another name, as Herdr's gallery adds it when git-tools is
@@ -54,14 +97,19 @@ const HOME = "/home/me/.config/herdr-app";
 {
   const home = mkdtempSync(join(tmpdir(), "mod-name-"));
   try {
-    const copy = join(home, "홍 길동 (폴더)", "mods", "git-tools-2");
-    cpSync(modRoot, copy, { recursive: true, filter: (src) => !relative(modRoot, src).startsWith("icons") && !src.endsWith(".test.mjs") });
-    const load = (path) => import(pathToFileURL(join(copy, path)).href);
+    const root = join(home, "홍 길동 (폴더)");
+    const install = (name) => cpSync(modRoot, join(root, "mods", name), { recursive: true, filter: (src) => !relative(modRoot, src).startsWith("icons") && !src.endsWith(".test.mjs") });
+    // Made before any import from these folders: bun keeps what it found there.
+    fakeApp(root);
+    for (const name of ["git-tools-2", "git-tools", "layouts"]) install(name);
+    const loadFrom = (name) => (path) => import(pathToFileURL(join(root, "mods", name, path)).href);
+    const load = loadFrom("git-tools-2");
     const named = await load("adapters/out/mod-name.js");
     assert.equal(named.MOD, "git-tools-2");
     assert.equal(named.ASSETS, "mods/git-tools-2/");
-    assert.equal(named.APP_FOLDER, "git-tools-2");
-    assert.equal(named.sharedKey("tabs"), "git-tools-2.tabs");
+    assert.equal(named.APP_FOLDER, "git-tools/installed-as/git-tools-2");
+    assert.equal(named.sharedKey("menus"), "git-tools-2.menus");
+    assert.equal(named.commonKey("tabs"), "git-tools.tabs");
 
     const { gitPanel, panelTabs, showSteps } = await load("adapters/in/logic/git-panel.js");
     const block = (id, view, mod, extra = {}) => ({ id, type: "block", content: { mod, props: { view, ...extra } } });
@@ -80,7 +128,19 @@ const HOME = "/home/me/.config/herdr-app";
     assert.deepEqual(newPanes([], panes), ["p1"]);
     const tabs = { p1: { root: "/r/one", on: null }, p2: { root: "/r/two", on: null } };
     assert.equal(whereFocused({ focused: { pane: "p1" }, panes, tabs }).folder, "/r/one");
-    assert.equal(whereFocused({ focused: { pane: "p2" }, panes, tabs }).folder, null);
+    // A tab another installed copy opened stands for its repository here too: the entry names
+    // its mod, or names none for "git-tools". Another mod's pane with an entry doesn't.
+    const space = { id: "s", folder: "/r/space" };
+    const more = [...panes, { pane: "p3", mod: "git-tools-3", tab: "t3" }, { pane: "p4", mod: "files", tab: "t4" }];
+    const all = { ...tabs, p3: { root: "/r/three", on: null, mod: "git-tools-3" }, p4: { root: "/r/four", on: null, mod: "git-tools-3" } };
+    for (const [pane, folder] of [["p2", "/r/two"], ["p3", "/r/three"], ["p4", "/r/space"]]) {
+      assert.equal(whereFocused({ space, focused: { pane }, panes: more, tabs: all }).folder, folder, pane);
+    }
+    // This copy's entries carry its name, and keep the others'.
+    const { registerTab, rememberTab } = await load("adapters/in/logic/focus-repo.js");
+    assert.deepEqual(registerTab({}, { props: { view: "diff", root: "/r/one", pane: "p1", claim: "c1" }, panes: more }).record,
+      { p1: { root: "/r/one", on: null, claim: "c1", mod: "git-tools-2" } });
+    assert.deepEqual(rememberTab(all, [], {}, more), all);
 
     const { popupOverlay, besideSplit } = await load("adapters/in/logic/diff-popup.js");
     assert.equal(popupOverlay("diff", { path: "a" }).mod, "git-tools-2");
@@ -90,6 +150,70 @@ const HOME = "/home/me/.config/herdr-app";
     assert.equal(THEME_ROOT, "mods/git-tools-2/icons/theme");
     const { iconShape, UI_ICONS } = await load("adapters/in/logic/ui-icons.js");
     for (const [name] of Object.entries(UI_ICONS)) assert.ok(iconShape(name).startsWith("mods/git-tools-2/icons/"), name);
+
+    // Installed as "git-tools" and as "git-tools-2" side by side, through the screens'
+    // shared parts (ui.js) on one app's shared state.
+    const app = globalThis.fakeApp;
+    const one = await loadFrom("git-tools")("adapters/in/shared/ui.js");
+    const two = await load("adapters/in/shared/ui.js");
+    assert.deepEqual([one.MOD, two.MOD], ["git-tools", "git-tools-2"]);
+
+    // One write at a time to a repository, whichever installed copy starts it.
+    const A = { on: null, root: "/repo/a" }, B = { on: null, root: "/repo/b" };
+    assert.deepEqual(one.lockSide("one").take(A, "Committing…"), { ok: true });
+    assert.deepEqual(two.lockSide("two").take(A, "Fetching…"), { ok: false, label: "Committing…" });
+    assert.deepEqual(two.lockSide("two").take(B, "Fetching…"), { ok: true });
+    assert.deepEqual(one.lockSide("one").take(B, "Committing…"), { ok: false, label: "Fetching…" });
+
+    // A repository change reaches the screens of both; the rest stays with the installed copy
+    // that posted it. A timer that runs right after stands for the copy's own; a side stopped
+    // once its events are in still hands them out, then null.
+    const cx = { timer: { after: (_, fire) => { queueMicrotask(fire); } } };
+    const [first, second] = [one.subscribe(), two.subscribe()];
+    two.broadcast({ type: "console" });
+    one.broadcast({ type: "changed", root: "/repo/a" });
+    two.broadcast({ type: "changed", root: "/repo/b" });
+    one.broadcast({ type: "options" });
+    const heard = async (side) => {
+      side.pump(cx);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      side.stop();
+      const got = [];
+      for (let e; (e = await side.next());) got.push(JSON.stringify(e));
+      return got.sort();
+    };
+    const changes = ['{"type":"changed","root":"/repo/a"}', '{"type":"changed","root":"/repo/b"}'];
+    assert.deepEqual(await heard(first), [...changes, '{"type":"options"}']);
+    assert.deepEqual(await heard(second), [...changes, '{"type":"console"}']);
+    // Under "git-tools" the one bus is the one it always was.
+    assert.deepEqual(app.shared.get("git-tools.bus").events.map((e) => e.type), ["changed", "changed", "options"]);
+    assert.deepEqual(app.shared.get("git-tools-2.bus").events.map((e) => e.type), ["console"]);
+
+    // The panels follow a tab's repository whichever installed copy opened it: a Diff tab on
+    // B, opened before a layout switch, still stands for B in a space whose folder is A.
+    app.spaces = [{ id: "s1", active: true, folder: "/repo/a", machine: null, tabs: [] }];
+    app.panes = [{ pane: "pB", mod: "git-tools", tab: "t1" }, { pane: "pC", mod: "git-tools-2", tab: "t2" }, { pane: "pT", tab: "t3" }];
+    assert.equal(one.claimTab({ view: "diff", root: "/repo/b", pane: "pB" }), "pB");
+    assert.equal(two.claimTab({ view: "diff", root: "/repo/c", pane: "pC" }), "pC");
+    assert.deepEqual(app.shared.get("git-tools.tabs"), { pB: { root: "/repo/b", on: null }, pC: { root: "/repo/c", on: null, mod: "git-tools-2" } });
+    for (const [focus, folder] of [["pB", "/repo/b"], ["pC", "/repo/c"], ["pT", "/repo/a"]]) {
+      app.focused = { pane: focus };
+      assert.deepEqual([one.location().folder, two.location().folder], [folder, folder], focus);
+    }
+
+    // Each keeps its settings in its own folder, the app home's own folders untouched.
+    app.home = join(home, "app home");
+    mkdirSync(join(app.home, "layouts"), { recursive: true });
+    writeFileSync(join(app.home, "layouts", "settings.json"), "{}\n");
+    for (const name of ["git-tools", "git-tools-2", "layouts"]) {
+      const files = await loadFrom(name)("adapters/out/app-files.js");
+      assert.deepEqual(await files.saveAppSetting("by", name), { ok: true });
+    }
+    const saved = (path) => JSON.parse(readFileSync(join(app.home, path, "settings.json"), "utf8")).by;
+    assert.equal(saved("git-tools"), "git-tools");
+    assert.equal(saved("git-tools/installed-as/git-tools-2"), "git-tools-2");
+    assert.equal(saved("git-tools/installed-as/layouts"), "layouts");
+    assert.equal(readFileSync(join(app.home, "layouts", "settings.json"), "utf8"), "{}\n");
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
@@ -97,11 +221,10 @@ const HOME = "/home/me/.config/herdr-app";
 
 // No module names the mod with a string of its own: a string with "git-tools" in it is one of
 // these, none of which names the mod to Herdr or holds what the mod keeps per name. They
-// belong to repositories (refs, scratch files, the author of the mod's own commits), to the
-// write lock every installed copy shares, or are words on screen.
+// belong to repositories (refs, scratch files, the author of the mod's own commits) or are
+// words on screen.
 {
   const ALLOWED = new Set([
-    "git-tools.lock",
     "refs/git-tools/deleted-branches", "refs/git-tools/rollback",
     "user.name=git-tools", "user.email=git-tools@localhost", "git-tools: deleted-branches",
     "${dir}/git-tools-changes-index", "${dir}/git-tools-rollback-index-${copy}", "git-tools-patch-index",
@@ -119,12 +242,15 @@ const HOME = "/home/me/.config/herdr-app";
   const files = readdirSync(modRoot, { recursive: true }).filter((f) => f.endsWith(".js") && !f.startsWith(`icons${sep}`));
   for (const f of files) {
     const code = readFileSync(join(modRoot, f), "utf8").replace(/^\s*\/\/.*$/gm, "");
-    for (const [, , text] of code.matchAll(/(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) {
+    // A template literal may run over several lines.
+    const strings = code.matchAll(/(["'])((?:\\.|(?!\1)[^\\\n])*)\1|`((?:\\.|[^\\`])*)`/g);
+    for (const [, , quoted, template] of strings) {
+      const text = quoted ?? template;
       if (!text.includes("git-tools")) continue;
       if (text === "git-tools" ? !BARE.has(f) : !ALLOWED.has(text)) found.push(`${f}: ${text}`);
     }
   }
-  assert.deepEqual(found, [], "strings naming the mod outside mod-name.js (use MOD, ASSETS, APP_FOLDER or sharedKey)");
+  assert.deepEqual(found, [], "strings naming the mod outside mod-name.js (use MOD, ASSETS, APP_FOLDER, sharedKey or commonKey)");
 }
 
 console.log("mod-name ok");

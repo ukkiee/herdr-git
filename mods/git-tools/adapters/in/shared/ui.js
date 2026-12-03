@@ -22,7 +22,7 @@ import { spawnOrUndo } from "../logic/later.js";
 import { inConsole } from "../../out/git.js";
 import { shareText, shareAnswer, shownText as shownWithin, shownNote, prepared } from "../logic/shared-text.js";
 import { en as consoleEn, ko as consoleKo } from "../../../core/i18n/messages-console.js";
-import { MOD, sharedKey } from "../../out/mod-name.js";
+import { MOD, sharedKey, commonKey } from "../../out/mod-name.js";
 
 // The name Herdr knows this mod by, "git-tools" unless the gallery installed it under
 // another (mod-name.js).
@@ -187,8 +187,15 @@ export function openCommitPanel() {
 // to the sender, and is dropped unfinished when the sender closes (a panel's read would
 // hang with its loading flag on; a menu's pick would never run). Taken from its own
 // render, the work is the receiving copy's own.
+//
+// A repository change is told on the bus every installed copy of git-tools shares (mod-name.js
+// commonKey): a tab another installed copy opened shows the same repository and must read it
+// again too. The rest (requests, menus' answers, news of a setting) stays on the bus of this
+// installed copy, which is that same one under "git-tools".
 const BUS = sharedKey("bus");
 const slot = { read: () => shared(BUS), write: (value) => setShared(BUS, value) };
+const CHANGES = commonKey("bus");
+const changesSlot = { read: () => shared(CHANGES), write: (value) => setShared(CHANGES, value) };
 
 // main.js calls this once per copy, in init: the copy's side of the bus (bus.js
 // `makeCopy`: next, stop, pump, and what openMenu and answerMenu use). Its events go to
@@ -196,16 +203,20 @@ const slot = { read: () => shared(BUS), write: (value) => setShared(BUS, value) 
 // logPanel: the copy is the Git panel's Log panel (main.js), told by its id's start
 // (LOG_PANEL), so a dialog it opened can bring it forward (askOwner).
 export const LOG_PANEL = "log-panel-";
-export const subscribe = (logPanel = false) => makeCopy(slot, logPanel ? { id: `${LOG_PANEL}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` } : {});
+export const subscribe = (logPanel = false) => makeCopy(slot, {
+  ...(logPanel ? { id: `${LOG_PANEL}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` } : {}),
+  ...(CHANGES === BUS ? {} : { changes: changesSlot }),
+});
 
 // event: { type, ...fields }: plain JSON and small (the value is saved with the person's
 // shared state). Known type: "changed" { root, by? } (a git write finished: screens
 // showing that repository read it again; without `root`, every screen does, as after
 // events went unseen). by: the request key of a write a panel ran for a dialog
 // (serveRequest), so the panel can tell that write's own "changed" from later ones.
-// Every copy gets it a moment later, the sender too if it is still there.
+// Every copy gets it a moment later, the sender too if it is still there; a "changed" goes
+// to the copies of every installed git-tools.
 export function broadcast(event) {
-  post(slot, event);
+  post(event?.type === "changed" ? changesSlot : slot, event);
 }
 
 // ---- one git write at a time per repository
@@ -214,9 +225,9 @@ export function broadcast(event) {
 // starts a write (a panel, a tab on the same repository), the others see the repository
 // held and don't start one. main.js makes each copy's side in init (`screen.locks`),
 // beats it every BEAT ms and releases what the copy holds in close.
-// Under the shipped name whatever the mod is installed as (mod-name.js): it keeps one write
-// at a time to a repository, and every installed copy of git-tools may write to the same one.
-const LOCK = "git-tools.lock";
+// Every installed copy of git-tools shares it (mod-name.js commonKey): any of them may write
+// to the same repository.
+const LOCK = commonKey("lock");
 const lockSlot = { read: () => shared(LOCK), write: (value) => setShared(LOCK, value) };
 export const lockSide = (owner) => makeLocks(lockSlot, owner, () => Date.now());
 export const LOCK_BEAT = BEAT;
@@ -517,7 +528,9 @@ export function openTab(view, props = {}, name) {
 // recorded with its repository (props.root, props.on) so the panels follow that
 // repository while the tab has the focus (focus-repo.js). The record here is a first try:
 // panes() may not show the new pane yet, and the tab's screen records itself (claimTab).
-const TABS = sharedKey("tabs");
+// Every installed copy of git-tools shares the record (mod-name.js commonKey): the panels
+// of one follow the repository of a tab another opened, as a layout switch leaves the tabs.
+const TABS = commonKey("tabs");
 
 // A key for the props of a screen newTab or splitPane opens, no other screen's: the opener
 // notes the pane it added under it, and the screen finds that pane by it (focus-repo.js

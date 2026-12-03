@@ -385,4 +385,32 @@ for (const [before, after] of [[1, 0], [2, 1], [1, 1], [1, 3], [2, 0]]) {
   assert.deepEqual(await settled(next), { value: { type: "changed", root: "/repo/a" } });
 }
 
+// A second slot of changes (ui.js: the bus every installed copy of git-tools tells its
+// repository changes on, when this copy's own is another): its "changed" events reach the
+// copy, nothing else of it does, what was posted there before the copy opened doesn't
+// either, and events it lost count as a "changed".
+{
+  const own = sharedSlot(), common = sharedSlot();
+  post(common, changed("/repo/old"));
+  const panel = makeCopy(own, { changes: common }), cx = fakeCx();
+  // Only the slot of changes has news: the pump still takes it.
+  post(common, { type: "menu", key: "m1", value: 1 });
+  post(common, changed("/repo/a"));
+  const first = panel.next();
+  panel.pump(cx); await cx.run();
+  assert.deepEqual(await settled(first), { value: { type: "changed", root: "/repo/a" } });
+  const second = panel.next();
+  post(own, { type: "console" });
+  panel.pump(cx); await cx.run();
+  assert.deepEqual(await settled(second), { value: { type: "console" } }, "the other installed copy's menu answer is not this one's");
+  // Away for longer than the slot of changes keeps: told to read everything again.
+  for (let n = 0; n < KEEP + 2; n++) post(common, { type: "options" });
+  const third = panel.next();
+  panel.pump(cx); await cx.run();
+  assert.deepEqual(await settled(third), { value: { type: "changed" } });
+  // Nothing new on either slot: the pump schedules nothing.
+  panel.pump(cx); await cx.run();
+  assert.equal(await settled(panel.next()), "pending");
+}
+
 console.log("ok");

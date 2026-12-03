@@ -1723,10 +1723,12 @@ it against a temporary app home and a stand-in `herdr-app`.
 
 Section `layout:git-tools`: `cmd-k` → `mod.open:git-tools`, `cmd-shift-g` →
 `layout.toggle:git-log`, `cmd-shift-v` → `git-tools.vcs-ops` (a mod command: every shown
-copy gets it, and `takesVcsOps` in `vcs-ops.js` lets one of them open the popup). With the
-layout and the mod under another name (below), the section, `mod.open:` and the mod
-command take that name: `layout:git-tools-2`, `mod.open:git-tools-2`, `git-tools-2.vcs-ops`.
-Nothing renames them: the person adds the keys by hand after the gallery (README).
+copy gets it, and `takesVcsOps` in `vcs-ops.js` lets one of them open the popup). Added
+under other names (below), the section takes the layout file's name (`layout:git-tools-2`
+for `layouts/git-tools-2.json`), and `mod.open:` and the mod command take the mod's, the
+`content.mod` of that layout (`mod.open:git-tools-2`, `git-tools-2.vcs-ops`). The gallery
+renames each only when its own name is taken, so the two may differ. Nothing renames the
+keys: the person adds them by hand after the gallery (README).
 
 ### Mod: `mods/git-tools/`
 
@@ -1741,10 +1743,19 @@ reads it once, when it loads, from the path QuickJS writes in an `Error`'s stack
 falls back to `git-tools` when no frame has that path. Every `mod` the screens hand Herdr
 (`openOverlay`, `tab.new`, `pane.split`), every `mod` they look for in `panes()` and
 `layout()` (`focus-repo.js`, `space-tabs.js`, `git-panel.js`, `ui.js` `showConsole`), the
-paths `image()` and `svg()` get (`mods/<name>/icons/…`), the shared-state keys but
-`git-tools.lock`, and the app home folder go by it. What lies in a repository keeps
-`git-tools` (`refs/git-tools/…`, the scratch index files, `gittools.*`), and so does the
-write lock: copies under two names may write to the same repository.
+paths `image()` and `svg()` get (`mods/<name>/icons/…`), its shared-state keys but three,
+and its folder in the app home go by it; the folder is `git-tools/installed-as/<name>/`,
+never one of the app home's own (a mod installed as `layouts` would write over a layout).
+What lies in a repository keeps `git-tools` (`refs/git-tools/…`, the scratch index files,
+`gittools.*`), and so do three shared values every installed copy reads (`commonKey`): the
+write lock, as copies under two names may write to the same repository; the tab record, as
+the panels of one follow a tab the other opened (a layout switch leaves the tabs; an entry
+of a copy under another name carries that name, `mod`, so it counts only for that mod's
+pane); and the
+repository changes on `git-tools.bus`, which a copy under another name posts there and
+hears there besides its own bus (`changes` in `bus.js` `makeCopy`). The path in the stack
+has its links resolved: a mod folder that links to a folder of another name reads that
+folder's name.
 
 The files sit in folders by role, ports and adapters. Imports go `adapters/in` → `core`
 ← `adapters/out`: nothing under `core/` imports `herdr`, `gpui-*` or `adapters/`
@@ -2162,7 +2173,7 @@ repositories):
 | `clock.js` | `makeClock(arm, now?)` → `{ wait(ms, ring) → stop, close() }` (the copy's one clock for its git runners: one host timer, `arm` = `cx.timer.after`, set for the soonest deadline and cancelled once no call waits; `wait` throws when the host refuses the timer and none is set; `close` drops every deadline and the timer) |
 | `later.js` | `oneTimer()` → `{ after(cx, ms, fn), busy() }` (what render leaves to a timer, one at a time; a refused timer leaves nothing set), `DWELL` (500 ms), `dwell({ now })` → `{ moved, hold(cx, fn), late }` (a followed folder is read once it has stayed `DWELL` ms; `hold` sets one timer for the time left; `late` says a held read lost its timer and the time is up), `each(...fns)` (calls every fn, also past one whose task or timer the host refuses; the refusal is not thrown on, any other error is once all have run), `spawnOrUndo(cx, undo, body)` (`cx.spawn`; a refused task runs `undo` and is thrown on) |
 | `folder-watch.js` | `SETTLE` (1 s), `watchSettled(watchFolder, dir, { live, wakes, wake, failed, settle }, cx)` → `{ stop }` (wakes after each change and once more `settle` ms later; `stop` cancels the pending `watchFolder` call at once; a refused second look or a wake that throws keeps the watch going) |
-| `mod-name.js` | `modName(stack)` (the name of the folder that holds `mod-name.js` in an Error's stack, else `"git-tools"`), `MOD` (the installed name, read when the module loads), `ASSETS` (`mods/<name>/`), `APP_FOLDER` (the folder in the app home) and `sharedKey(key)` (`<name>.<key>`) |
+| `mod-name.js` | `SHIPPED` (`"git-tools"`), `modName(stack)` (the name of the folder that holds `mod-name.js` in an Error's stack, else `SHIPPED`), `MOD` (the installed name, read when the module loads), `ASSETS` (`mods/<name>/`), `appFolder(name)` (`git-tools`, else `git-tools/installed-as/<name>`), `APP_FOLDER` (this one's), `sharedKey(key)` (`<name>.<key>`) and `commonKey(key)` (`git-tools.<key>`, shared by every installed copy) |
 | `one-at-a-time.js` | `oneAtATime(run)` → `ask(arg)` (at most one `run` going; a newer ask replaces a waiting one, which resolves undefined without running: Commit details' branch walks while arrowing through the log) |
 | `let-go.js` | `letGo(screen)` (a closing copy empties its screen: each field that holds data gets an empty value of its kind, `""` for a string over 1,000 characters, `[]` for an array, a new Map or Set, and for a plain object a copy with its own fields emptied the same way, one level deep; the screen's parts, the objects whose `host` it is, are emptied the same way; numbers, flags, functions and objects of a class stay) |
 | `git-status.js` | `readStatus` |
@@ -3046,7 +3057,8 @@ in English.
   `console.jsonl` (at most 512 KiB), `settings.json`, and a `git-tools-result.XXXXXXXX`
   file (mode 0600) while a merge result is saved or a clipboard patch is applied, removed
   after. Installed under another name, the mod writes that name in place of `git-tools` in
-  those keys but `git-tools.lock`, and in the folder (`mod-name.js`). Create Patch to a file writes where the person says, on the space's machine. The
+  those keys but `git-tools.lock` and `git-tools.tabs`, posts repository changes on
+  `git-tools.bus` too, and keeps its files in `git-tools/installed-as/<name>/` (`mod-name.js`). Create Patch to a file writes where the person says, on the space's machine. The
   mod reads the clipboard only for Apply Patch from Clipboard.
   Besides its own files in the app home (`console.jsonl` and `settings.json`), the mod
   reads a file directly only for the Files panel's preview, a compare Diff tab's
@@ -3250,11 +3262,19 @@ in English.
 **Its installed name**
 
 - A string the mod gives Herdr as its own name or path is built from `mod-name.js`
-  (`MOD`, `ASSETS`, `APP_FOLDER`, `sharedKey`), never written out: under another name a
-  literal `"git-tools"` opens the other installed copy's dialogs and menus (or none, once
-  that copy is gone), and the Git panel's tab line, which looks for its children by
-  `content.mod`, comes up empty. `mod-name.test.mjs` fails on such a string and loads a
-  copy of the pure modules from a folder named `git-tools-2`.
+  (`MOD`, `ASSETS`, `APP_FOLDER`, `sharedKey`, `commonKey`), never written out: under
+  another name a literal `"git-tools"` opens the other installed copy's dialogs and menus
+  (or none, once that copy is gone), and the Git panel's tab line, which looks for its
+  children by `content.mod`, comes up empty. `mod-name.test.mjs` fails on such a string,
+  and loads copies of the mod named `git-tools` and `git-tools-2` side by side, `ui.js`
+  on a stand-in for the app's modules.
+- What every installed copy shares goes through `commonKey`, never `sharedKey`: with a
+  lock of its own, a copy under another name writes to a repository the other is writing
+  to; with a tab record of its own, its panels take the space's folder while the other's
+  Diff tab has the focus; with changes on its own bus only, the other's comparison tabs
+  miss its commits.
+- The name is that of the folder the files really are in: a `mods/git-tools` that links to
+  `~/dotfiles/herdr-git` reads `herdr-git`, a name Herdr doesn't know the mod by (README).
 - The name comes from the stack's path, so moving `mod-name.js` changes what it looks for
   (`HERE` in the file); the copy test fails when the two part.
 - Under `git-tools` every key and path is what it always was, so a person's shared state,

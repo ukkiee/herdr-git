@@ -109,18 +109,18 @@ const flat = (text) => text.replace(/\s+/g, " ").trim();
 // The keys of Herdr's shared state the mod writes. RECIPE lists them twice: in "Herdr and
 // UI functions used" and in what the mod writes outside its folder, there with how many
 // they are. Both lists are the keys the code passes to setShared, as a string or a
-// `const NAME = "…"` of the same file, or a `const NAME = sharedKey("…")` (mod-name.js),
-// listed under the shipped name: `git-tools.…`.
+// `const NAME = "…"` of the same file, or a `const NAME = sharedKey("…")` or
+// `commonKey("…")` (mod-name.js), listed under the shipped name: `git-tools.…`.
 {
   const NUMBER = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
   const keys = new Set(), problems = [];
   for (const [f, text] of Object.entries(code)) {
     for (const [, arg] of text.matchAll(/\bsetShared\(\s*([^,)]+)/g)) {
       const name = arg.trim();
-      const own = text.match(new RegExp(`\\bconst ${name} = sharedKey\\("([^"]+)"\\)`))?.[1];
+      const own = text.match(new RegExp(`\\bconst ${name} = (?:sharedKey|commonKey)\\("([^"]+)"\\)`))?.[1];
       const key = name.match(/^"([^"]+)"$/)?.[1] ?? text.match(new RegExp(`\\bconst ${name} = "([^"]+)"`))?.[1] ?? (own && `git-tools.${own}`);
       if (key) keys.add(key);
-      else problems.push(`${f}: setShared(${name}, …) with a key this test can't read; give it as a string, or a const of that file set to a string or a sharedKey("…")`);
+      else problems.push(`${f}: setShared(${name}, …) with a key this test can't read; give it as a string, or a const of that file set to a string, a sharedKey("…") or a commonKey("…")`);
     }
   }
   const want = [...keys].sort();

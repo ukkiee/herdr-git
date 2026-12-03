@@ -75,6 +75,9 @@ const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).sli
 // copy must get every event itself.
 //   id: this copy's id (made up when not given); requests are addressed by it.
 //   now(): the time in ms (Date.now unless a test passes its own clock).
+//   changes: another slot this copy takes the "changed" events of, and nothing else (ui.js:
+//   the one every installed copy of git-tools tells its repository changes on, when this
+//   copy's own slot is another). Events it lost count as a "changed" there too.
 //
 //   id                   this copy's id: a dialog's opener passes it as the dialog's owner
 //   next()               Promise: the next event for this copy, null once stopped
@@ -102,9 +105,11 @@ const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).sli
 //                        and a late answer is ignored.
 // The addressed copy gets { type: "request", key, action, args } from next() and answers
 // with answer(key, value) once the write is done.
-export function makeCopy(io, { id = newId(), now = Date.now } = {}) {
+export function makeCopy(io, { id = newId(), now = Date.now, changes = null } = {}) {
   // Starts at the newest number: what was posted before this copy opened is not its business.
   let seen = latest(io.read()), from = era(io.read()), stopped = false, scheduled = false, wake = null, asked = 0;
+  // The same for the slot of changes.
+  let seenChanges = latest(changes?.read()), fromChanges = era(changes?.read());
   // menus: key → { resolve, from }. from: the newest number when the wait began; its
   // answer can only come after it. taken: requests this copy took and hasn't answered.
   const queue = [], menus = new Map(), answered = new Set(), acks = new Set(), taken = new Set();
@@ -156,7 +161,14 @@ export function makeCopy(io, { id = newId(), now = Date.now } = {}) {
       if (lost(wait)) settle(key, null);
       else wait.restarted = false;
     }
+    if (!changes) return;
+    const other = changes.read(), heard = take(other, seenChanges, fromChanges);
+    seenChanges = heard.seen;
+    fromChanges = era(other);
+    for (const e of heard.missed ? [{ type: "changed" }] : heard.events) if (e.type === "changed") hand(e);
   };
+  // Whether a slot has events after `seen` (or started over).
+  const posted = (slot, seen, from) => restarted(slot.read(), seen, from) || latest(slot.read()) !== seen;
 
   return {
     id,
@@ -177,7 +189,7 @@ export function makeCopy(io, { id = newId(), now = Date.now } = {}) {
     // (past its limit of outstanding tasks) leaves nothing scheduled: the next render tries
     // again, instead of every later pump taking it for set.
     pump: (cx) => {
-      if (stopped || scheduled || !restarted(io.read(), seen, from) && latest(io.read()) === seen) return;
+      if (stopped || scheduled || !posted(io, seen, from) && !(changes && posted(changes, seenChanges, fromChanges))) return;
       try {
         cx.timer.after(0, () => { scheduled = false; deliver(); });
         scheduled = true;

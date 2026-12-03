@@ -303,11 +303,12 @@ for (const path of ["notes.txt", "x.vim", "x.unknownext", "README", "style.sass"
 const here = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(here, "../shared/ui.js"), "utf8").split("\n").map((line) => line.replaceAll("\t", "    "));
 
-// A largest diff (MAX_ROWS rows and about MAX_CHARS characters, git-diff.js): hunks of 40
-// rows of context, deleted and added lines, each cut or filled to width from lines.
-function largestDiff(lines, width) {
+// A largest diff (MAX_ROWS rows and about MAX_CHARS characters, git-diff.js), or its first
+// `count` rows: hunks of 40 rows of context, deleted and added lines, each cut or filled to
+// width from lines.
+function largestDiff(lines, width, count = 5000) {
   const rows = [];
-  for (let k = 0; rows.length < 5000;) {
+  for (let k = 0; rows.length < count;) {
     if (rows.length % 40 === 0) { rows.push({ kind: "hunk", text: "@@ -1,30 +1,30 @@" }); continue; }
     let text = lines[k++ % lines.length];
     while (text.length < width) text += " " + lines[k++ % lines.length].trim();
@@ -351,29 +352,47 @@ function largestDiff(lines, width) {
 }
 
 // A part reads whole rows until its budget is spent. A row costs its characters and ROW_COST
-// (16 in diff-syntax.js) at least, twice its characters and ROW_COST at most (a context row
-// read on both sides), so the rows before a part's last one cost less than the budget at
-// least, and a part that isn't the last could have spent it with its rows at most. Its own
-// budget (SLICE, no budget given) holds the same way. Either leaves a largest diff in more than
-// 30 parts: a part is a small share of it, whatever the machine (the speed below is measured).
+// (16 in diff-syntax.js), and its characters again for each time it is read past the first (a
+// context row the two sides read differently). What each row cost is found by painting the
+// same rows a row at a time (a budget of 1) with a syntax that counts its reads. The rows
+// before a part's last one cost less than the budget, and a part that isn't the last spent it.
+// Its own budget (SLICE, no budget given) holds the same way. Either leaves a largest diff in
+// more than 30 parts: a part is a small share of it, whatever the machine (the speed below is
+// measured).
 {
   const ROW_COST = 16;
-  const diffs = [["code", largestDiff(SOURCE, 80)], ["long lines", largestDiff(SOURCE, LONG_LINE - 1).slice(0, 101)]];
-  for (const budget of [5000, undefined]) for (const [name, rows] of diffs) {
-    const limit = budget ?? SLICE, what = `budget ${limit}, ${name}`;
-    const job = paintJob(diffSyntax("a.js"), rows);
-    let parts = 0;
+  const costs = (rows) => {
+    const syntax = diffSyntax("a.js");
+    let reads = 0;
+    const counted = { ...syntax, read: (_l, text, state, job) => { reads++; return syntax.read(syntax, text, state, job); } };
+    const job = paintJob(counted, rows), cost = [];
     for (let done = false; !done;) {
-      const first = job.next;
-      done = paintSome(job, budget);
-      parts++;
-      const read = rows.slice(first, job.next);
-      const least = read.slice(0, -1).reduce((n, r) => n + r.text.length + ROW_COST, 0);
-      assert.ok(read.length > 0 && least < limit, `${what}, part ${parts}: ${read.length} rows, ${least} read before the last`);
-      const most = read.reduce((n, r) => n + 2 * r.text.length + ROW_COST, 0);
-      if (!done) assert.ok(most >= limit, `${what}, part ${parts}: stops only at its budget (${most} at most)`);
+      const i = job.next;
+      reads = 0;
+      done = paintSome(job, 1);
+      assert.equal(job.next, i + 1, "a budget of 1 paints one row");
+      cost.push(rows[i].text.length * Math.max(1, reads) + ROW_COST);
     }
-    assert.ok(parts > 30, `${what}: ${parts} parts`);
+    return cost;
+  };
+  const sum = (xs) => xs.reduce((n, x) => n + x, 0);
+  for (const [name, rows] of [["code", largestDiff(SOURCE, 80)], ["long lines", largestDiff(SOURCE, LONG_LINE - 1, 101)]]) {
+    const cost = costs(rows);
+    if (name === "code") assert.ok(cost.some((c, i) => c > rows[i].text.length + ROW_COST), "some context row is read twice");
+    for (const budget of [5000, undefined]) {
+      const limit = budget ?? SLICE, what = `budget ${limit}, ${name}`;
+      const job = paintJob(diffSyntax("a.js"), rows);
+      let parts = 0;
+      for (let done = false; !done;) {
+        const first = job.next;
+        done = paintSome(job, budget);
+        parts++;
+        const spent = cost.slice(first, job.next), before = sum(spent.slice(0, -1));
+        assert.ok(spent.length > 0 && before < limit, `${what}, part ${parts}: ${before} spent before its last row`);
+        if (!done) assert.ok(sum(spent) >= limit, `${what}, part ${parts}: stops only at its budget (${sum(spent)})`);
+      }
+      assert.ok(parts > 30, `${what}: ${parts} parts`);
+    }
   }
 }
 
@@ -492,7 +511,7 @@ assert.equal(layered("a.js", 's = "😀" + x;'), null, "an emoji");
     const markup = source.map((l) => '<div class="row" data-x=\\'' + l.length + '\\'>' + l.replaceAll("<", "").replaceAll(">", "") + ' &amp; <b>x</b></div>');
     ${largestDiff.toString()}
     const cases = [["code", "a.js", largestDiff(source, 80)], ["data", "a.json", largestDiff(data, 80)],
-      ["long lines", "a.js", largestDiff(source.filter((l) => !l.includes("//") && !l.includes("/*")), LONG_LINE - 1).slice(0, 101)], ["markup", "a.html", largestDiff(markup, 80)]];
+      ["long lines", "a.js", largestDiff(source.filter((l) => !l.includes("//") && !l.includes("/*")), LONG_LINE - 1, 101)], ["markup", "a.html", largestDiff(markup, 80)]];
     const median = (xs) => xs.slice().sort((a, b) => a - b)[xs.length >> 1];
     const best = new Map();
     let loop = Infinity;
@@ -504,7 +523,8 @@ assert.equal(layered("a.js", 's = "😀" + x;'), null, "an emoji");
       for (const [name, path, rows] of cases) {
         const parts = [], job = paintJob(diffSyntax(path), rows), t0 = performance.now();
         for (let done = false; !done;) { const t1 = performance.now(); done = paintSome(job); parts.push(performance.now() - t1); }
-        const c = { name, chars: rows.reduce((n, r) => n + r.text.length, 0), total: performance.now() - t0, median: median(parts), worst: Math.max(...parts), parts: parts.length };
+        const total = performance.now() - t0;
+        const c = { name, chars: rows.reduce((n, r) => n + r.text.length, 0), total, median: median(parts), worst: Math.max(...parts), parts: parts.length };
         if (!(best.get(name)?.median <= c.median)) best.set(name, c);
       }
     }

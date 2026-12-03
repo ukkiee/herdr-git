@@ -281,7 +281,7 @@ mods/git-tools/
     인자뿐이다: `changed`, 창의 요청과 답, `console`(콘솔 기록이 늘었다), `log-options`(그래프·표시
     옵션을 바꿨다), `console-wrap`(콘솔의 소프트 랩을 바꿨다), `rewrite-target`(픽스업·스쿼시 대상 커밋, 메시지는 받는 쪽이 읽는다),
     `commit-focus`(Commit panel을 열었다, 그 space를 보이는 창의 패널이 목록에 포커스를 준다),
-    `console-end`(Git Console이나 실패 띠의 "콘솔에서 보기"가 콘솔을 앞에 냈다. `panel`이나 `tab`으로 그 콘솔을 가리키고, 그 콘솔만 모두 지우기를 풀고 기록을 다시 읽어 끝을 보인다). 큰 글은
+    `console-end`(Git Console이나 실패 띠의 "콘솔에서 보기"가 콘솔을 앞에 냈다. `panel`과 창의 활성 `space`, 또는 `tab`으로 그 콘솔을 가리키고, 그 콘솔만 모두 지우기를 풀고 기록을 다시 읽어 끝을 보인다). 큰 글은
     싣지 않는다. Merge Revisions dialog가 저장할 결과 글은 그 머신의 임시 파일
     `git-tools-result.XXXXXXXX`(이 컴퓨터는 앱 홈의 `git-tools` 폴더, 원격은 `$TMPDIR`나 `/tmp`,
     권한 0600)에 쓰고 요청에는 경로만 담는다. 패널은 저장한 뒤 그 파일을 지운다.
@@ -1228,9 +1228,12 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   더 이른 시각으로 뒤에 쌓인다. 그 id가 오래되어 파일 앞에서 잘려 나갔으면 남은 기록이 다 그 뒤다.
   사본이 새로 시작하거나(레이아웃 전환, 앱 재시작) Git Console·"콘솔에서 보기"가 그 콘솔을 앞에 내면
   다시 다 보인다: git-tools 레이아웃의 콘솔은 창에 하나라, 지운 채로 두면 띠의 실패를 볼 길이 없다.
-  `console-end`는 앞에 낸 콘솔만 가리킨다(`git-panel.js` `consoleEndFor`): Git panel의 콘솔, 또는 고른
+  `console-end`는 앞에 낸 콘솔만 가리킨다(`git-panel.js` `consoleEndFor`): 보낸 창의 Git panel 콘솔, 또는 고른
   space 탭의 콘솔(탭 화면은 main.js가 찾은 자기 pane으로 탭을 안다). 다른 콘솔은 보던 자리 그대로다.
-  자기 탭을 아직 모르는 콘솔도 그대로다: 고른 탭인지 알 수 없으니, 받으면 다른 콘솔의 모두 지우기를 푼다.
+  사건은 모든 창의 사본에 가므로, Git panel 콘솔은 사건에 실린 창의 활성 space가 자기 창의 것일 때만 받는다
+  (`commit-focus`와 같다). 자기 탭을 아직 모르는 콘솔도 그대로다: 고른 탭인지 알 수 없으니, 받으면 다른
+  콘솔의 모두 지우기를 푼다. 그래서 Git panel이 없는 레이아웃의 콘솔 탭도 `newTab`으로 열어 claim을 단다:
+  Herdr가 pane을 주지 않아도 재시작 뒤 그 claim으로 자기 pane, 곧 자기 탭을 찾는다.
 - **소프트 랩은 행을 잘라서 한다.** 목록(`WindowedList`)은 모든 행을 한 높이로 그리므로 글자가 스스로
   감싸게 둘 수 없다. 켜면 긴 줄을 목록 너비에 맞는 행 여러 개로 자른다(`console-wrap.js`). 너비는 재지
   않고 고정폭 글꼴의 칸으로 센다: 12px 글꼴의 0.6 em(기본 글꼴과 대부분의 고정폭 글꼴)이 한 칸, 넓은 글자(CJK,

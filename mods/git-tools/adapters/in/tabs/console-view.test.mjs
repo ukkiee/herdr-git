@@ -23,10 +23,13 @@ const ANY = new Proxy(function () {}, {
 });
 let LOG = ""; // the console log file's text
 let PANES = []; // what herdr's panes() gives
+let SPACES = []; // what herdr's spaces() gives: the window's active space
+let RUNS = []; // the app commands run: [name, args]
 const FAKES = {
   herdr: {
     readTextFile: async () => LOG, appHome: () => "/home", panes: () => PANES,
-    settings: () => ({}), layout: () => null, shared: () => null, spaces: () => [], focused: () => null,
+    settings: () => ({}), layout: () => null, shared: () => null, spaces: () => SPACES, focused: () => null,
+    run: (name, args) => { RUNS.push([name, args]); },
   },
 };
 const imported = {};
@@ -44,7 +47,7 @@ Bun.plugin({
 });
 
 const { default: Console } = await import("./view-console.js");
-const { CONSOLE_END } = await import("../shared/ui.js");
+const { CONSOLE_END, showConsole } = await import("../shared/ui.js");
 const { translator } = await import("../../../core/i18n/i18n.js");
 
 let tasks = [];
@@ -77,17 +80,26 @@ const T = Date.UTC(2026, 0, 5, 12);
 }
 
 // View in Console and Git Console bring the Git panel's console forward: it shows the whole
-// log again, at its end, Clear All let go of. A console tab elsewhere stays as it was.
+// log again, at its end, Clear All let go of. A console tab elsewhere stays as it was, and so
+// does the Git panel's console in another window (another active space).
 {
   LOG = logOf(record("a", T, "git push", 1));
   const panel = await open({ view: "console", panel: true });
+  const far = await open({ view: "console", panel: true });
   const tab = await open({ view: "console" }, "pane-t");
   PANES = [{ pane: "pane-t", tab: "tab-t", mod: "git-tools" }];
-  panel.clear(cx); tab.clear(cx);
-  panel.event({ type: CONSOLE_END, panel: true }, cx);
-  tab.event({ type: CONSOLE_END, panel: true }, cx);
+  panel.clear(cx); far.clear(cx); tab.clear(cx);
+  const sent = { type: CONSOLE_END, panel: true, space: "s1" };
+  SPACES = [{ id: "s1", active: true }];
+  panel.event(sent, cx);
+  tab.event(sent, cx);
+  SPACES = [{ id: "s1", active: false }, { id: "s2", active: true }];
+  far.event(sent, cx);
+  SPACES = [];
   await settle();
   assert.deepEqual(commands(panel), ["git push"], "the panel's console shows the failure again");
+  assert.deepEqual(commands(far), [], "the Git panel's console in another window keeps its Clear All");
+  assert.equal(far.toEndNext, false, "and isn't sent to the end");
   assert.deepEqual(commands(tab), [], "a console tab keeps its Clear All");
   assert.equal(tab.toEndNext, false, "and isn't sent to the end");
   // In another layout the console tab picked takes it; one in another tab doesn't.
@@ -105,6 +117,19 @@ const T = Date.UTC(2026, 0, 5, 12);
   await settle();
   assert.deepEqual(commands(lost), [], "a console that doesn't know its tab stays cleared");
   PANES = [];
+}
+
+// In a layout without the Git panel, Git Console and View in Console open the space's console
+// tab as every tab is opened (ui.js newTab): with a claim, by which its screen finds its pane,
+// and so its tab, again after a restart.
+{
+  RUNS = [];
+  showConsole(translator("en"));
+  const opened = RUNS.find(([name]) => name === "tab.new");
+  assert.equal(opened?.[1].props.view, "console", "a console tab is opened");
+  assert.ok(opened[1].props.claim, "with a claim");
+  assert.equal(opened[1].props.tabName, "Console", "and its tab's name");
+  RUNS = [];
 }
 
 console.log("console-view: ok");

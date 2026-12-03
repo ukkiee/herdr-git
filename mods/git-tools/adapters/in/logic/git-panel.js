@@ -58,13 +58,15 @@ export function showSteps(tree, view) {
   return [...pick, { name: "layout.show", args: { id: p.id } }];
 }
 
-// consoleEndFor(e, { panel, tab }) → whether a console-end (ui.js showConsole) is for this
-// console: the Git panel's console when it says `panel`, else the console in the space tab
+// consoleEndFor(e, { panel, tab, space }) → whether a console-end (ui.js showConsole) is for
+// this console: when it says `panel`, the Git panel's console in the window it was sent
+// from, told by that window's active space (`e.space`); else the console in the space tab
 // it picked (`tab`). panel: this console is the Git panel's block; tab: the id of the tab
 // this console's pane is in, null while it isn't known. Such a console can't tell it was the
 // one picked, so it takes none: a Clear All on another console is never let go of by it.
-export function consoleEndFor(e, { panel, tab }) {
-  if (e?.panel) return Boolean(panel);
+// space: the active space of this console's window.
+export function consoleEndFor(e, { panel, tab, space = null }) {
+  if (e?.panel) return Boolean(panel) && (e.space ?? null) === space;
   return !panel && tab != null && e?.tab === tab;
 }
 

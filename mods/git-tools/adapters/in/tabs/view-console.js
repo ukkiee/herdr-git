@@ -22,7 +22,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, settings, panes } from "herdr";
-import { panelFrame, iconButton, notice, notify, broadcast, skeleton, skeletonSize, WindowedList, CONSOLE_END, omittedText, readFailure, reworded } from "../shared/ui.js";
+import { panelFrame, iconButton, notice, notify, broadcast, skeleton, skeletonSize, WindowedList, CONSOLE_END, activeSpaceId, omittedText, readFailure, reworded } from "../shared/ui.js";
 import { readConsole, CONSOLE_EVENT, appSetting, saveAppSetting } from "../../out/app-files.js";
 import { consoleRows, afterClear } from "../../out/git-console.js";
 import { formatDay } from "../../../core/i18n/i18n.js";
@@ -153,7 +153,7 @@ export default class Console {
     if (e.type === WRAP_EVENT || (e.type === "changed" && !e.root)) this.loadWrap(cx);
     // Git Console or View in Console (ui.js showConsole) brought this console forward: the
     // whole log, freshly read, at its end. Another console's is left alone.
-    if (e.type === CONSOLE_END && consoleEndFor(e, { panel: this.inPanel, tab: this.tab() })) {
+    if (e.type === CONSOLE_END && consoleEndFor(e, { panel: this.inPanel, tab: this.tab(), space: activeSpaceId() })) {
       this.clearedAfter = null;
       this.toEndNext = true;
       this.load(cx);

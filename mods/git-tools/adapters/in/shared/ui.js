@@ -909,24 +909,26 @@ export function scrollText(id, text, t, { maxHeight, color } = {}) {
 // layout, an older git-tools one) the shown space's console tab is picked, or one opened:
 // one console per space, and a tab named Console | 콘솔 whose only pane is ours counts as
 // it, since a tab doesn't tell which screen its pane shows. tr: the t to name a new tab in.
-// The console brought forward is sent CONSOLE_END, naming it (the panel's, or the tab
-// picked: git-panel.js consoleEndFor): it shows the whole log again, a Clear All on it let
+// The console brought forward is sent CONSOLE_END, naming it (the panel's in this window, by
+// the window's active space, or the tab picked: git-panel.js consoleEndFor): it shows the whole log again, a Clear All on it let
 // go of, read again and at its end, where the newest command is, even if it was scrolled up.
-// The other consoles stay as they were. A console just opened shows its end anyway.
+// The other consoles stay as they were. A console just opened shows its end anyway; it is
+// opened as newTab opens every tab, with a claim, so after a restart its screen still finds
+// its pane, and so its tab, when Herdr doesn't give the pane (focus-repo.js registerTab).
 const CONSOLE_NAMES = new Set([consoleEn["console.title"], consoleKo["console.title"]]);
 export const CONSOLE_END = "console-end";
 export function showConsole(tr) {
   const steps = showSteps(layout(), "console");
   if (steps) {
     for (const s of steps) run(s.name, s.args);
-    broadcast({ type: CONSOLE_END, panel: true });
+    broadcast({ type: CONSOLE_END, panel: true, space: activeSpaceId() });
     return;
   }
   const space = spaces().find((s) => s.active);
   const ours = new Set(panes().filter((p) => p.mod === MOD).map((p) => p.tab));
   const found = space?.tabs?.find((tab) => tab.panes === 1 && ours.has(tab.id) && CONSOLE_NAMES.has(tab.name));
   if (found) { run("tab.select", { id: found.id }); broadcast({ type: CONSOLE_END, tab: found.id }); }
-  else run("tab.new", { name: words(tr)("console.title"), mod: MOD, props: { view: "console" } });
+  else newTab(words(tr)("console.title"), { view: "console" });
 }
 
 // git's own words under a panel or inside a dialog, with a way to dismiss them.

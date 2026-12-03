@@ -23,10 +23,10 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input, Popover } from "gpui-base";
-import { theme, props } from "herdr";
+import { theme, props, settings } from "herdr";
 import { resolveCommit } from "../../../core/app/git-log.js";
 import { filterArgs, isHash, isDate, readMe, userOf, readBranchNames, readAuthors, matchAuthors, DATE_PRESETS, datePreset, dateText } from "../../../core/app/git-log-filter.js";
-import { tip as tipOn, uiGlyph, darkLook, icon, iconButton, sentence, faded, heldText, WindowedList, readFailure, reworded, ICON_BUTTON } from "../shared/ui.js";
+import { tip as tipOn, uiGlyph, darkLook, icon, iconButton, sentence, faded, heldText, WindowedList, readFailure, reworded, ICON_BUTTON, ICON } from "../shared/ui.js";
 import { MENU_CHECK, CHIP, chipWidth, foldFilters } from "../logic/ui-size.js";
 import { oneTimer } from "../logic/later.js";
 
@@ -39,6 +39,21 @@ export const SEARCH_MIN = 96;
 export const SEARCH_KEEP = 160;
 // The filter row's gap between its parts.
 const ROW_GAP = 4;
+// The search box in px (render): a toggle's size; its parts besides its input (border,
+// padding, glyph and the gap after it), and its two toggles with their gaps. INPUT_LEAST: what
+// its input keeps, about six Latin letters or three Hangul syllables at 12px: in a row with
+// less, the toggles move into ⋯'s popup, then Clear all filters (ui-size.js foldFilters).
+const TOGGLE = 20;
+export const SEARCH_BARE = 2 + 6 + ICON + 4 + 2, SEARCH_TOGGLES = 2 * (4 + TOGGLE), INPUT_LEAST = 40;
+// How far a popup keeps from the window's sides.
+const WINDOW_EDGE = 8;
+
+// The most a popup may take across, in layout px: the window's width less its edges, as the
+// window comes in window px (settings zoom). undefined where there is no window to read.
+function windowRoom() {
+  const size = globalThis.window?.viewport_size?.();
+  return size?.width ? Math.max(0, size.width / (settings()?.zoom || 1) - 2 * WINDOW_EDGE) : undefined;
+}
 // How many repositories the User popup keeps the last author list of, to show at once
 // on the next opening while it reads them again.
 const AUTHORS_SEEN = 8;
@@ -56,6 +71,7 @@ export default class LogFilters {
     this.values = { ...EMPTY, users: [] };
     this.open = null; // which filter's popup shows
     this.moreOpen = false; // whether ⋯'s popup (the filter buttons folded behind it) shows
+    this.outside = null; // { at, by }: which popups told the press at `at` was outside them (pressOut)
     this.focused = null; // which input has the keyboard
     this.names = null; // { current, local, remote } for the Branch popup
     this.namesError = null; // readFailure of a names read that failed
@@ -656,8 +672,11 @@ export default class LogFilters {
 
   // One filter's button, with its popup. value: what is in force, "" when nothing (always
   // while waiting: render).
-  // tip: the tooltip's text after the label, when the value is only a summary.
-  filter(name, label, value, content, t, narrow, tip = value) {
+  // tip: the tooltip's text after the label, when the value is only a summary. folded: drawn
+  // in ⋯'s popup (more), whose popup stays when this one closes: a press elsewhere in ⋯'s
+  // popup (another button, this one's x) closes only this one, and one outside both closes
+  // both (pressOut).
+  filter(name, label, value, content, t, narrow, tip = value, folded = false) {
     const waiting = this.host.frame.waiting, open = this.open === name && !waiting, set = Boolean(value);
     const chip = h_flex().id(`log-filter-${name}`).h(24).flex_none().pl(CHIP.left).pr(set ? CHIP.rightSet : CHIP.right).gap(CHIP.gap).items_center().rounded(5).text_size(CHIP.text)
       .text_color(set ? t.foreground : t.muted)
@@ -675,38 +694,64 @@ export default class LogFilters {
         .on_open_change((opened, cx) => {
           if (opened) this.show(name, cx);
           else if (name === "user" && this.open === name && !this.userClosing()) this.refocusUser(cx);
-          else if (this.open === name) { this.shut(); cx.notify(); }
+          else if (this.open === name) { if (folded) this.open = null; else this.shut(); cx.notify(); }
         })
         .trigger(chip)
-        .content(content))
+        .content(folded && open ? content.on_mouse_down_out((e, cx) => this.pressOut("inner", e, cx)) : content))
       // Beside the trigger, not inside it: a press on the x must not open the popup.
       .when(set, (el) => el.child(iconButton(`log-filter-${name}-clear`, "x", t, { title: this.host.t("log.clearFilter", { label }), size: CHIP.clear, onClick: (_e, cx) => this.clear(name, cx) })));
   }
 
-  // ⋯ in place of the filter buttons that don't fit in the row (render), and its popup: those
-  // buttons in a row of their own, as they are drawn in the toolbar, each opening its popup
-  // under it. A press in that popup is outside ⋯'s, so ⋯'s stays open while one of theirs
-  // is, and closes with it (shut). Lit while a folded filter is set: the row doesn't show it.
-  more(folded, t, narrow) {
+  // ⋯ in place of what doesn't fit in the row (render): the filter buttons folded, and in a
+  // narrower row the search box's toggles (`extra.toggles`, [{ el, on, title }]) and Clear all
+  // filters (`extra.clear`). Its popup holds them as they are drawn in the toolbar, in rows no
+  // wider than the window: Herdr keeps a popup inside the window by moving it, not by
+  // narrowing it. A folded button opens its popup under it; while one does, a press outside
+  // ⋯'s popup doesn't close it, as the press may be in that one's: a press outside both
+  // closes both (pressOut). Lit while a folded filter or toggle is on: the row doesn't show it.
+  more(folded, extra, t, narrow) {
     const waiting = this.host.frame.waiting, tr = this.host.t, names = folded.map((f) => f.name);
-    const open = !waiting && (this.moreOpen || names.includes(this.open)), set = folded.filter((f) => f.value);
-    const said = [tr("log.moreFilters"), ...set.map((f) => `${f.label}: ${f.tip}`)].join("\n");
+    const inner = !waiting && names.includes(this.open), open = !waiting && (this.moreOpen || inner);
+    const set = folded.filter((f) => f.value), on = extra.toggles.filter((b) => b.on);
+    const said = [tr("log.moreFilters"), ...set.map((f) => `${f.label}: ${f.tip}`), ...on.map((b) => b.title)].join("\n");
+    const most = windowRoom();
     const button = div().id("log-filter-more").size(ICON_BUTTON).flex_none().flex().items_center().justify_center().rounded(5)
-      .when(open || set.length > 0, (el) => el.bg(t.selected))
+      .when(open || set.length > 0 || on.length > 0, (el) => el.bg(t.selected))
       .when(!waiting, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)))
       // Its words change with the values: the id drops a tooltip still up with the old ones (ui.js tip).
       .when(!waiting && !open, (el) => tipOn(el, said, "log-filter-more"))
       .child(uiGlyph("more", { dark: darkLook(t.background) }));
-    return Popover.new("log-filter-more-popup").open(open)
+    return Popover.new("log-filter-more-popup").open(open).overlay_closable(!inner)
       .on_open_change((opened, cx) => {
         if (opened) this.moreOpen = true;
         else if (!names.includes(this.open)) this.shut();
         cx.notify();
       })
       .trigger(button)
-      .content(h_flex().p(5).gap(ROW_GAP).items_center().rounded(8).border_1().border_color(t.border).bg(t.popover).shadow_lg()
+      .content(h_flex().id("log-filter-more-row").flex_wrap().p(5).gap(ROW_GAP).items_center().rounded(8).border_1().border_color(t.border).bg(t.popover).shadow_lg()
+        .when(most !== undefined, (el) => el.max_w(most))
         .on_mouse_down("left", stop)
-        .children(folded.map((f) => this.filter(f.name, f.label, f.value, f.content, t, narrow, f.tip))));
+        .when(inner, (el) => el.on_mouse_down_out((e, cx) => this.pressOut("more", e, cx)))
+        .children(folded.map((f) => this.filter(f.name, f.label, f.value, f.content, t, narrow, f.tip, true)))
+        .children(extra.toggles.map((b) => b.el))
+        .when(Boolean(extra.clear), (el) => el.child(extra.clear)));
+  }
+
+  // While a folded button's popup is open from ⋯'s, each of the two tells a press outside it
+  // in the capture phase, both for the same press before anything else runs: told by both, the
+  // press is outside both, and both close. Told by one, it is in the other, where it closes
+  // nothing more (in ⋯'s popup the button's popup closes by itself: filter).
+  pressOut(which, e, cx) {
+    const at = `${e.position.x},${e.position.y}`;
+    if (this.outside?.at !== at) {
+      this.outside = { at, by: new Set() };
+      cx.timer.after(0, () => { this.outside = null; });
+    }
+    this.outside.by.add(which);
+    if (this.outside.by.size < 2) return;
+    this.outside = null;
+    this.shut();
+    cx.notify();
   }
 
   // While the panel still looks for its repository (log-frame.js) the row stands faded and
@@ -715,7 +760,8 @@ export default class LogFilters {
   // then, the Branch filter's included: they are the repository left's, gone when another
   // one is found (follow). The search box is its placeholder (ui.js heldText).
   // room: the row's width in px, as the toolbar shares it out; the filter buttons that don't
-  // fit there fold behind ⋯ (more).
+  // fit there fold behind ⋯ (more), and in a narrower row the search box's toggles and Clear
+  // all filters with them.
   render(cx, room = Infinity) {
     const { host } = this, t = theme(), tr = host.t, waiting = host.frame.waiting, v = waiting ? EMPTY : this.values;
     const said = (title) => (waiting ? undefined : title);
@@ -734,18 +780,27 @@ export default class LogFilters {
     const fit = foldFilters(room, {
       keep: SEARCH_KEEP, least: SEARCH_MIN, chips: chips.map((f) => chipWidth(f.label, f.value, narrow)),
       gap: ROW_GAP, more: ICON_BUTTON, tail: clearing ? ROW_GAP + ICON_BUTTON : 0,
+      box: { bare: SEARCH_BARE, toggles: SEARCH_TOGGLES, input: INPUT_LEAST },
     });
+    // With nothing folded there is no ⋯: when it comes back, its popup comes closed.
+    if (fit.shown === chips.length) this.moreOpen = false;
+    const toggles = [
+      { on: v.regex, title: tr("log.regex"), el: iconButton("log-search-regex", "regex", t, { title: said(tr("log.regex")), size: TOGGLE, active: v.regex, inert: waiting, onClick: (_e, cx) => this.toggle("regex", cx) }) },
+      { on: v.matchCase, title: tr("log.matchCase"), el: iconButton("log-search-case", "case-sensitive", t, { title: said(tr("log.matchCase")), size: TOGGLE, active: v.matchCase, inert: waiting, onClick: (_e, cx) => this.toggle("matchCase", cx) }) },
+    ];
+    const clearAll = clearing ? iconButton("log-filter-clear", "filter-x", t, { title: tr("log.clearAllFilters"), onClick: (_e, cx) => this.clearAll(cx) }) : null;
     const row = h_flex().id("log-filters").size_full().min_w(0).gap(ROW_GAP).items_center().overflow_hidden()
-      .child(h_flex().id("log-search").flex_1().min_w(fit.least).max_w(300).h(24).pl(6).pr(2).gap(4).items_center().rounded(5).border_1()
+      // Its parts don't shrink: in a row narrower still than foldFilters plans for, they are
+      // cut at its edge rather than drawn over ⋯.
+      .child(h_flex().id("log-search").flex_1().min_w(fit.least).max_w(300).h(24).pl(6).pr(2).gap(4).items_center().rounded(5).border_1().overflow_hidden()
         .border_color(this.focused === "search" && !waiting ? t.accent : t.input).bg(t.background)
         .when(!waiting, (el) => el.cursor_text()).on_mouse_down("left", stop)
         .child(uiGlyph("search").text_color(t.dim))
         .child(waiting ? heldText("", tr("log.textOrHash"), t, 12) : Input.new(this.search).flex_1().min_w(0).h_full().text_size(12).text_color(t.foreground))
-        .child(iconButton("log-search-regex", "regex", t, { title: said(tr("log.regex")), size: 20, active: v.regex, inert: waiting, onClick: (_e, cx) => this.toggle("regex", cx) }))
-        .child(iconButton("log-search-case", "case-sensitive", t, { title: said(tr("log.matchCase")), size: 20, active: v.matchCase, inert: waiting, onClick: (_e, cx) => this.toggle("matchCase", cx) })))
+        .when(fit.toggles, (el) => el.children(toggles.map((b) => b.el))))
       .children(chips.slice(0, fit.shown).map((f) => this.filter(f.name, f.label, f.value, f.content, t, narrow, f.tip)))
-      .when(fit.shown < chips.length, (el) => el.child(this.more(chips.slice(fit.shown), t, narrow)))
-      .when(clearing, (el) => el.child(iconButton("log-filter-clear", "filter-x", t, { title: tr("log.clearAllFilters"), onClick: (_e, cx) => this.clearAll(cx) })));
+      .when(fit.shown < chips.length, (el) => el.child(this.more(chips.slice(fit.shown), { toggles: fit.toggles ? [] : toggles, clear: fit.tail ? null : clearAll }, t, narrow)))
+      .when(Boolean(clearAll) && fit.tail, (el) => el.child(clearAll));
     return waiting ? faded("log-filters-wait", row).size_full().min_w(0) : row;
   }
 }

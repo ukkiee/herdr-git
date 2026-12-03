@@ -1,6 +1,6 @@
 // Sizes and places the screens work out before they draw: how wide a popup menu must be
-// for its labels, which of the Log panel's filter buttons fit in its toolbar, and where the
-// VCS widget's popup and a branch row's menu go.
+// for its labels, which of the Log panel's filter buttons fit in its toolbar beside the VCS
+// widget there, and where the VCS widget's popup and a branch row's menu go.
 // No `herdr` import: node tests it (ui-size.test.mjs).
 //
 // A popup overlay gets its width when it opens and can't measure its text first, so the
@@ -81,19 +81,44 @@ export function chipWidth(label, value, narrow) {
   return CHIP.left + named + Math.min(textWidth(value, CHIP.text), cut) + CHIP.rightSet + CHIP.clear;
 }
 
-// foldFilters(room, { keep, least, chips, gap, more, tail }) → { shown, least }: how many of
-// the filter buttons stay in a filter row `room` px wide, and the search box's least width
-// there. The row is the search box, the buttons (`chips`, their widths in order), then `tail`
-// px (what follows them, its gap included). All stay when they fit beside a search box `keep`
-// px wide. Else a `more` px button joins them and the first ones that still fit stay: the rest
-// fold behind that button, from the last. With every one folded and less room than that, the
-// search box gives up its `least` px before the button and the tail leave the row.
-export function foldFilters(room, { keep, least, chips, gap, more, tail = 0 }) {
+// foldFilters(room, { keep, least, chips, gap, more, tail, box }) → { shown, least, toggles,
+// tail }: how many of the filter buttons stay in a filter row `room` px wide, the search
+// box's least width there, and whether its toggles and the tail stay in the row. The row is
+// the search box, the buttons (`chips`, their widths in order), then `tail` px (what follows
+// them, its gap included). All stay when they fit beside a search box `keep` px wide. Else a
+// `more` px button joins them and the first ones that still fit stay: the rest fold behind
+// that button, from the last. With every one folded, the search box takes what the button and
+// the tail leave; its input keeps `box.input` px beside its other parts (`box.bare` px) and
+// its toggles (`box.toggles` px): with less, the toggles move behind the button, then the
+// tail. Less still, the search box gives up its input's px before the button leaves the row.
+export function foldFilters(room, { keep, least, chips, gap, more, tail = 0, box }) {
   const all = chips.reduce((sum, w) => sum + gap + w, 0);
-  if (keep + all + tail <= room) return { shown: chips.length, least };
+  if (keep + all + tail <= room) return { shown: chips.length, least, toggles: true, tail: tail > 0 };
   let used = keep + gap + more + tail, shown = 0;
   while (shown < chips.length && used + gap + chips[shown] <= room) used += gap + chips[shown++];
-  return { shown, least: Math.max(0, Math.min(least, room - tail - gap - more)) };
+  if (shown > 0) return { shown, least, toggles: true, tail: tail > 0 };
+  const rest = room - gap - more, beside = rest - tail;
+  const fits = (w) => Math.max(0, Math.min(least, w));
+  if (beside >= box.bare + box.toggles + box.input) return { shown, least: fits(beside), toggles: true, tail: tail > 0 };
+  if (beside >= box.bare + box.input || tail === 0) return { shown, least: fits(beside), toggles: false, tail: tail > 0 };
+  return { shown, least: fits(rest), toggles: false, tail: false };
+}
+
+// The VCS widget's parts (view-vcs-widget.js render), in px: `pad` each side, `gap` between
+// parts, the branch glyph or ⚠ and the chevron `glyph` wide, its name in `text` px type and
+// the counts in `count` px type, and the two `button`s (with `buttonGap` before each) beside
+// an operation in progress.
+export const WIDGET = { pad: 8, gap: 5, glyph: 16, text: 12, count: 11, button: 24, buttonGap: 2 };
+
+// widgetWidth({ name, behind, ahead, progress }) → about how many px the VCS widget takes:
+// its name, the commits to pull and to push when there are any, and Continue and Abort beside
+// an operation in progress. Estimated as chipWidth does, erring wide.
+export function widgetWidth({ name, behind = 0, ahead = 0, progress = false }) {
+  let px = WIDGET.pad * 2 + WIDGET.glyph + WIDGET.gap + textWidth(name, WIDGET.text) + WIDGET.gap + WIDGET.glyph;
+  if (behind > 0) px += WIDGET.gap + textWidth(`↓${behind}`, WIDGET.count);
+  if (ahead > 0) px += WIDGET.gap + textWidth(`↑${ahead}`, WIDGET.count);
+  if (progress) px += 2 * (WIDGET.buttonGap + WIDGET.button);
+  return Math.ceil(px);
 }
 
 // belowSpot({ position, local, height }, { width, right }) → { x, y }: where a popup of

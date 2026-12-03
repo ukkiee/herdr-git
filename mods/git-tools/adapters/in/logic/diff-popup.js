@@ -7,7 +7,7 @@
 // A pane or a tab it moves to is another copy of the screen: it reads the diff again and
 // starts at the top.
 
-const MOD = "git-tools";
+import { MOD } from "../../out/mod-name.js";
 
 // The popup's width and height, as a share of the window's.
 export const POPUP_SIZE = 0.8;

@@ -50,9 +50,12 @@ and `mods/git-tools/` into the app home. `install.mjs` doesn't run, so:
 - **There is no Git button.** The VCS widget sits in the Log panel's toolbar, and
   `cmd-shift-g` or the Commit panel's toolbar shows the Git panel.
 - **The keys aren't added.** Add the `layout:git-tools` section of this repository's
-  `keys.json` to yours.
+  `keys.json` to yours. If Herdr added it under another name (next point), write that name
+  in place of `git-tools` in the section's name and in two of its keys:
+  `layout:git-tools-2`, `mod.open:git-tools-2` and `git-tools-2.vcs-ops`.
 - **Adding it again doesn't replace what you have.** Herdr keeps your `git-tools` layout
-  and mod and puts the new ones beside them under other names. A copy from before the Git
+  and mod and puts the new ones beside them under other names, such as `git-tools-2`. The
+  new mod works under its new name, with its own Git console and settings. A copy from before the Git
   panel keeps the Log panel alone, with the Git console as a space tab; to get the Git
   panel, run `node install.mjs`, or replace your `layouts/git-tools.json` and
   `mods/git-tools/` with this repository's.
@@ -352,6 +355,8 @@ the system language, restart Herdr. git's own messages are shown as git writes t
     - `git-tools.menu-rows`: the items of an open menu that settled after it opened;
     - `git-tools.menus`: how many of its menus are open, so no tooltip covers them;
     - `git-tools.tabs`: its open tabs and the repository each was opened on.
+  - Added from the gallery under another name, the mod uses that name in place of
+    `git-tools` for those keys but `git-tools.lock`, and for the folder below.
   - In a `git-tools` folder there it keeps `console.jsonl` (the Git console, at most
     512 KiB) and `settings.json` (Update Project's method, the Pull dialog's branches,
     graph and view options, Branch tree settings, the console's Soft-Wrap, "don't ask

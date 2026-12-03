@@ -13,8 +13,9 @@ import {
   DARK_FILE_ICONS,
   CLOSED_ONLY_FOLDER_ICONS,
 } from "./icon-theme-data.js";
+import { ASSETS } from "../../out/mod-name.js";
 
-export const THEME_ROOT = "mods/git-tools/icons/theme";
+export const THEME_ROOT = `${ASSETS}icons/theme`;
 export const DEFAULT_FILE_ICON = "file";
 export const DEFAULT_FOLDER_ICON = "folder";
 // AtomSettingsConfig.isUseAngularIcons defaults to false; every other pack defaults to on.

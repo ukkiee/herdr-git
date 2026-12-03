@@ -488,6 +488,21 @@ Herdr의 내장 `main` 레이아웃은 구조 변경을 받지 않는다. 그래
   만든다(버전은 `herdr-app --version`에서 읽는다). Herdr는 시작할 때마다 `main`을 그 버전의
   원본으로 다시 쓰므로, `layout.test.mjs`는 앱 홈에 `layouts/main.json`이 있으면 거기서 다시 만든
   공용판이 저장소 파일과 다를 때 실패한다. 없으면(CI) 그 비교만 `skip`으로 넘어간다.
+- **설치 이름.** Herdr는 mod를 앱 홈 `mods/` 아래 폴더 이름으로 부른다. 갤러리는 `git-tools`가 이미
+  있으면 새 mod를 `git-tools-2`처럼 다른 이름으로 넣고 레이아웃의 `content.mod`도 그 이름으로 바꾼다.
+  mod에 그 이름을 알려 주는 API는 없어서([플랫폼](herdr-mod-platform.md)) `mod-name.js`가 불러올 때 한 번
+  `Error`의 `stack`에 실린 자기 파일 경로에서 폴더 이름을 읽고, 못 읽으면 `git-tools`로 둔다. 이 이름을
+  따르는 것: Herdr에 mod를 대는 곳 전부(`openOverlay`·`tab.new`·`pane.split`의 `mod`, `panes()`·`layout()`에서
+  자기 사본·자식을 고르는 견주기, `image()`·`svg()` 경로)와 mod가 제 것으로 두는 것(공유 값 열쇠 여섯과 앱
+  홈의 폴더). 이름을 글자로 박아 두면 다른 이름의 사본은 먼저 깔린 `git-tools`의 대화상자와 메뉴를 열고(그
+  사본을 지운 뒤에는 아무것도 못 연다), Git panel의 탭 줄은 자기 자식을 찾지 못해 비고, Git Console은 탭
+  대신 space 탭으로 열렸다. 공유 값과 폴더까지 이름을 따르게 한 것은 Herdr가 `localStorage`를 mod 이름별
+  (`data/<mod>/`)로 가르는 것과 같게, 판이 다를 수 있는 두 설치본이 버스·탭 기록·콘솔 기록을 함께 읽고 쓰지
+  않게 하려는 것이다. 이름을 따르지 않는 것: 저장소에 남는 것(`refs/git-tools/*`, 임시 인덱스, `gittools.*`
+  설정)과 쓰기 잠금 `git-tools.lock`. 어느 설치본이든 같은 저장소의 롤백과 지운 브랜치를 보고, 쓰기는 하나씩
+  해야 한다. `install.mjs`는 늘 `git-tools`로 깔고, `keys.json`의 절과 동작의 이름은 사람이 바꾼다(README).
+  이름이 `git-tools`이면 모든 열쇠와 경로가 전과 바이트 단위로 같아, 쓰던 공유 값과 기록이 그대로 이어진다
+  (`mod-name.test.mjs`).
 
 - `panel-body`의 `changes` 블록은 id를 그대로 두고 내용만 Commit panel로 바꾼다. 탭 바의
   Changes 버튼이 이 id를 열기 때문이다.

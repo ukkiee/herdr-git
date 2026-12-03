@@ -6,7 +6,8 @@
 // after the layout file was rewritten may get the tree from before in init.
 // No `herdr` import: bun tests it (git-panel.test.mjs).
 
-const MOD = "git-tools";
+import { MOD } from "../../out/mod-name.js";
+
 export const PANEL_ID = "git-log";
 
 const findNode = (node, id) => {

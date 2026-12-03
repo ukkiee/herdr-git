@@ -21,12 +21,14 @@ import { openConflicts } from "./view-conflicts.js";
 import { CheckedFiles, CHECKED_SKELETON } from "./view-create-patch.js";
 import { openDialog, dialogFrame, button, iconButton, skeleton, skeletonSize, errorStrip, close, askOwner, writeBlock, sentence, notify, failureOf, failure } from "../shared/ui.js";
 import { spawnOrUndo } from "../logic/later.js";
+import { APP_FOLDER } from "../../out/mod-name.js";
 
 const strings = (value) => (Array.isArray(value) ? value.filter((v) => typeof v === "string" && v) : []);
 // Typing the path reads the file once the typing stops this long.
 const SETTLE = 350;
-// This computer's staged files go in the app's own folder (as the Merge Revisions dialog's).
-const STAGE_DIR = "git-tools";
+// This computer's staged files go in the mod's own folder of the app home (as the Merge
+// Revisions dialog's).
+const STAGE_DIR = APP_FOLDER;
 
 // openApplyPatch(panel, repo, who, { clipboard }): Apply Patch… (clipboard false) and
 // Apply Patch from Clipboard… (true), in the panel's copy.

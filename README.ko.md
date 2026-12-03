@@ -47,9 +47,12 @@ Herdr의 레이아웃 갤러리에서 받으면 이 저장소의 `layouts/git-to
 - **Git 버튼이 없습니다.** VCS widget은 Log panel 툴바에 있고, Git panel은 `cmd-shift-g`나
   Commit panel 툴바로 보입니다.
 - **키가 더해지지 않습니다.** 이 저장소 `keys.json` 파일의 `layout:git-tools` 절을 내
-  `keys.json`에 더하세요.
+  `keys.json`에 더하세요. Herdr가 다른 이름으로 넣었으면(다음 항목) 절 이름과 키 두 개의
+  `git-tools` 자리에 그 이름을 쓰세요: `layout:git-tools-2`, `mod.open:git-tools-2`,
+  `git-tools-2.vcs-ops`.
 - **다시 받아도 가진 것을 바꾸지 않습니다.** Herdr는 내 `git-tools` 레이아웃과 mod를 두고 새것을
-  다른 이름으로 옆에 둡니다. Git panel 전에 받은 것은 Log panel만 있고 Git 콘솔은 space 탭으로
+  `git-tools-2` 같은 다른 이름으로 옆에 둡니다. 새 mod는 그 이름으로 동작하고, Git 콘솔과 설정을
+  따로 둡니다. Git panel 전에 받은 것은 Log panel만 있고 Git 콘솔은 space 탭으로
   열립니다. Git panel을 쓰려면 `node install.mjs`를 실행하거나, 내 `layouts/git-tools.json`과
   `mods/git-tools/`를 이 저장소의 것으로 바꾸세요.
 
@@ -328,6 +331,8 @@ git update-ref -d refs/git-tools/deleted-branches
     - `git-tools.menu-rows`: 열린 메뉴에서 뒤늦게 정해진 항목의 상태를 적습니다.
     - `git-tools.menus`: 열린 메뉴 수를 적어 툴팁이 메뉴를 가리지 않게 합니다.
     - `git-tools.tabs`: 열린 git-tools 탭과 각 탭을 연 저장소를 적습니다.
+  - 갤러리에서 다른 이름으로 받았으면 `git-tools.lock`을 뺀 이 키들과 아래 폴더의 `git-tools`
+    자리에 그 이름을 씁니다.
   - 그곳의 `git-tools` 폴더에는 `console.jsonl`(Git 콘솔, 최대 512 KiB)과
     `settings.json`(프로젝트 업데이트 방법, 풀 창의 브랜치, 그래프 옵션과 옵션 표시, Branch
     tree 설정, 콘솔의 소프트 랩, "다시 묻지 않음")을 둡니다.

@@ -19,8 +19,8 @@
 // shows the mod's id in its header.
 
 import { diffName } from "./diff-popup.js";
+import { MOD } from "../../out/mod-name.js";
 
-const MOD = "git-tools";
 const str = (v) => (typeof v === "string" && v ? v : null);
 
 // whereFocused({ space, focused, panes, tabs }) → { folder, on, space }

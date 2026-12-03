@@ -8,6 +8,7 @@
 - 내장 레이아웃과 내장 mod는 읽기 전용이고 시작할 때마다 통째로 교체된다. 고치면 다음 시작에 `<name>-edited`로 밀려난다. [문서]
 - 구조를 바꾸려면 `layout.clone`, 코드를 바꾸려면 `mod.clone`. 복제본은 업데이트되지 않는다. [문서]
 - 레이아웃 맨 위의 `link_handlers`는 터미널 링크의 Ctrl/Cmd-클릭을 받을 mod와 그 순서다. Herdr는 `mod.json`에 링크 규칙이 있는 mod를 처음 볼 때 보이던 개인 레이아웃의 이 목록에 더하고, `seen.json`에 `links:<mod>`로 기억한다. 그 뒤로는 목록에서 빠져도 어느 레이아웃에도 다시 넣지 않는다. 내장 레이아웃에는 넣지 않는다. [문서/소스] 그래서 설치 스크립트가 `git-tools` 레이아웃을 다시 만들 때 옛 파일의 목록을 옮긴다(`layout.mjs`의 `carryOver`).
+- **갤러리는 이름이 겹치면 새 것의 이름을 바꿔 넣는다.** 앱 홈 `AGENTS.md`의 갤러리 절차는 덮어쓰지 말고 새 것의 파일·폴더 이름, 레이아웃의 `mod` 이름, mod 코드의 `mods/<name>/` 경로를 바꾸라고 한다. mod 코드의 다른 글자(이름을 담은 상수 등)는 말하지 않는다. `mod.clone`도 복제본 코드의 `mods/<name>/` 경로와 자기를 여는 오버레이 이름만 바꾼다. [문서]
 - `mod.json`의 `"place": "bottom" | "right"`는 내장 `main`에 자동 도킹되지 않는다. 실행 중에도 재시작 뒤에도. [실험]
 - `main`의 뼈대: `root(row) = [sidebar, work(column) = [tabs, work-body(row) = [main, panel], status]]`. `panel` > `panel-body`(stack) > `files`, `changes` 블록. `work` column은 `resizable: false`라 그 안에 직접 넣은 블록은 경계 드래그가 안 된다. [코드]
 - 우상단 Files/Changes 버튼은 내장 `tabs` mod가 그리고, 레이아웃 노드 id(`files`, `changes`)를 `layout.select` + `layout.show`로 연다. 보일 버튼은 `shared("workspace.panels")`가 정한다. [코드]
@@ -126,6 +127,7 @@
 - **`localStorage`는 mod 이름과 props가 같은 사본들이 함께 쓴다.** 저장 파일은 앱 홈의 `data/<mod>/` 아래에 있다. props가 `null`이면 `store.json`, 아니면 props JSON 문자열의 해시로 `store-<16진>.json`이다. 살아 있는 사본끼리는 캐시와 쓰기 줄 하나를 함께 쓰고, 한 사본이 쓴 값을 다른 사본이 다음 `getItem`에서 본다. [문서/소스] 그래서 props `null`과 `{}`는 다른 저장소이고, 같은 값이라도 키 순서가 다르면 다른 저장소다(props의 키 순서가 문자열에 남는다). [소스] 오버레이로 연 사본은 Herdr가 props에 그 오버레이의 `overlay` id를 넣으므로, 같은 props로 연 다른 오버레이와 함께 쓰지 않는다. [소스] link handler(`link.js`)는 props가 `null`인 사본과 함께 쓴다. [문서] `setItem`은 캐시를 바꾸고 쓰기를 예약할 뿐, 같은 저장소를 쓰는 다른 사본을 다시 그리지 않는다. [소스]
 - 상태: `shared`/`setShared`(모든 mod 공유, 설정하면 창 전체 재렌더). [문서] 공유 값은 앱의 `shared.json`에 저장되어 남는다. 그래서 큰 글(병합 결과 파일 전체 등)을 실으면 다음 값으로 바뀔 때까지 저장된 상태가 무거워진다. 큰 글은 임시 파일로 넘기고 공유 값에는 경로만 싣는다. [관측] `setShared`는 `render` 안에서 부를 수 없어 timer에서 부른다. 사본이 닫힐 때(`close`) 부른 `setShared`가 앱 종료 때도 실행되는지는 [미확인].
 - mod 명령: `<mod>.<command>`는 문자열만 전달되고 **보이는 복사본에만** 간다. [문서] 키는 `keys.json`의 `global` 또는 `mod:<name>`.
+- **mod는 자기 이름을 받지 못한다.** `herdr` 모듈의 export 48개에도 `props()`에도 이름이 없고, `import.meta`는 빈 객체다(`import.meta.url`이 `undefined`). 대신 `Error`의 `stack`에 그것을 만든 모듈 파일의 절대 경로가 실린다: 모듈 맨 위에서 만든 것은 `    at <anonymous> (<mod 폴더>/adapters/out/mod-name.js?v=1:48:24)` 꼴로, 경로 뒤에 `?v=<n>`과 줄·칸이 붙는다. 경로의 공백·괄호·한글도 그대로 실렸다. 그래서 git-tools는 mod 폴더 이름, 곧 Herdr가 그 mod를 부르는 이름을 거기서 읽는다(`mod-name.js`). [실험: herdr-app 0.1.18, macOS, `herdr-app check`] Windows에서 경로가 어떤 꼴로 실리는지는 [미확인].
 - 파일을 에디터로 여는 앱 명령은 없다. [관측: `herdr-app commands`]
 - `notify`는 알림을 눌렀을 때 실행할 `action`을 하나만 받는다. "계속 · 중단"처럼 둘 가운데 고르게 할 수 없다. [문서]
 - mod가 메뉴 막대에 항목을 넣는 API는 찾지 못했다. [미확인]

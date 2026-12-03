@@ -27,7 +27,9 @@ const viewOf = (node) => (node?.content?.mod === MOD ? node.content.props?.view 
 //   stack: whether it is the stack; false for an older layout's Log panel block.
 //   log, console: the ids of the children that show those screens (for the block, its own
 //   id as log), or null.
-//   active: the child in front, the stack's first when the tree doesn't say; null for the block.
+//   active: the child Herdr shows in front: the stack's `active` while that child is there
+//   and not hidden, else its first child not hidden (null when every one is); null for the
+//   block.
 export function gitPanel(tree) {
   const node = findNode(tree, PANEL_ID);
   if (!node) return null;
@@ -35,7 +37,9 @@ export function gitPanel(tree) {
   if (node.type !== "stack") return { id: node.id, stack: false, hidden, log: viewOf(node) === "log" ? node.id : null, console: null, active: null };
   const kids = Array.isArray(node.children) ? node.children : [];
   const child = (view) => kids.find((c) => viewOf(c) === view)?.id ?? null;
-  return { id: node.id, stack: true, hidden, log: child("log"), console: child("console"), active: node.active ?? kids[0]?.id ?? null };
+  const shown = kids.filter((c) => !c.hidden);
+  const active = shown.some((c) => c.id === node.active) ? node.active : shown[0]?.id ?? null;
+  return { id: node.id, stack: true, hidden, log: child("log"), console: child("console"), active };
 }
 
 // logInFront(tree) → whether the layout's Log panel shows: true or false, or null when the

@@ -93,4 +93,20 @@ const stack = (extra = {}) => ({
   assert.deepEqual([panel, tabA, unknown].map((c) => consoleEndFor({ type: "console-end" }, c)), [false, false, false], "one that names neither: none");
 }
 
+// The child in front is the one Herdr shows: the stack's active while that child is there and
+// not hidden, else its first child not hidden. The tab line underlines it, and the Log panel
+// checks while it is that one.
+{
+  const kids = (hide) => [block("git-log-panel", "log"), block("git-console", "console", { panel: true })].map((c) => (hide.includes(c.id) ? { ...c, hidden: true } : c));
+  const at = (active, hide = []) => tree(stack({ active, children: kids(hide) }));
+  assert.equal(gitPanel(at("git-console", ["git-console"])).active, "git-log-panel", "the console hidden: the Log panel shows");
+  assert.equal(logInFront(at("git-console", ["git-console"])), true);
+  assert.equal(panelTabs(at("git-console", ["git-console"])).active, "git-log-panel");
+  assert.equal(gitPanel(at("gone")).active, "git-log-panel", "a child that isn't there: the first");
+  assert.equal(gitPanel(at(undefined)).active, "git-log-panel");
+  assert.equal(gitPanel(at("git-log-panel", ["git-log-panel"])).active, "git-console", "the Log panel hidden: the console shows");
+  assert.equal(logInFront(at("git-log-panel", ["git-log-panel"])), false);
+  assert.equal(gitPanel(at("git-console", ["git-log-panel", "git-console"])).active, null, "none shows");
+}
+
 console.log("git-panel ok");

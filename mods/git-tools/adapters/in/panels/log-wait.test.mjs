@@ -389,6 +389,35 @@ for (const state of ["waiting", "found"]) {
   LAYOUT = null;
 }
 
+// Behind the console while another screen writes: the check waits for the lock and still
+// sets the look for the front, so the panel catches up once in front, though the lock was
+// let go of meanwhile and no "changed" came.
+{
+  const tree = (active) => ({ id: "root", type: "column", children: [{ id: "git-log", type: "stack", active, children: [
+    { id: "git-log-panel", type: "block", content: { mod: "git-tools", props: { view: "log" } } },
+    { id: "git-console", type: "block", content: { mod: "git-tools", props: { view: "console", panel: true } } },
+  ] }] });
+  LAYOUT = tree("git-console");
+  const log = panel({ view: "log" });
+  found(log, "/b");
+  let held = true;
+  log.locks = new Proxy({}, { get: (_t, k) => (k === "holder" ? () => (held ? "another" : null) : k === "then" ? undefined : ANY) });
+  afters = []; everies = [];
+  log.poll(cx);
+  const looks = everies.filter(([ms]) => ms === 1000);
+  assert.ok(log.stale && looks.length === 1, "a write and behind: marked behind, and the look for the front set");
+  held = false;
+  LAYOUT = tree("git-log-panel");
+  let polled = 0;
+  const poll = log.poll.bind(log);
+  log.poll = (cx) => { polled++; poll(cx); };
+  afters = [];
+  looks[0][1](cx);
+  afters.find(([ms]) => ms === 0)?.[1](cx);
+  assert.equal(polled, 1, "in front, the lock let go of: one check");
+  LAYOUT = null;
+}
+
 // Behind the Git console the panel does what it does with the Git panel hidden, no more and
 // no less: a move to another folder, held DWELL ms, is still read; a poll and another
 // screen's "changed" only mark it behind. The same scene in both asks for the same tasks

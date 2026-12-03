@@ -773,7 +773,10 @@ export default class LogView {
     // no folder among them): a hold there whose timer the host refused would leave late()
     // on, and refresh, which returns before hold with no folder, would never take it off.
     if ((repo || lost) && this.stay.hold(cx, (cx) => this.refresh(cx))) return;
-    const blocked = this.readBlocked(), front = blocked || this.shown();
+    // Asked apart: a check that met a write while hidden or behind the console still sets the
+    // look for the front, so the panel catches up within a second of coming back, also when
+    // the lock was let go of meanwhile and no "changed" came.
+    const blocked = this.readBlocked(), front = this.shown();
     if (blocked || !front) {
       this.stale = Boolean(repo) || lost;
       if (this.stale && !front) this.lookForFront(cx);

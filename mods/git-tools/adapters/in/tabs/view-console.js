@@ -96,8 +96,14 @@ export default class Console {
   }
 
   // Clear All: the lines read so far go from this copy; what is recorded later shows.
+  // Whether Clear All can be used: with lines, and, in a space tab, once the console knows
+  // its tab. One that doesn't (opened by an older version, its pane not given by Herdr after
+  // a restart) can't tell a console-end is for it (git-panel.js consoleEndFor): cleared, it
+  // would never show a failure again. Closed and opened again by Git Console it knows it.
+  clearable() { return this.rows.length > 0 && (this.inPanel || this.tab() !== null); }
+
   clear(cx) {
-    if (this.lastId === null) return;
+    if (this.lastId === null || !this.clearable()) return;
     this.clearedAfter = this.lastId;
     this.rows = [];
     this.list.scrollTo(0, 0);
@@ -128,7 +134,7 @@ export default class Console {
   tools(t) {
     return v_flex().id("console-tools").flex_none().w(TOOLS_WIDTH).h_full().py(5).gap(2).items_center().border_r(1).border_color(t.border)
       .child(iconButton("console-end", "scroll-end", t, { title: this.t("console.toEnd"), disabled: !this.rows.length || this.atEnd(), onClick: (_e, cx) => this.toEnd(cx) }))
-      .child(iconButton("console-clear", "clear", t, { title: this.t("console.clear"), disabled: !this.rows.length, onClick: (_e, cx) => this.clear(cx) }));
+      .child(iconButton("console-clear", "clear", t, { title: this.t(this.rows.length && !this.clearable() ? "console.clearReopen" : "console.clear"), disabled: !this.clearable(), onClick: (_e, cx) => this.clear(cx) }));
   }
 
   render() {

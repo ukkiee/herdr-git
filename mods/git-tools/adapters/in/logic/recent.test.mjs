@@ -1,7 +1,7 @@
 // node recent.test.mjs: what a panel keeps of the folders it left (the newest few, taken
 // out when used) and how much of the Commit list it keeps (no app, no git).
 import assert from "node:assert/strict";
-import { keepRecent, takeRecent, moveRecent, firstBatch } from "./recent.js";
+import { keepRecent, takeRecent, moveRecent, newestKept, firstBatch } from "./recent.js";
 import { layoutGraph } from "./graph.js";
 
 // The newest last; the same key again moves to the end; past the limit the oldest goes.
@@ -116,5 +116,13 @@ const rowsOf = (kept) => layoutGraph(kept.commits, null, { through: kept.through
 }
 // One batch's worth shown out of more read is no first batch either.
 assert.equal(firstBatch({ commits: [c("a")], seen: 4, through: [["m", "a"], ["n", "a"], ["o", "a"]] }, 3), null);
+
+// newestKept: the newest value the test takes, left in the map.
+{
+  const m = new Map([["a", { root: "/r" }], ["b", { root: "/s" }], ["c", { root: "/r", n: 2 }]]);
+  assert.deepEqual(newestKept(m, (v) => v.root === "/r"), { root: "/r", n: 2 });
+  assert.equal(newestKept(m, (v) => v.root === "/t"), null);
+  assert.equal(m.size, 3, "nothing taken out");
+}
 
 console.log("recent: ok");

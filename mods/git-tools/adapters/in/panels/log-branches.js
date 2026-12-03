@@ -96,6 +96,7 @@ export default class LogBranches {
     this.turn = 0;
     this.collapsed = new Set(); // "local", "remote", "local:feature/", "remote:origin/x/"
     this.foldFolders = false; // Collapse All before the first read: its folders fold when it lands
+    this.foldedWaiting = false; // Expand All or Collapse All pressed while no repository is shown (restore)
     this.cursor = null; // key of the row the keyboard is on
     this.picked = null; // key of the row whose click set host.branch
     this.rows = treeRows(null);
@@ -140,7 +141,7 @@ export default class LogBranches {
     if (!repo) {
       // Folds go with the folder: a reload while the same one is still looked for (a
       // settings change) keeps what was folded meanwhile.
-      if (this.place !== host.context) { this.place = host.context; this.collapsed = new Set(); this.foldFolders = false; }
+      if (this.place !== host.context) { this.place = host.context; this.collapsed = new Set(); this.foldFolders = false; this.foldedWaiting = false; }
       this.data = null; this.read = false; this.key = null; this.picked = null; this.cursor = null; this.stale = true;
       return;
     }
@@ -195,16 +196,24 @@ export default class LogBranches {
   // nothing read to keep.
   keep() {
     if (!this.read || !this.data || this.failed || !this.key) return null;
-    return { key: this.key, data: this.data, prefs: this.prefs, mine: this.mine, collapsed: this.collapsed, top: this.list.top };
+    return { key: this.key, data: this.data, prefs: this.prefs, mine: this.mine, collapsed: new Set(this.collapsed), top: this.list.top };
   }
 
   // Back on a folder: the tree as keep() left it. With the key the same, the reload that
-  // follows leaves it until its read lands. Called right after a reload with no repository
-  // (view-log.js setRepo), whose new turn drops the folder left's read still on the way and
-  // which cleared the cursor and the picked row.
+  // follows leaves it until its read lands. A read still on the way for the tree shown
+  // before is dropped, and its cursor and limited row go: view-log.js foundRepo can put a
+  // parent repository's tree over a submodule's, with branches of the same names. Folding
+  // pressed while no repository was shown (the folder's was looked for) stays over the
+  // folding kept.
   restore(was) {
     if (!was) return;
-    this.key = was.key; this.data = was.data; this.prefs = was.prefs; this.mine = was.mine; this.collapsed = was.collapsed;
+    this.turn++;
+    // The folding is copied: the same kept view may come back on another folder of the
+    // repository (view-log.js foundRepo) while it stays kept.
+    if (!this.foldedWaiting || this.key != null) { this.collapsed = new Set(was.collapsed); this.foldFolders = false; }
+    this.foldedWaiting = false;
+    this.key = was.key; this.prefs = was.prefs; this.mine = was.mine; this.cursor = null; this.picked = null;
+    this.took(was.data);
     this.read = true;
     this.build();
     this.list.top = was.top;
@@ -362,7 +371,7 @@ export default class LogBranches {
     if (parent >= 0) { this.cursor = rows.row(parent).key; this.list.reveal(parent, rows.length); cx.notify(); }
   }
 
-  expandAll(cx) { this.collapsed = new Set(); this.foldFolders = false; this.build(); cx.notify(); }
+  expandAll(cx) { this.collapsed = new Set(); this.foldFolders = false; this.foldedWaiting = this.key == null; this.build(); cx.notify(); }
 
   // Every group folded, and every branch folder in them. Before the first read names none,
   // the folders fold when it lands (reload), with whatever was unfolded meanwhile kept.
@@ -371,6 +380,7 @@ export default class LogBranches {
     for (const [scope] of GROUPS) next.add(scope);
     this.collapsed = this.data ? withFolders(next, this.data) : next;
     this.foldFolders = !this.data;
+    this.foldedWaiting = this.key == null;
     this.build();
     this.list.top = 0;
     cx.notify();

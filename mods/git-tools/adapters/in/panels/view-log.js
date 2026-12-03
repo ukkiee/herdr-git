@@ -18,7 +18,7 @@ import { makeGit } from "../../out/git.js";
 import { repoRoot } from "../../../core/app/git-root.js";
 import { readTurns, STUCK } from "../logic/read-turns.js";
 import { oneTimer, dwell, each, spawnOrUndo } from "../logic/later.js";
-import { moveRecent } from "../logic/recent.js";
+import { moveRecent, newestKept } from "../logic/recent.js";
 import { readRefsState, readGitDir, refsChanged, resolveCommit } from "../../../core/app/git-log.js";
 import { factsCache } from "../logic/facts-cache.js";
 import { fetchAll, restoreBranch, trackedBranch } from "../../../core/app/git-branch.js";
@@ -113,7 +113,7 @@ const ACTIONS = {
   "branches.fetch": (host, _b, cx) => host.fetch(cx),
   "branches.expandAll": (host, _b, cx) => host.branches.expandAll(cx),
   "branches.collapseAll": (host, _b, cx) => host.branches.collapseAll(cx),
-  "log.refresh": (host, _t, cx) => host.refresh(cx),
+  "log.refresh": (host, _t, cx) => host.refresh(cx, true),
   "log.fetch": (host, _t, cx) => host.fetch(cx),
   "log.hide": () => toggleLogPanel(),
   "commit.compareWithLocal": (host, commits) => commitWithLocal(host, commits),
@@ -240,6 +240,7 @@ export default class LogView {
     this.polls = readTurns(); // the poll's look at the refs
     this.catching = oneTimer(); // render's catchUp, one timer at a time
     this.stay = dwell(); // a folder moved to is read once it has stayed DWELL ms (refresh)
+    this.checkOnly = false; // a move kept what was shown: the search after it only checks (refresh)
     this.watching = null; this.watcher = null; // the git folder's watch: its record and handle (watch)
     this.reloadAt = 0; // when the branches and the list were last asked for (reload)
     this.jumpTurn = 0; // one per hash jump; a search, a filter or a pick makes older ones void
@@ -613,27 +614,39 @@ export default class LogView {
   // panel on "Loading…" for every space it shows (read-turns.js). A folder moved to is read
   // once it has stayed DWELL ms (later.js): switching spaces quickly reads none of the
   // folders passed through.
-  // Any move leaves the panel with no repository until the search below answers (or until
+  // A folder the panel remembers in the repository shown (another tab's terminal in it, the
+  // space's folder a Console tab follows) shows the same log: what is shown stays, the
+  // commits picked and the branch limit included, and the search below only checks it:
+  // found there again, only whether anything changed is asked (poll), since the commits
+  // read may run to thousands. The Refresh button (asked) reads everything again.
+  // Any other move leaves the panel with no repository until the search answers (or until
   // recall), so the panel writes nothing to the one left (the VCS widget in its toolbar
-  // follows a repository of its own). A folder in another repository, or in none, shows at
-  // once: its remembered view, or the columns with their skeletons. A cd inside the
-  // repository shown (log-frame.js inRepo) asks for a redraw only when it is remembered:
-  // with nothing picked the window keeps its last frame, that repository's, until the
-  // search answers, and any frame drawn before then has the columns' skeletons. A picked
-  // commit is let go of in setRepo, whose Commit details redraws at once.
-  refresh(cx) {
+  // follows a repository of its own); a folder not remembered may hold a repository of its
+  // own (a submodule). A folder in another repository, or in none, shows at once: its
+  // remembered view, or the columns with their skeletons. A cd inside the repository shown
+  // (log-frame.js inRepo) to a folder not remembered asks for no redraw: with nothing
+  // picked the window keeps its last frame, that repository's, until the search answers,
+  // and any frame drawn before then has the columns' skeletons. A picked commit is let go
+  // of in setRepo, whose Commit details redraws at once, and comes back with the view kept
+  // of the repository the search finds (foundRepo).
+  refresh(cx, asked = false) {
     const { folder, on } = this.where(), context = this.contextKey();
     if (context !== this.context) {
       const left = this.context, kept = this.remember(), inside = inRepo({ folder, on }, this.repo);
-      this.context = context; this.error = null; this.writeError = null; this.notRepo = false; this.missing = false; this.read = false;
-      this.lost = false; this.lostMark = null; this.jumpTurn++;
+      const back = moveRecent(this.seen, left, kept, context, SEEN), same = Boolean(back) && sameRepo(back.repo, this.repo);
+      this.context = context; this.error = null; this.writeError = null; this.notRepo = false; this.missing = false; this.read = same;
+      this.lost = false; this.lostMark = null; this.jumpTurn++; this.checkOnly = same;
       this.finding.drop();
-      this.setRepo(null, cx);
-      if (this.recall(moveRecent(this.seen, left, kept, context, SEEN)) || !inside) this.redraw(cx);
+      if (!same) {
+        this.setRepo(null, cx);
+        if (this.recall(back) || !inside) this.redraw(cx);
+      }
       if (left !== undefined) this.stay.moved();
     }
+    if (asked) this.checkOnly = false;
     if (!folder || this.stay.hold(cx, (cx) => this.refresh(cx))) return;
-    const turn = this.finding.start();
+    const turn = this.finding.start(), check = this.checkOnly;
+    this.checkOnly = false;
     let used = false;
     cx.spawn(async (cx) => {
       try {
@@ -652,9 +665,12 @@ export default class LogView {
         this.lost = false; this.lostMark = null;
         this.notRepo = !top.ok; this.missing = Boolean(top.gone);
         if (!top.ok) { this.setRepo(null, cx); this.error = null; this.deleted = null; return; }
-        if (top.root !== this.repo?.root || on !== this.repo?.on) this.setRepo({ git, root: top.root, on, folder }, cx);
+        if (top.root !== this.repo?.root || on !== this.repo?.on) this.foundRepo({ git, root: top.root, on, folder }, cx);
         // The same repository (recalled, or found again): its watch, if none goes yet.
-        else this.watch(this.repo, cx);
+        else {
+          this.watch(this.repo, cx);
+          if (check) { this.poll(cx); return; }
+        }
         this.reload(cx);
         this.note(cx);
       } finally {
@@ -667,30 +683,61 @@ export default class LogView {
 
   // Leaving a folder: what the Branch tree and the Commit list show of its repository is
   // kept, so coming back shows it at once instead of the loading skeleton (recall); the
-  // read that follows puts it right. The selection and Commit details are not: a move
-  // clears them, as it clears the branch limit. → what to keep (refresh puts it in `seen`
-  // after taking out the folder come back to, recent.js moveRecent), or null.
+  // read that follows puts it right. The commits picked go with the list, as hashes, those
+  // of its first batch only (the batch kept). Commit details and the branch limit are not
+  // kept. → what to keep (refresh puts it in `seen` after taking out the folder come back
+  // to, recent.js moveRecent), or null.
   remember() {
     if (!this.context || !this.repo || !this.read || this.notRepo) return null;
     const list = this.list.keep(), branches = this.branches.keep();
     if (!list && !branches) return null;
-    return { repo: this.repo, folder: this.folder, me: this.me, list, branches };
+    const at = new Map(list?.commits.map((c, i) => [c.hash, i]));
+    return { repo: this.repo, folder: this.folder, me: this.me, list, branches, picks: keepPicked(this.picks, (h) => at.has(h), (h) => at.get(h)) };
   }
 
   // Back on a folder seen before: its Branch tree and Commit list as they were left, rows
-  // laid out again here (a timer: refresh never runs in render). → true when there was one.
-  // setRepo(null) ran just before, so a tree not kept shows its skeleton, not the last one.
-  // Nothing is read here, the watch included: the folder may only be passed through, and
-  // refresh starts the watch once it reads (DWELL).
+  // laid out again here (a timer: refresh never runs in render), and what was picked there.
+  // → true when there was one. setRepo(null) ran just before, so a tree not kept shows its
+  // skeleton, not the last one. Nothing is read here, the watch included: the folder may
+  // only be passed through, and refresh starts the watch once it reads (DWELL).
   recall(was) {
     if (!was) return false;
     // A new record, not the one kept: the watch belongs to the record it was started for
     // (`this.watching`), so the one below starts afresh.
-    this.repo = { ...was.repo }; this.folder = was.folder; this.me = was.me;
+    this.repo = { ...was.repo }; this.folder = was.folder;
     this.read = true;
+    this.putBack(was);
+    return true;
+  }
+
+  // What a kept view puts back (recall, foundRepo), read from nothing: the Branch tree, the
+  // Commit list, and the commits picked that the list still has. Commit details shows what
+  // the list knows of them, and reads the rest on its next retry, once the folder has stayed
+  // (reload). A list kept under another view (the filter of a repository left, which
+  // log-filters.js clears) doesn't show: the commits picked wait for the first list read
+  // (keepPicks).
+  putBack(was) {
+    this.me = was.me;
     this.branches.restore(was.branches);
     this.list.restore(was.list);
-    return true;
+    if (!was.picks?.picked.size) return;
+    this.picks = was.picks;
+    if (!this.list.read) return;
+    const at = (h) => this.list.index.get(h);
+    this.picks = keepPicked(was.picks, (h) => at(h) !== undefined, at);
+    this.selected = this.picks.lead ? this.list.find(this.picks.lead) : null;
+    const commits = this.pickedCommits();
+    this.detailsOf = commits.map((c) => c.hash).join(" ");
+    this.details.showLater(commits);
+  }
+
+  // The search found a repository other than the one shown (none, after a move). A view kept
+  // of it on another of its folders is the same log: it shows at once, picks included. A
+  // repository not kept shows its columns' skeletons until the reload lands.
+  foundRepo(repo, cx) {
+    this.setRepo(repo, cx);
+    const was = newestKept(this.seen, (v) => sameRepo(v.repo, repo));
+    if (was) this.putBack(was);
   }
 
   // Another repository (or none): the branch limit and the selection belonged to the old one.
@@ -823,7 +870,7 @@ export default class LogView {
   }
 
   route(name, cx) {
-    if (name === "refresh") this.refresh(cx);
+    if (name === "refresh") this.run("log.refresh", null, cx);
     else if (name === "focus") this.list.handle.focus();
     else if (name === "log-fetch") this.fetch(cx);
     else if (name === "log-restore-branch") this.restoreDeleted(cx);
@@ -905,7 +952,7 @@ export default class LogView {
   body(cx, t) {
     const c = this.columns(), loading = this.list.loading || this.finding.busy(), writing = this.writeBlock();
     this.listWidth = c.list;
-    const tools = this.items("logTools", { writing, picked: this.picks.picked.size, repo: Boolean(this.repo), inPanel: this.inPanel() }), widget = this.drawsWidget();
+    const tools = this.items("logTools", { writing, picked: this.list.read ? this.picks.picked.size : 0, repo: Boolean(this.repo), inPanel: this.inPanel() }), widget = this.drawsWidget();
     // The buttons keep their room first, then the search box its least (SEARCH_MIN). The
     // widget takes at most WIDGET_MAX of what those leave, and the filter row keeps
     // FILTERS_MIN of the rest, so the search box stays wide enough to read, or all of it in a
@@ -991,7 +1038,7 @@ export default class LogView {
         .child(toolbar(t)
           .when(titled, (el) => el.child(div().px(6).font_semibold().child("Git")).child(div().text_size(12).text_color(t.muted).child(this.t("log.title"))))
           .child(spacer())
-          .child(iconButton("log-refresh", "refresh", t, { title: this.t("log.refresh"), busy: this.finding.busy() && this.read, onClick: (_e, cx) => this.refresh(cx) }))
+          .child(iconButton("log-refresh", "refresh", t, { title: this.t("log.refresh"), busy: this.finding.busy() && this.read, onClick: (_e, cx) => this.run("log.refresh", null, cx) }))
           .when(titled && !this.fixed, (el) => el.child(iconButton("log-hide", "x", t, { title: this.t("log.hide"), onClick: () => toggleLogPanel() }))))
         .child(div().flex_1().min_h(0).child(notice(notRepository(this.folder, this.t, { gone: this.missing }), t)));
     const gone = this.deleted && sameRepo(this.deleted.repo, this.repo) ? this.deleted : null;

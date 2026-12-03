@@ -225,6 +225,7 @@ export default class LogDetails {
     this.info = null; // readCommit's answer for it, once it is in
     this.branches = null; // readContaining's: null while reading, false when it failed
     this.turn = 0; // one per show(): answers of an older turn are dropped
+    this.later = false; // shown from the list alone, to be read on the next retry (showLater)
     this.branchTurn = 0;
     // One branch walk at a time, the newest commit's next (one-at-a-time.js).
     this.walk = oneAtATime(({ repo, hash }) => readContaining(repo.git, repo.root, hash));
@@ -250,7 +251,7 @@ export default class LogDetails {
   // author, time) shows at once; the rest when it is read.
   show(commit, cx) {
     const repo = this.host.repo, turn = ++this.turn;
-    this.many = null;
+    this.many = null; this.later = false;
     this.commit = repo && commit?.hash ? commit : null;
     this.seen = this.commit;
     this.info = null; this.branches = null;
@@ -285,7 +286,7 @@ export default class LogDetails {
   // one; a file's Show Diff shows the change of the newest picked commit that touched it.
   showMany(commits, cx) {
     const repo = this.host.repo, turn = ++this.turn;
-    this.commit = null; this.many = commits; this.seen = null;
+    this.commit = null; this.many = commits; this.seen = null; this.later = false;
     this.info = null; this.branches = null;
     this.collapsed = new Set(); this.cursor = null; this.rows = []; this.list.top = 0;
     this.describe();
@@ -321,10 +322,25 @@ export default class LogDetails {
     });
   }
 
+  // A view kept comes back (view-log.js putBack): what the list knows of `commits` (the
+  // commits picked, newest first) shows at once, and the rest is read on the next retry,
+  // which the panel makes once the folder has stayed (reload).
+  showLater(commits) {
+    this.turn++;
+    this.many = commits.length > 1 ? commits : null;
+    this.commit = this.many ? null : commits[0] ?? null;
+    this.seen = this.commit;
+    this.info = null; this.branches = null;
+    this.collapsed = new Set(); this.cursor = null; this.rows = []; this.list.top = 0;
+    this.later = commits.length > 0;
+    this.describe();
+  }
+
   // What failed for the commit shown (its files and message, or the branches that
   // contain it) is read again; what was read stays.
   retry(cx) {
     this.warm(cx);
+    if (this.later) { if (this.many) this.showMany(this.many, cx); else this.show(this.commit, cx); return; }
     if (this.many) { if (this.info && !this.info.ok) this.showMany(this.many, cx); return; }
     if (!this.commit || !this.host.repo) return;
     if (this.info && !this.info.ok) this.show(this.commit, cx);

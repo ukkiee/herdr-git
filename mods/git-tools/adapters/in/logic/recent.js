@@ -33,6 +33,13 @@ export function moveRecent(map, from, kept, to, limit) {
   return was;
 }
 
+// newestKept(map, test) → the newest value kept that `test` takes, or null.
+export function newestKept(map, test) {
+  let hit = null;
+  for (const v of map.values()) if (test(v)) hit = v;
+  return hit;
+}
+
 // firstBatch({ commits, seen, through }, batch) → the Commit list's first `batch` commits as
 // log-list.js add sums them, or null when they can't be told apart from the rest.
 //   commits: the commits read, in git's order; seen: how many git gave (git-log.js readLog's

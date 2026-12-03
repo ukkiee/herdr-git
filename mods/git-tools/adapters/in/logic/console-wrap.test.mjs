@@ -159,25 +159,28 @@ const placed = (w) => w.shown.map((_r, k) => [rowOf(w, k), w.at[k]]);
 function units(job, before) { return job.cutChars - before.cutChars + ROW_COST * (job.shown.length - before.shown); }
 
 // Cut a part at a time, a wrap is the same as cut at once, and a part stops once it spent its
-// budget: it never goes past it by more than its last row costs. At 120 px a row of output is
-// many rows shown, which count too.
+// budget: the characters it read and the rows it made never go past it by more than its last
+// row costs. At 120 px a row of output is many rows shown, which count too. Its own budget
+// (SLICE, no budget given) holds the same way, and leaves a full log in more than 30 parts: a
+// part is a small share of the log, whatever the machine (the speed below is measured).
 {
   const log = fullLog();
-  for (const w of [1200, 400, 120, 0]) {
+  for (const budget of [4000, undefined]) for (const w of [1200, 400, 120, 0]) {
+    const limit = budget ?? SLICE, what = `budget ${limit}, width ${w}`;
     const whole = wrapRows(log, w), job = wrapJob(log, w);
     let parts = 0, done = false;
     while (!done) {
       const before = { cutChars: job.cutChars, shown: job.shown.length }, first = job.next;
-      done = wrapSome(job, 4000);
+      done = wrapSome(job, budget);
       parts++;
       const spent = units(job, before);
-      assert.equal(job.spent, spent, `width ${w}, part ${parts}: what it says it spent`);
+      assert.equal(job.spent, spent, `${what}, part ${parts}: what it says it spent`);
       const lastUnits = job.next > first ? String(log[job.next - 1].text).length + ROW_COST * (job.shown.length - job.from.indexOf(job.next - 1)) : 0;
-      assert.ok(spent - lastUnits < 4000, `width ${w}, part ${parts}: ${spent} spent, the last row ${lastUnits}`);
-      if (!done) assert.ok(spent >= 4000, `width ${w}, part ${parts}: stops only at its budget (${spent})`);
+      assert.ok(spent - lastUnits < limit, `${what}, part ${parts}: ${spent} spent, the last row ${lastUnits}`);
+      if (!done) assert.ok(spent >= limit, `${what}, part ${parts}: stops only at its budget (${spent})`);
     }
-    assert.ok(parts > 100, `${parts} parts`);
-    assert.deepEqual([job.shown, job.from, job.at], [whole.rows, whole.from, whole.at], `width ${w}`);
+    assert.ok(parts > (budget ? 100 : 30), `${what}: ${parts} parts`);
+    assert.deepEqual([job.shown, job.from, job.at], [whole.rows, whole.from, whole.at], what);
   }
   const none = wrapJob([], 400);
   assert.equal(none.done, true);
@@ -296,38 +299,48 @@ assert.equal(commandColumns(cmd, 0), null);
 // A turn of parts runs in one timer turn of the app, which draws nothing meanwhile. Measured
 // without the JIT on a full log, as a ratio to a plain loop of 2,000,000 steps measured in the
 // same run, as diff-syntax.test.mjs does for the Diff tab's paint: the app's engine took
-// 100–120 ms for that loop, so a median part stays near 5 ms there. Only the median is held to
-// it: the longest part swings with whatever else the machine runs, and what bounds it is the
-// part's budget, checked above. A read again at the cap (the oldest record gone, one new),
-// given the pieces before, is printed: it should land in one turn. The measure always runs in node --jitless; without
-// node on the PATH, or with a "node" that is bun, it prints a skip line instead.
+// 100–120 ms for that loop, and a median part is aimed at a twentieth of it, near 5 ms there.
+// The loop and the cut, which makes many small strings and objects, don't keep one ratio across
+// machines: a median part has measured from 0.4 to 1.0 of that twentieth, so it is held to a
+// tenth. Five rounds each measure the loop and every width's parts; the fastest loop and each
+// width's fastest median part are compared, as other work on the machine slows a round at
+// random, the loop more often, being one long stretch. The longest part isn't held, for the
+// same reason.
+// What bounds a part's size is its budget, checked above; this catches a part that got slow
+// many times over (with no budget a part is the whole log, 39 to 106 parts' worth). A read
+// again at the cap (the oldest record gone, one new), given the pieces before, is printed: it
+// should land in one turn. The measure always runs in node --jitless; without node on the
+// PATH, or with a "node" that is bun, it prints a skip line instead.
 {
   const code = `
     import { wrapJob, wrapSome, SLICE } from ${JSON.stringify(pathToFileURL(join(here, "console-wrap.js")).href)};
     ${fullLog.toString()}
     const log = fullLog();
     const median = (xs) => xs.slice().sort((a, b) => a - b)[xs.length >> 1];
-    const t = performance.now();
-    let s = 0;
-    for (let i = 0; i < 2000000; i++) s += i;
-    const loop = performance.now() - t;
-    const out = { loop, bun: typeof Bun !== "undefined", cases: [] };
-    for (const width of [1200, 400, 120]) {
-      const parts = [];
-      let total = Infinity;
-      for (let round = 0; round < 3; round++) {
-        const job = wrapJob(log, width), t0 = performance.now();
+    const best = new Map();
+    let loop = Infinity;
+    for (let round = 0; round < 5; round++) {
+      const t = performance.now();
+      let s = 0;
+      for (let i = 0; i < 2000000; i++) s += i;
+      loop = Math.min(loop, performance.now() - t);
+      for (const width of [1200, 400, 120]) {
+        const parts = [], job = wrapJob(log, width), t0 = performance.now();
         for (let done = false; !done;) { const t1 = performance.now(); done = wrapSome(job); parts.push(performance.now() - t1); }
-        total = Math.min(total, performance.now() - t0);
+        const c = { width, total: performance.now() - t0, median: median(parts), worst: Math.max(...parts), parts: parts.length };
+        if (!(best.get(width)?.median <= c.median)) best.set(width, c);
       }
-      const done = wrapJob(log, width);
+    }
+    const out = { loop, bun: typeof Bun !== "undefined", cases: [] };
+    for (const c of best.values()) {
+      const width = c.width, done = wrapJob(log, width);
       wrapSome(done, Infinity);
       // At the cap: the oldest record goes as a new one comes.
       const second = log.findIndex((r, i) => i > 0 && r.kind === "command");
       const next = [{ kind: "day", at: log[second].at }, ...log.slice(second).map((r) => ({ ...r }))].concat([{ kind: "command", id: "new", at: 1, root: "/work/herdr-git", on: null, text: "git commit" }, { kind: "output", text: "a new line ".repeat(20) }]);
       const t2 = performance.now(), again = wrapJob(next, width, done);
       wrapSome(again, Infinity);
-      out.cases.push({ width, total, median: median(parts), worst: Math.max(...parts), parts: parts.length / 3, again: performance.now() - t2 });
+      out.cases.push({ ...c, again: performance.now() - t2 });
     }
     console.log(JSON.stringify(out));`;
   const node = process.versions.bun ? "node" : process.execPath;
@@ -342,8 +355,8 @@ assert.equal(commandColumns(cmd, 0), null);
   if (result?.bun) console.log("skip: cutting without the JIT needs node, and node on the PATH is bun");
   else if (result) {
     for (const c of result.cases) {
-      console.log(`cutting without the JIT, width ${c.width} (${c.parts} parts of ${SLICE}): ${c.total.toFixed(1)} ms, a part ${c.median.toFixed(2)} ms (worst ${c.worst.toFixed(2)}), read again ${c.again.toFixed(1)} ms, the loop ${result.loop.toFixed(1)} ms`);
-      assert.ok(c.median <= result.loop / 20, `width ${c.width}: a part took ${c.median} ms, the loop ${result.loop} ms`);
+      console.log(`cutting without the JIT, width ${c.width} (${c.parts} parts of ${SLICE}): ${c.total.toFixed(1)} ms, a part ${c.median.toFixed(2)} ms (worst ${c.worst.toFixed(2)}), read again ${c.again.toFixed(1)} ms, the loop ${result.loop.toFixed(1)} ms (${(20 * c.median / result.loop).toFixed(2)} of a twentieth), the fastest of 5 rounds`);
+      assert.ok(c.median <= result.loop / 10, `width ${c.width}: a part took ${c.median} ms, the loop ${result.loop} ms`);
     }
   }
 }

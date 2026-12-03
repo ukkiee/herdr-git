@@ -195,7 +195,7 @@ export default class LogBranches {
   // nothing read to keep.
   keep() {
     if (!this.read || !this.data || this.failed || !this.key) return null;
-    return { key: this.key, data: this.data, prefs: this.prefs, mine: this.mine, collapsed: this.collapsed, top: this.list.top };
+    return { key: this.key, data: this.data, prefs: this.prefs, mine: this.mine, collapsed: new Set(this.collapsed), top: this.list.top };
   }
 
   // Back on a folder: the tree as keep() left it. With the key the same, the reload that
@@ -204,7 +204,9 @@ export default class LogBranches {
   // which cleared the cursor and the picked row.
   restore(was) {
     if (!was) return;
-    this.key = was.key; this.data = was.data; this.prefs = was.prefs; this.mine = was.mine; this.collapsed = was.collapsed;
+    // The folding is copied: the same kept view may come back on another folder of the
+    // repository (view-log.js foundRepo) while it stays kept.
+    this.key = was.key; this.data = was.data; this.prefs = was.prefs; this.mine = was.mine; this.collapsed = new Set(was.collapsed);
     this.read = true;
     this.build();
     this.list.top = was.top;

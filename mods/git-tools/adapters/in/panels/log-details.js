@@ -321,6 +321,31 @@ export default class LogDetails {
     });
   }
 
+  // What the panel keeps of the column when it leaves the folder (view-log.js remember): the
+  // commits shown and what was read of them, once their files are in. null otherwise.
+  keep() {
+    if ((!this.commit && !this.many) || !this.info?.ok) return null;
+    return { hashes: this.pickedHashes(), info: this.info, branches: this.branches, collapsed: new Set(this.collapsed), top: this.list.top };
+  }
+
+  // Back on a kept view: the column as keep() left it, for `commits` (the list's objects for
+  // the commits picked, newest first) when they are the ones kept. → whether it was. Nothing
+  // is read: the containing branches are read again once a reload hands the panel a new
+  // object for the commit (follow).
+  restore(was, commits) {
+    if (!was || !commits.length || was.hashes.join(" ") !== commits.map((c) => c.hash).join(" ")) return false;
+    this.turn++;
+    this.many = commits.length > 1 ? commits : null;
+    this.commit = this.many ? null : commits[0];
+    this.seen = this.host.selected;
+    this.info = was.info; this.branches = was.branches;
+    this.collapsed = new Set(was.collapsed); this.cursor = null;
+    this.build();
+    this.list.top = was.top;
+    this.describe();
+    return true;
+  }
+
   // What failed for the commit shown (its files and message, or the branches that
   // contain it) is read again; what was read stays.
   retry(cx) {

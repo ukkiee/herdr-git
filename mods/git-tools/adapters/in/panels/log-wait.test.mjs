@@ -260,7 +260,8 @@ for (const [from, to, on, drawn] of [
 
 // A folder left keeps what it showed under its own key: a cd not answered yet keeps nothing
 // (there is no repository then), so a submodule never comes back with its parent's rows,
-// and the folder before comes back at once, drawn, a cd inside or not.
+// and the folder before comes back at once: drawn from another place, kept as it is from
+// a folder remembered in the same repository.
 {
   const log = panel({ view: "log" });
   const keyOf = (folder) => JSON.stringify([folder, null]);
@@ -278,8 +279,72 @@ for (const [from, to, on, drawn] of [
   assert.ok(log.repo?.root === "/a" && notified > 0, "back on /a: shown at once");
   go("/a/src");
   found(log, "/a");
+  const inside = log.repo;
   go("/a");
-  assert.ok(log.repo?.root === "/a" && notified > 0, "a cd back to a folder remembered inside the same repository: shown at once");
+  assert.equal(log.repo, inside, "a cd back to a folder remembered inside the same repository: what is shown stays");
+}
+
+// Coming back to a folder left with a commit picked: it is picked again and Commit details
+// shows it as left, from what was kept (nothing is read). A move to a folder the panel
+// remembers in the repository shown keeps what is shown, picks and all. A folder not
+// remembered inside it lets go of everything until the search answers; then a view kept of
+// the repository found comes back with its picks, and none of a repository of its own (a
+// submodule) does. What is kept doesn't change with the list shown afterwards.
+{
+  const C2 = { ...COMMIT, hash: "b".repeat(40), subject: "Two" }, C3 = { ...COMMIT, hash: "c".repeat(40), subject: "Three" }, C4 = { ...COMMIT, hash: "d".repeat(40), subject: "Four" };
+  let spawned = 0;
+  const spy = new Proxy({}, { get: (_t, k) => (k === "spawn" ? () => { spawned++; } : cx[k]) });
+  const go = (log, folder) => { log.fixed = { folder, on: null }; log.refresh(spy); };
+  const picked = (log) => [...log.picks.picked].join(" ");
+  // The panel on /a, its list read, `hash` picked and its files read.
+  const shown = (hash) => {
+    const log = panel({ view: "log" });
+    log.fixed = { folder: "/a", on: null };
+    found(log, "/a");
+    log.list.reload(spy);
+    log.list.add({ commits: [COMMIT, C2, C3] }, true);
+    log.list.read = true;
+    log.pick(hash, spy);
+    log.details.info = { ok: true, hash, message: "A change", files: [{ path: "a.txt", status: "modified" }] };
+    log.details.build(); log.details.describe();
+    return log;
+  };
+
+  let log = shown(C2.hash);
+  go(log, "/b");
+  assert.equal(picked(log), "", "/a → /b: nothing picked there");
+  spawned = 0;
+  go(log, "/a");
+  assert.equal(picked(log), C2.hash, "back on /a: the commit picked there is picked again");
+  assert.equal(log.selected?.hash, C2.hash, "back on /a: and selected");
+  assert.ok(log.details.commit?.hash === C2.hash && log.details.info?.files.length === 1, "back on /a: Commit details as left");
+  assert.equal(spawned, 0, "back on /a: nothing read for it");
+
+  log = shown(C2.hash);
+  go(log, "/a/src");
+  assert.ok(log.repo === null && picked(log) === "", "/a → /a/src, not remembered: nothing to write to or picked until the search answers");
+  log.foundRepo({ git: ANY, root: "/a", on: null, folder: "/a/src" }, spy);
+  log.read = true;
+  assert.equal(picked(log), C2.hash, "/a/src found in /a: the view kept of /a comes back, its picked commit too");
+  assert.equal(log.details.commit?.hash, C2.hash, "/a/src found in /a: Commit details as left on /a");
+  log.pick(C3.hash, spy);
+  const now = log.repo, rows = log.list.rows;
+  spawned = 0;
+  go(log, "/a");
+  assert.ok(log.repo === now && log.list.rows === rows, "/a/src → /a, remembered in /a: what is shown stays");
+  assert.equal(picked(log), C3.hash, "/a/src → /a: the commit picked on /a/src stays picked");
+  go(log, "/a/src");
+  assert.ok(log.repo === now && picked(log) === C3.hash, "/a → /a/src, remembered in /a: the same");
+  assert.equal(spawned, 0, "a move inside the repository to a folder remembered there reads nothing at once");
+  const kept = log.seen.get(JSON.stringify(["/a", null]));
+  log.list.add({ commits: [C4] }, false);
+  log.branches.collapsed.add("local");
+  assert.ok(kept.list.commits.length === 3 && !kept.list.commits.includes(C4), "a list read further after the move leaves the view kept of /a as it was");
+
+  log = shown(C2.hash);
+  go(log, "/a/sub");
+  log.foundRepo({ git: ANY, root: "/a/sub", on: null, folder: "/a/sub" }, spy);
+  assert.ok(picked(log) === "" && !log.list.read, "/a/sub found as a repository of its own: nothing of /a comes back, its skeleton shows");
 }
 
 // The panel's size comes in window px; its columns and toolbar are worked out in layout px.

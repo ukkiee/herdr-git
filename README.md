@@ -239,7 +239,8 @@ the system language, restart Herdr. git's own messages are shown as git writes t
   Clear All empties that console only: the log stays for the others, and Git Console or
   View in Console shows all of it again on the console they bring forward. In a Console
   tab an older version opened, Clear All may stay off after a restart: close the tab and
-  open Git Console again.
+  open Git Console again. Soft-Wrap cuts
+  long lines to the width, in every console at once.
 
 ### Undo a rollback or a branch delete
 
@@ -353,7 +354,8 @@ the system language, restart Herdr. git's own messages are shown as git writes t
     - `git-tools.tabs`: its open tabs and the repository each was opened on.
   - In a `git-tools` folder there it keeps `console.jsonl` (the Git console, at most
     512 KiB) and `settings.json` (Update Project's method, the Pull dialog's branches,
-    graph and view options, Branch tree settings, "don't ask again").
+    graph and view options, Branch tree settings, the console's Soft-Wrap, "don't ask
+    again").
   - In the same folder it briefly keeps a `git-tools-result.*` file while a merge result
     is saved or a patch from the clipboard is applied (for a space on another machine, in
     that machine's temporary folder instead).
@@ -412,6 +414,11 @@ the system language, restart Herdr. git's own messages are shown as git writes t
   10 s while you search, so a file made meanwhile shows within about 20 s. Inside or
   outside a repository it searches the first 20,000 files, and submodules aren't in the
   results. The tree shows at most 500 entries per folder and 5,000 in all.
+- **The console's Soft-Wrap counts columns, it doesn't measure**: a monospace font's 0.6
+  em each, a CJK character or emoji two. The macOS emoji font draws an emoji a little wider
+  than two (about 2.2), so a cut row with many emoji can lose its end. So can one holding
+  several emoji that are text by default (`❤`, `✔`, `☺` without the picture selector),
+  which count one but may be drawn as pictures, and one in a terminal font wider than 0.6 em.
 
 ### Git operations
 

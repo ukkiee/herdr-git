@@ -253,17 +253,36 @@ the block itself: no tab line, its own Hide, and the Git console opens as a spac
 
 **Git console** (the `Console` tab, or a space tab `Console`): the same card as the
 Commit panel. On its left a vertical toolbar like the Branch tree's (30px, line on its
-right): Scroll to End (`scroll-end`, off at the end or with no lines) and Clear All
-(`clear`, off with no lines, and in a space tab `Console` that doesn't know its tab: one an
-older version opened, after a restart in which Herdr didn't give its pane; its tooltip
-then says `Clear All: close this tab and open Git Console again to use it`, since such a
-console can't tell View in Console picked it). Clear All hides the lines read so far on that console
+right): Soft-Wrap (`soft-wrap`, drawn selected while on), Scroll to End (`scroll-end`,
+off at the end or with no lines) and Clear All (`clear`, off with no lines, and in a space tab
+`Console` that doesn't know its tab: one an older version opened, after a restart in which
+Herdr didn't give its pane; its tooltip then says `Clear All: close this tab and open Git
+Console again to use it`, since such a console can't tell View in Console picked it). Soft-Wrap
+is one setting for every console (the app setting `console.softWrap`, off at first;
+turning it tells the others with `{ type: "console-wrap" }`): on, a line longer than the
+list goes on in more rows of the same height, cut after the last space that fits, else
+where the columns run out (`console-wrap.js`). Columns are counted, not measured: 0.6 em
+of the 12px font each, a wide character (CJK, fullwidth, emoji) two, one left free at the
+end (the macOS emoji font draws an emoji about 2.2 wide: a row with many loses its end). A command's later rows start under its text (its time and place drawn unseen), an
+output's at its 26px indent. When the width changes, it is turned or the log is read again, the row at the top
+stays at the top (the piece holding the character that was there, the row found by its
+record when the oldest records went, the character kept until the cut lands), or the end
+stays in view. A command whose time and place leave fewer than 8 columns (a long repository name in a
+narrow list) puts them on a row of their own, its text under them at the output indent. A
+cut never falls inside a drawn character: a surrogate pair, a mark on its letter, a
+variation selector, a joined emoji, a skin tone, a flag. The rows are cut over timer turns
+of about 8 ms each: until a cut lands, a width change keeps the rows cut for the width
+before, and turning it on shows the lines uncut. A log read again gives the pieces already
+cut of the rows it still has to the new cut (it only grew at its end, or lost its oldest
+records whole), from the cut under way first, each row given compared with the one read (a
+log edited by hand, a token taken out, keeps its ids), so new records land with the read. Pressed
+several times during a save, the setting ends as the button shows, and a read of it that
+ends after a press is dropped. Clear All hides the lines read so far on that console
 only, by the log's order (the records added after the last one read show, whenever their
 command started): the log file stays, so other consoles still show them, and so does this
 console once it starts again (a layout switch, Herdr restarted) or once Git Console or View
-in Console brings it forward, which shows the whole log at its end. Cleared, it says
-`Cleared. Commands run from now on show here.` until a command is recorded. Its rows are
-described under Space tabs below.
+in Console brings it forward, which shows the whole log at its end. Cleared, it says `Cleared. Commands run from now on
+show here.` until a command is recorded. Its rows are described under Space tabs below.
 
 ### Log panel
 
@@ -1474,7 +1493,7 @@ The rules and their reasons are in `docs/design.md` (section 4); what a person s
   on writes in any worktree of the repository and every 10 s.
 - **Remembered.** Update Project's method (the dialog opens every time), the Pull dialog's branch
   per repository, Drop Commits' Don't ask again, the graph and view options, Commit
-  details' View Options and the Branch tree's settings are app-wide (`git-tools/settings.json`); favorites are in the
+  details' View Options, the Branch tree's settings and the console's Soft-Wrap are app-wide (`git-tools/settings.json`); favorites are in the
   repository's config.
 - **A remote that asks for a password** fails at once with `If the remote asks for a
   password or passphrase, set up a credential helper or an SSH agent: there is nowhere
@@ -2163,6 +2182,7 @@ repositories):
 | `git-patch.js` | `readPatchFiles(text)` (pure: a patch's files, statuses and names as `git apply -p1` takes them), `applyPatch(git, root, { file, paths })` (checked files only, always named with `--include`, in parts when there are many; a 3-way retry; conflicts from `ls-files -u`), `READ_LIMIT`, `readMayBeCut(text)` (the 1 MiB read limit in UTF-8 bytes), `homePath(typed, home)` (a leading `~` or `~/` as that machine's home), `changesCommit(git, root, { paths, message })` (a commit of the checked local changes on HEAD, no ref) |
 | `git-console.js`, `log-menus.js`, `log-select.js`, `log-options.js`, `branch-order.js`, `vcs-ops.js`, `ui-icons.js` | console records, with a URL's credentials hidden (`hideCredentials`, found from each "://", its @ looked for in its user part only and its scheme read back once), and a text cut to its two ends (`cutMiddle`, `keepEnds`, and `hideEnds`, which cuts first and hides what it keeps, what a cut leaves of a URL's user part too, and counts the gap in git's characters); the Log panel's menus; picking commits; graph and view options; branch order and favorites (the widget popup's favorites first) and the Branch tree's rows (`treeRows`, a tag's row made when asked for); the VCS Operations popup's items; UI icons |
 | `ui-size.js`, `focus-repo.js` | `textWidth`, `menuWidth`, `menuChecks`, `menuStates`, `MENU_TEXT`, `HINT_TEXT`, `MENU_GAP`, `MENU_CHECK`, `belowSpot`, `pressSpot`, `sideOf`, `dialogFills`, `dialogRoom`, `ERROR_BOX`, `ERROR_ROOM`, `widgetBlockWidth`; `whereFocused`, `layoutLoading({ space, machines })` (whether a missing folder is only Herdr still reading a layout: the active space's machine `loading`, or with no active space any machine `loading` or none listed), `newPanes`, `rememberTab`, `noteOpened(record, { before, after, props })` → `{ added, record }` (the new panes' ids, and the record with the pane noted under `props.claim` when they hold exactly one), `isTabScreen`, `registerTab` (→ `{ pane, record }`, `record` null when nothing changes), `paneRename(added, name)` → `{ pane, name }` for `pane.rename` when the new panes' ids hold exactly one and the name isn't empty, else null, `ownPaneRename(props, pane, panes, tabs)` → the same for a screen naming the pane it found, only while `panes()` lists that pane with no name: a Diff kept beside (`props.beside`) after its file, any other after its tab when the tab is named, else null |
+| `console-wrap.js` | `wrapJob(rows, width, ...earlier)` (the console's rows cut a part at a time: `shown`, each command and output cut into pieces that fit a list `width` layout px wide, a command's later pieces with `more: true` and, under its time and place on a row of their own, `alone: true`, a row that fits the same object; `from` and `shift`, the row each piece came from as `from - shift`; `at`, where in that row's text it starts, -1 for a command's own row of time and place; `done`; given an earlier wrap of the same width whose rows these still have, the log read again, it takes the pieces cut of them), `wrapSome(job, budget)` (one part: rows cut until about `budget`, `SLICE` by default, was spent, the characters cut and `ROW_COST` for each row shown), `wrapTurn(job, now)` (parts until `TURN` ms passed, one at least), `wrapRows(rows, width)` → `{ rows, from, at, shift }` (all at once), `cutText(text, cols)` → `{ starts, ends }` or null when it fits, `wrapText(text, cols)` (after the last space that fits, else where the columns run out, never inside a drawn character: a surrogate pair, a mark (Unicode category M), a Hangul jamo written apart, a joined emoji, a flag), `lastSpace(s, from, end)`, `textColumns(text)` (a wide character two), `commandColumns(row, width)` (null when the time and place leave fewer than 8), `outputColumns(width)`, `rowOf(wrap, k)`, `firstOf(wrap, row)`, `pieceAt(wrap, row, offset)` (the piece holding that character of the row, to keep it at the top), `recordAt(rows, i)` → `[id, n]` (the command at or before a row and how far after it) and `rowAtRecord(rows, [id, n])` (that row again in another read, -1 with its record gone), `place(row)` (a command's `[repository (machine)]`), and the row's layout `TEXT_SIZE`, `COLUMN`, `PAD`, `INDENT`, `GAP` that `view-console.js` draws with |
 | `git-panel.js` | `gitPanel(tree)` → `{ id, stack, hidden, log, console, active }` or null (the Git panel in Herdr's `layout()`: the stack `git-log` with its children found by the screen they show, or an older layout's Log panel block; `active` is the child Herdr shows: the stack's `active` while that child is there and not hidden, else its first child not hidden), `logInFront(tree)` (whether the Log panel shows: false behind the console, null with no Log panel), `pickSteps(tree, view)` → the `layout.select` that brings `"log"` or `"console"` to the front of the stack, and `layout.show` of that child when it is hidden itself (`[]` for an older layout's block, null with no place for it; the tab line picks with it), `showSteps(tree, view)` → `pickSteps` and then `layout.show` of the panel, or null when the layout has no place for it (the console opens as a space tab), `consoleEndFor(e, { panel, tab, space })` → `"own"` for the console a `console-end` brought forward, `"end"` for a space tab's console that doesn't know its tab (to its end only), else null, `panelTabs(tree)` → `{ id, tabs, active }` for the tab line |
 | `log-frame.js` | `logFrame({ repo, notRepo, read })` → `{ columns, waiting, empty }` (what the Log panel draws while it looks for the folder's repository: `columns`, the three columns, unless the folder is outside any repository; `waiting`, no repository yet, so the filter rows are faded and Fetch and Go to Hash off; `empty`, the search ended without a repository, so no skeleton), `inRepo({ folder, on }, repo)` (the folder is the repository's root or below it, on the same machine: a move the Log panel doesn't draw at once; Windows paths compared with `/` for `\` and in one case) |
 | `recent.js` | `keepRecent(map, key, value, limit)` (the newest last; past `limit` the oldest go: what a panel keeps of the folders it left), `takeRecent(map, key)` (taken out as it is used), `moveRecent(map, from, kept, to, limit)` (a move: the folder come back to is taken out before the one left goes in, so `limit` folders are kept besides the one shown), `firstBatch({ commits, seen, through }, batch)` → the Commit list's first `batch` commits, or null under No Merges with merges left out past one batch (where they end in git's order is lost) |
@@ -3612,7 +3632,7 @@ Each line is one check: do what it says, see what follows.
 **Offline**
 
 1. Run `bun layout.test.mjs` and `bun install.test.mjs` at the root, `bun <file>` for
-   every `*.test.mjs` in `mods/git-tools` (83 files), `bun tools/gen-icon-theme.test.mjs`
+   every `*.test.mjs` in `mods/git-tools` (84 files), `bun tools/gen-icon-theme.test.mjs`
    and `bun tools/docs.test.mjs`: each exits 0 and prints `ok` (`docs: pass` for the last; the
    icon theme's after `skip: …` unless `ICON_THEME_SOURCE` is set). `node layout.test.mjs`
    and `node install.test.mjs` pass too: the install runs on node.
@@ -4605,3 +4625,11 @@ and `b.txt` and a new file `c.txt`)
      panel shows and hides as before, its own Hide included, and Git Console opens a
      `Console` space tab. `node install.mjs` makes it the Git panel with the height and
      shown state kept.
+280. In the console, Soft-Wrap: the button shows selected and a line longer than the list
+     goes on in the rows under it (a command's under its text, an output's at its indent),
+     no row's end hidden, Hangul lines and a commit subject with a few emoji (`✅ ☕ ⭐`)
+     included; a row full of emoji may lose its end (README's known limits). Narrow the panel: the rows cut again and
+     the top row stays at the top. Another space's console follows, and after a Herdr
+     restart it is still on. Off, each line is one row again. With a full log (512 KiB,
+     a quarter of its lines Hangul), turning it and narrowing the panel land within a second,
+     and no "This view could not be re-rendered" strip shows.

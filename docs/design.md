@@ -169,7 +169,7 @@ mods/git-tools/
 | `adapters/in/tabs` | `view-diff.js`, `view-console.js`, `view-compare-files.js`, `view-compare-branches.js`, `view-revision-tree.js`, `view-history-tab.js`, `view-update-info.js`, `view-icon-sheet.js` | 탭 화면: Diff tab, Git console(Git panel의 탭 블록이기도 하다), 비교 탭, 리비전의 저장소 보기, 기록, Update Info tab, Icon sheet |
 | `adapters/in/dialogs` | 나머지 `view-*.js`(34개) | 대화상자와 팝업. 팝업은 `view-menu.js`, `view-vcs-popup.js`, `view-vcs-ops.js`, `view-go-to-hash.js`, `view-checkout-ref.js` |
 | `adapters/in/shared` | `ui.js`, `serve-actions.js`, `space-tabs.js` | `ui.js`: 저장소 찾기, 행·버튼·체크박스, 보이는 행만 그리는 `WindowedList`, 창과 메뉴 열기, 툴팁(`tip`), Progress bar, 로딩 스켈레톤(`skeleton`), `uiGlyph`·`iconButton`, 쓰기 잠금과 창 요청의 화면 쪽, git-tools 탭의 저장소 기록, 실패 띠의 "콘솔에서 보기". 창이 패널에 요청하는 쓰기의 표(`SERVE_ACTIONS`), 종류마다 하나인 space 탭 |
-| `adapters/in/logic` | `graph.js`, `read-turns.js`, `later.js`, `one-at-a-time.js`, `icon-theme.js`, `icon-theme-data.js`, `files-tree.js`, `editor-language.js`, `conflicts-model.js`, `merge-revisions-model.js`, `log-menus.js`, `log-frame.js`, `log-select.js`, `log-options.js`, `vcs-ops.js`, `ui-icons.js`, `pick-notes.js`, `ui-size.js`, `focus-repo.js`, `let-go.js`, `skeleton.js`, `recent.js`, `popup-press.js`, `hand-over.js`, `diff-colors.js`, `diff-syntax.js`, `facts-cache.js`, `diff-popup.js`, `shared-text.js`, `git-panel.js` | 화면 쪽 순수 계산과 데이터: 그래프 배치, 되풀이하는 읽기의 차례, 타이머·작업으로 미룬 일과 머문 폴더 판정, 한 번에 하나만 도는 느린 읽기, 아이콘 고르기와 생성한 아이콘 규칙, Files panel의 줄·표시·찾기 순위·키, 미리보기의 구문 색, 두 충돌 창이 보일 것과 켜질 것, Log panel의 메뉴·툴바 표, Log panel이 저장소를 찾는 동안 그릴 칸과 옮김이 보이는 저장소 안인지, 여러 커밋 고르기, 그래프·표시 옵션 값, VCS Operations popup의 항목, UI icon 대응, Cherry-Pick·Revert 결과의 알림, 메뉴 너비·팝업 자리·창이 자리를 채우는지·위젯 블록 폭, 패널이 따를 저장소와 탭 기록, 닫히는 화면이 쥔 데이터 비우기, 로딩 스켈레톤의 행과 조각 자리, 떠난 폴더의 기억(최근 N개)과 Commit list의 첫 묶음, 팝업을 닫은 누름과 여는 누름 가르기, 여는 쪽이 읽은 것을 팝업에 넘기기, Diff tab의 행 색과 구문 색, 커밋 메뉴가 읽은 편집 사실의 기억, Diff popup의 여는 값과 나가는 길, 공유 값에 싣는 실패 글(자격 증명 가림과 4,000자 자르기)과 화면에 보이는 git 글의 자격 증명 가림, Git panel의 꼴과 앞에 있는 탭·여는 길 |
+| `adapters/in/logic` | `graph.js`, `read-turns.js`, `later.js`, `one-at-a-time.js`, `icon-theme.js`, `icon-theme-data.js`, `files-tree.js`, `editor-language.js`, `conflicts-model.js`, `merge-revisions-model.js`, `log-menus.js`, `log-frame.js`, `log-select.js`, `log-options.js`, `vcs-ops.js`, `ui-icons.js`, `pick-notes.js`, `ui-size.js`, `focus-repo.js`, `let-go.js`, `skeleton.js`, `recent.js`, `popup-press.js`, `hand-over.js`, `diff-colors.js`, `diff-syntax.js`, `facts-cache.js`, `diff-popup.js`, `shared-text.js`, `git-panel.js`, `console-wrap.js` | 화면 쪽 순수 계산과 데이터: 그래프 배치, 되풀이하는 읽기의 차례, 타이머·작업으로 미룬 일과 머문 폴더 판정, 한 번에 하나만 도는 느린 읽기, 아이콘 고르기와 생성한 아이콘 규칙, Files panel의 줄·표시·찾기 순위·키, 미리보기의 구문 색, 두 충돌 창이 보일 것과 켜질 것, Log panel의 메뉴·툴바 표, Log panel이 저장소를 찾는 동안 그릴 칸과 옮김이 보이는 저장소 안인지, 여러 커밋 고르기, 그래프·표시 옵션 값, VCS Operations popup의 항목, UI icon 대응, Cherry-Pick·Revert 결과의 알림, 메뉴 너비·팝업 자리·창이 자리를 채우는지·위젯 블록 폭, 패널이 따를 저장소와 탭 기록, 닫히는 화면이 쥔 데이터 비우기, 로딩 스켈레톤의 행과 조각 자리, 떠난 폴더의 기억(최근 N개)과 Commit list의 첫 묶음, 팝업을 닫은 누름과 여는 누름 가르기, 여는 쪽이 읽은 것을 팝업에 넘기기, Diff tab의 행 색과 구문 색, 커밋 메뉴가 읽은 편집 사실의 기억, Diff popup의 여는 값과 나가는 길, 공유 값에 싣는 실패 글(자격 증명 가림과 4,000자 자르기)과 화면에 보이는 git 글의 자격 증명 가림, Git panel의 꼴과 앞에 있는 탭·여는 길, 콘솔 소프트 랩의 줄 자르기 |
 
 저장소 루트에는 레이아웃 변환 `layout.mjs`, 설치 `install.mjs`, 키 `keys.json`, 린트 설정
 `.oxlintrc.json`이 있고, `tools/`에 아이콘 생성기 `gen-icon-theme.mjs`와 검사 스크립트가 있다. 각 모듈의 책임과 함정은 그 파일의 머리 주석에 있다.
@@ -279,7 +279,7 @@ mods/git-tools/
   저장된 상태에 남으므로 작게 두고, 바뀔 때만 쓴다.
   - `git-tools.bus`: 사본 사이의 알림. 최근 사건 8개와 번호만 둔다(`bus.js`). 사건은 이름과 짧은
     인자뿐이다: `changed`, 창의 요청과 답, `console`(콘솔 기록이 늘었다), `log-options`(그래프·표시
-    옵션을 바꿨다), `rewrite-target`(픽스업·스쿼시 대상 커밋, 메시지는 받는 쪽이 읽는다),
+    옵션을 바꿨다), `console-wrap`(콘솔의 소프트 랩을 바꿨다), `rewrite-target`(픽스업·스쿼시 대상 커밋, 메시지는 받는 쪽이 읽는다),
     `commit-focus`(Commit panel을 열었다, 그 space를 보이는 창의 패널이 목록에 포커스를 준다),
     `console-end`(Git Console이나 실패 띠의 "콘솔에서 보기"가 콘솔을 앞에 냈다. `panel`과 창의 활성 `space`, 또는 `tab`으로 그 콘솔을 가리키고, 그 콘솔만 모두 지우기를 풀고 기록을 다시 읽어 끝을 보인다). 큰 글은
     싣지 않는다. Merge Revisions dialog가 저장할 결과 글은 그 머신의 임시 파일
@@ -434,7 +434,7 @@ mods/git-tools/
 - **앱 홈의 파일**: 앱 전체의 값은 앱 홈의 `git-tools` 폴더에 둔다(`app-files.js`).
   `console.jsonl`은 Git console의 기록이고, `settings.json`은 JSON 객체 하나다(키
   `updateProject.method`, `pull.branches`, `rewrite.dropDontAsk`,
-  `log.options`, `log.detailsOptions`, `branchTree`). 두 파일 모두 `writeTextFile`의 기대값 비교로 쓰고, 그사이 다른
+  `log.options`, `log.detailsOptions`, `branchTree`, `console.softWrap`). 두 파일 모두 `writeTextFile`의 기대값 비교로 쓰고, 그사이 다른
   사본이 썼으면 다시 읽어 합친 뒤 다시 쓴다(세 번까지).
 - **저장소의 설정**: 저장소에 매인 값은 그 저장소의 로컬 git 설정에 `gittools.` 키로 둔다:
   `gittools.favorite`(여러 값, 전체 ref 이름), `gittools.unfavorite`(즐겨찾기를 푼 main·master),
@@ -1243,6 +1243,63 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   claim으로 자기 pane, 곧 자기 탭을 찾는다. 예전 판이 claim 없이 연 탭은 재시작 뒤 자기 pane을 모를 수 있어,
   그런 콘솔은 모두 지우기를 끄고 툴팁으로 탭을 닫고 Git 콘솔로 다시 열라고 한다(`clearable`, `tabPane`으로
   본다): 지우면 "콘솔에서 보기"가 실패를 다시 보일 길이 없다.
+- **소프트 랩은 행을 잘라서 한다.** 목록(`WindowedList`)은 모든 행을 한 높이로 그리므로 글자가 스스로
+  감싸게 둘 수 없다. 켜면 긴 줄을 목록 너비에 맞는 행 여러 개로 자른다(`console-wrap.js`). 너비는 재지
+  않고 고정폭 글꼴의 칸으로 센다: 12px 글꼴의 0.6 em(기본 글꼴과 대부분의 고정폭 글꼴)이 한 칸, 넓은 글자(CJK,
+  전각, 그림으로 그리는 이모지)는 두 칸, 행 끝에 한 칸을 비운다. U+10000 아래의 그림 이모지(✅ ☕ ⭐ 같은 East
+  Asian Width W)도 두 칸으로 센다: 커밋 제목의 gitmoji가 흔히 이것이다. 기본이 글자인 이모지(❤ ✔ ☺)는 그림
+  선택자(VS16)가 없으면 한 칸이다: 글꼴이 그림으로 그리면 한 칸씩 모자라고, 행 끝에 비운 한 칸이 하나까지만
+  받아 준다(README 알려진 한계). 한글·한자는 대체 글꼴이 두 칸보다
+  좁게 그리므로 행이 조금 일찍 끝날 뿐이다. macOS 이모지 글꼴은 이모지를 약 2.2칸(12px에서 두 칸 14.4 px를
+  16 px로) 그려, 이모지가 많은 행은 끝이 가려질 수 있다(README 알려진 한계, 세는 방식은 그대로). 0.6 em보다
+  넓은 터미널 글꼴이면 행 끝이 가려질 수 있다. 맞는 마지막 공백 뒤에서 자르고, 없으면 칸이 다한 곳에서 자른다. 명령의 다음 행은 시각과
+  저장소 자리를 보이지 않게 그려 글이 명령 글 아래에서 시작한다: 글꼴이 그 둘을 몇 px로 그리든 맞는다. 시각과
+  자리가 남기는 칸이 8칸보다 적으면(좁은 목록의 긴 저장소 이름과 머신) 그 둘이 한 행을 따로 쓰고, 글은 그
+  아래 출력 들여쓰기에서 출력 칸으로 자른다(`commandColumns`가 null, 행의 `alone`).
+- 그린 글자 하나 안에서는 자르지 않는다(`starts`): 서로게이트 쌍, 앞 글자에 붙는 부호(유니코드 범주 M 전부:
+  결합 부호, 가나의 탁점, 인도계 문자의 모음 기호, 이체 선택자. QuickJS의 정규식은 `\p{M}`을 안다), 음절에서
+  떨어져 쓴 한글 중성·종성(NFD, macOS가 파일 이름을 이렇게 쓸 수 있다),
+  ZWJ와 그 뒤 글자, 피부색, 태그 문자, 국기의 두 번째 지역 표시자(앞의 지역 표시자 수가 짝수면 새 국기).
+  grapheme 규칙 전체는 QuickJS에 없는 `Intl.Segmenter`가 있어야 해서 이 목록만 본다. 결합 부호와 이은
+  이모지는 그리지 않는 칸도 한 칸으로 세어, 틀려도 넓은 쪽으로 틀린다.
+- 켜고 끄기는 앱 설정 `console.softWrap` 하나라 모든 콘솔이 같다(처음엔 꺼짐). 너비가 바뀌거나 켜고 끄거나
+  기록을 다시 읽을 때 맨 위에 있던 글자가 든 조각이 맨 위에 남고(`pieceAt`), 끝을 보고 있었으면 끝이 남는다.
+  맨 위 행은 배열 자리가 아니라 기록 id, 기록 안의 행, 글자 위치로 찾는다(`recordAt`·`rowAtRecord`): 가득
+  찬 기록은 다시 읽을 때 맨 앞 기록을 잃어 배열 자리가 밀린다. 그 기록마저 빠졌으면 첫 행으로 간다. 자르기가
+  끝나기 전에는 자르지 않은 행이나 옛 너비의 조각을 그려 맨 위 조각이 그 글자에서 시작하지 않으므로, 마지막으로
+  남긴 글자를 그 행이나 조각이 아직 담는 동안 기억해 둔다(`top`). 자른 행은 행이나
+  너비가 바뀔 때만 다시 만들고, 끄면 버린다. 첫 읽기 전에는 자르지 않는다: 레이아웃 전환으로 다시 시작한
+  사본은 크기를 기록보다 먼저 받는데, 그때 빈 행을 자르면 읽은 뒤에도 그 빈 자르기를 그릴 수 있다.
+- **저장은 한 번에 하나만 한다** (`turnWrap`). 버튼은 누르는 즉시 화면을 바꾸고, 저장 중에 다시 누르면 그
+  저장이 끝난 뒤 마지막으로 누른 값을 다시 저장한다. 그래서 빨리 여러 번 눌러도 설정은 버튼이 보이는 대로
+  끝난다. 저장 중에는 다른 콘솔의 `console-wrap`을 받아도 설정을 다시 읽지 않는다: 아직 옛 값이 적힌
+  파일을 읽어 방금 누른 값을 되돌릴 수 있다. 같은 까닭으로 누르기 전에 시작한 읽기가 저장 뒤에 끝나면 그 값을
+  버린다: 읽기와 누름마다 순번(`wrapAsks`)을 올리고, 끝난 읽기는 자기 순번이 마지막일 때만 쓴다.
+- **자르기는 타이머 차례마다 나눠 한다** (`wrapJob`·`wrapTurn`). 가득 찬 기록(512 KiB)을 한 번에 자르면
+  느린 컴퓨터의 앱에서 94~169 ms 동안 화면이 멈췄다. 사건과 타이머의 한도(500 ms)에는 닿지 않지만 그동안
+  아무것도 그리지 못한다. 한 차례는 8 ms(`TURN`)가 지날 때까지 조각(part)을 자른다. 한 조각은 자른 글자 수에
+  보이는 행마다 16(`ROW_COST`)을 더해 약 16,000(`SLICE`)에서 멈춘다: 좁은 목록에서는 행을 만드는 일이
+  글자 세기보다 커서 행도 센다. 첫 차례는 바꾼 자리에서 바로 자르므로 짧은 기록은 곧바로 바뀐다. 다 자를
+  때까지 목록은 너비가 바뀌었으면 옛 너비로 자른 행을, 켤 때와 새로 읽은 행은 자르지 않은 행을 그린다(`view`):
+  다른 읽기의 자르기는 다른 줄을 보이기 때문이다.
+- **다시 읽은 기록은 전에 자른 조각을 물려받는다** (`carry`). 기록은 끝에서만 자라거나, 최대 512 KiB를
+  넘으면 맨 앞의 오래된 기록을 통째로 잃는다. 그래서 새 행의 첫 기록을 옛 자르기에서 id로 찾고, 옛 자르기가
+  자른 행이 옮긴 자리에서 모두 같은지 행마다 본다: 손으로 고친 기록(지운 토큰)은 id가 그대로라, 끝 행만 보면
+  옛 글의 조각이 계속 보인다. 가득 찬 기록의 다시 읽기 한 번이 JIT 없는 node에서 0.5~1.4 ms다. 맞으면 그
+  조각을 그대로 가져오고 새 행만 자른다. 조각마다 `from`은
+  두고 `shift`만 늘려, 배열을 고치지 않고 통째로 복사한다(`rowOf` = `from - shift`): 하나씩 고치면 좁은
+  목록에서 16 ms가 들었다. 그래서 새 명령은 읽기와 같은 차례에 잘려 나온다. 모두 지우기 뒤 다시 전부 보일
+  때는 옛 자르기에 없던 기록으로 시작하므로 물려받지 않는다. 진행 중인 자르기를 먼저 보고, 맞지 않을 때만
+  마지막으로 끝난 자르기를 본다: 기록이 이어 올 때 끝난 짧은 자르기부터 물려받으면 같은 구간을 다시 자른다.
+  저장소마다 센 명령 칸(`byPlace`)은 물려받지 않는다: 물려받은 조각은 다시 세지 않고, 사라진 저장소의 칸만
+  쌓인다.
+- `console-wrap.test.mjs`가 조각마다 예산을 넘지 않는지(마지막 행 하나만큼까지) 세어 보고, `node --jitless`로
+  한 조각을 2,000,000번 도는 빈 반복과 견줘 잰다(중앙값이 1/20 아래). 시간은 다른 일에 흔들려 가장 긴 조각은
+  보지 않는다: 조각의 크기는 세어 본 예산이 막는다.
+- 넓은 글자는 `replace`로 지우고 줄어든 길이로 센다. QuickJS(wasm)에서 넓은 글자가 섞인 줄 약 12만 자의
+  칸 세기가 글자를 하나씩 볼 때 12 ms, `replace`로 2 ms였다. 전역 `match`는 맞은 글자마다 문자열을 만들어
+  더 느리다. 자를 자리는 넘친 칸의 반씩 줄여 찾는다. 공백은 그 조각 범위 안에서만 뒤로 찾는다(`lastSpace`):
+  `lastIndexOf`만 쓰면 공백 없는 긴 줄의 조각마다 줄 처음까지 다시 읽는다.
 
 ### VCS widget과 VCS Operations popup
 

@@ -58,7 +58,8 @@ export const UI_ICONS = {
   // set has no shape for a pane put beside another.
   "beside": own("beside.svg"),
   "new-tab": color("icons/expui/general/openNewTab.svg"),
-  // The Git console's tool strip: Scroll to End and Clear All.
+  // The Git console's tool strip: Soft-Wrap, Scroll to End and Clear All.
+  "soft-wrap": color("icons/expui/general/softWrap.svg"),
   "scroll-end": color("icons/expui/general/scrollDown.svg"),
   "clear": color("icons/expui/general/delete.svg"),
 

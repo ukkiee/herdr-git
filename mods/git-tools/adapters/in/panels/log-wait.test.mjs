@@ -5,12 +5,15 @@
 // drawn as it is before its first search answers, after one that couldn't reach git, and
 // outside a repository; at a zoom; in a narrow column. And which moves are drawn at once,
 // what a folder left keeps, how Collapse All holds while the panel looks, how often a
-// frame reads where it is, and how a panel behind the Git console takes up what came
-// meanwhile. Nothing is read: the timers and tasks it asks for run only when a check calls
-// them. Branches… from the panel is the one scene that runs git, in a repository of its own.
+// frame reads where it is, how a panel behind the Git console takes up what came
+// meanwhile, and where a write goes: a menu picked after the screen moved, a remembered
+// folder before its repository is found again, a button drawn before the screen moved.
+// Nothing is read: the timers and tasks it asks for run only when a check calls them.
+// Branches… from the panel and the VCS widget's read of a remembered folder are the scenes
+// that run git, each in a repository of its own.
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,8 +34,8 @@ const ANY = new Proxy(function () {}, {
 });
 
 // Each element keeps what the checks read: the ids it is given, its min_w and max_w, its
-// size handler, whether it takes a click or a left press (a cover stopping presses takes
-// one), its texts, the input state it draws as an Input, and the elements put in it. A
+// size handler, whether it takes a click (and its handler, which a check can call) or a left
+// press (a cover stopping presses takes one), its press handlers by button, its texts, the input state it draws as an Input, and the elements put in it. A
 // Popover's trigger is put in it; its content is kept apart, as the app draws it only open.
 const nodes = new WeakMap();
 function element() {
@@ -46,8 +49,8 @@ function element() {
       if (k === "min_w") return (w) => { node.min = w; return self; };
       if (k === "max_w") return (w) => { node.max = w; return self; };
       if (k === "on_size_change") return (fn) => { node.size = fn; return self; };
-      if (k === "on_click") return () => { node.click = true; return self; };
-      if (k === "on_mouse_down") return (button) => { if (button === "left") node.press = true; return self; };
+      if (k === "on_click") return (fn) => { node.click = true; node.onClick = fn; return self; };
+      if (k === "on_mouse_down") return (button, fn) => { if (button === "left") node.press = true; (node.downs ??= {})[button] = fn; return self; };
       if (k === "child" || k === "trigger") return (c) => { put(c); return self; };
       if (k === "content") return (c) => { if (nodes.has(c)) node.content.push(nodes.get(c)); return self; };
       if (k === "open") return (on) => { node.open = on; return self; };
@@ -169,7 +172,7 @@ function draw(log) {
 }
 // The panel on repository `root`, found for the folder shown, its folder taken up.
 function found(log, root) {
-  log.repo = { git: ANY, root, on: null, folder: root }; log.folder = root; log.read = true; log.notRepo = false;
+  log.repo = { git: ANY, root, on: null, folder: root }; log.folder = root; log.read = true; log.notRepo = false; log.confirmed = true;
   log.context = log.contextKey();
 }
 const has = (seen, list) => list.filter((id) => !seen.has(id));
@@ -791,17 +794,19 @@ for (const [name, kept] of [["main", 4], ["feature/a-branch-name-much-wider-than
 // widget's own read hasn't answered yet; and the widget reads once and never watches the
 // repository, since nothing keeps it to stop a watch. git runs here, held until the popup's
 // pick is in, in a repository stopped on a merge conflict.
-{
-  // The person's own git config and a caller's repository (GIT_DIR, GIT_INDEX_FILE, …) stay out.
-  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
-  for (const name of execFileSync("git", ["rev-parse", "--local-env-vars"], { encoding: "utf8" }).split("\n").filter(Boolean)) delete env[name];
-  const git = (cwd, ...args) => spawnSync("git", args, { cwd, env, encoding: "utf8" });
-  const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject) => {
-    execFile(cmd, args, { cwd, env }, (err, stdout, stderr) => {
-      if (err && typeof err.code !== "number") return reject(err);
-      resolve({ code: err ? err.code : 0, stdout, stderr });
-    });
+// git for the scenes that run it, each in a repository of its own. The person's own git
+// config and a caller's repository (GIT_DIR, GIT_INDEX_FILE, …) stay out.
+const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+for (const name of execFileSync("git", ["rev-parse", "--local-env-vars"], { encoding: "utf8" }).split("\n").filter(Boolean)) delete gitEnv[name];
+const git = (cwd, ...args) => spawnSync("git", args, { cwd, env: gitEnv, encoding: "utf8" });
+const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject) => {
+  execFile(cmd, args, { cwd, env: gitEnv }, (err, stdout, stderr) => {
+    if (err && typeof err.code !== "number") return reject(err);
+    resolve({ code: err ? err.code : 0, stdout, stderr });
   });
+});
+
+{
   const base = realpathSync(mkdtempSync(join(tmpdir(), "git-tools-log-branches-")));
   const repo = join(base, "repo");
   try {
@@ -844,9 +849,10 @@ for (const [name, kept] of [["main", 4], ["feature/a-branch-name-much-wider-than
     const { default: Popup } = await import("../dialogs/view-vcs-popup.js");
     const log = panel({ view: "log", folder: repo });
     log.bus = bus;
-    log.repo = { git: makeGit((...a) => EXEC(...a), null), root: repo, on: null, folder: repo };
+    log.repo = { git: makeGit((...a) => EXEC(...a), null), root: repo, on: null, folder: repo }; log.confirmed = true;
+    log.context = log.contextKey();
     log.widget.repo = { root: repo, on: "vps" };
-    VCS_ACTIONS.branches.run(log, run, { kind: "log" });
+    VCS_ACTIONS.branches.run(log, run, { kind: "log", shown: log.repo });
     const shown = opened.find((o) => o.props?.view === "vcs-popup")?.props;
     assert.deepEqual([shown?.root, shown?.on], [repo, null], "the popup is on this computer's repository");
 
@@ -872,6 +878,561 @@ for (const [name, kept] of [["main", 4], ["feature/a-branch-name-much-wider-than
   } finally {
     EXEC = never; WATCH = never; OVERLAY = () => {};
     rmSync(base, { recursive: true, force: true });
+  }
+}
+
+// Where a write goes. A pick from a menu or a popup, a click on a toolbar button and a command
+// act only while the screen still follows the repository the menu or popup was opened on, the
+// button drawn on, the command sent to: the VCS widget's branch menu picked after the widget
+// moved to /b (the focus moved without a click) does nothing there. Nor while the focus has
+// moved and the screen hasn't taken the move up yet. And what a screen recalls of a folder
+// writes nothing until the screen has found that folder's repository again: the folder may
+// hold a repository of its own by now (git init, a submodule). The write locks the screens ask
+// for (setBusy) and the dialogs they open are what counts; none is given a lock, so nothing
+// runs past it.
+{
+  const waits = new Map();
+  const bus = { id: "log-1", wait: (key) => new Promise((go) => waits.set(key, go)), answer: (key, value) => waits.get(key)?.(value) };
+  let tasks = [];
+  const run = new Proxy({}, { get: (_t, k) => (k === "spawn" ? (fn) => { tasks.push(fn(run)); return ANY; } : k === "timer" ? TIMER : k === "notify" ? () => {} : k === "then" ? undefined : ANY) });
+  const settle = async () => { while (tasks.length) { const now = tasks; tasks = []; await Promise.all(now); } };
+  const opened = [];
+  OVERLAY = (o) => { opened.push(o); };
+  const menuOf = () => opened.findLast((o) => o.props?.view === "menu")?.props;
+  const dialogsOf = (view) => opened.filter((o) => o.props?.view === view && o.props.root).map((o) => o.props.root);
+  // The roots a screen asks the write lock for.
+  const locks = (log) => {
+    const roots = [];
+    log.setBusy = (work, _cx, repo = log.repo) => { if (work) roots.push(repo?.root ?? null); return false; };
+    return roots;
+  };
+  const panelOn = () => { const log = panel({ view: "log" }); log.bus = bus; return log; };
+
+  try {
+    // The VCS widget's branch menu (its popup's branch row), opened on /a.
+    const B = { name: "feature", scope: "local", current: false, from: "refs/heads/feature", upstream: null, gone: false };
+    for (const [id, what] of [["branch.checkout", "lock"], ["branch.delete", "lock"], ["branch.newFrom", "branch-new"], ["branch.push", "push"]]) {
+      for (const moved of [false, true]) {
+        const log = panelOn(), roots = locks(log);
+        log.fixed = { folder: "/a", on: null };
+        widgetOn(log, log.contextKey(), "main");
+        opened.length = 0;
+        log.widget.branchMenu(B, run);
+        const menu = menuOf();
+        assert.ok(menu?.items.some((it) => it.value === id && !it.disabled), `${id} is in the widget's branch menu`);
+        if (moved) { log.fixed = { folder: "/b", on: null }; widgetOn(log, log.contextKey(), "main"); }
+        opened.length = 0;
+        bus.answer(menu.key, id);
+        await settle();
+        const acted = what === "lock" ? roots : dialogsOf(what);
+        assert.deepEqual(acted, moved ? [] : ["/a"], `the widget's ${id} ${moved ? "picked once it follows /b: nothing, on /b or /a" : "picked on /a: on /a"}`);
+      }
+    }
+
+    // The Log panel back on /repo/sub, remembered in /repo: from another repository (/b) it
+    // recalls /repo's view, from /repo it keeps what it shows. Until the search after the stay
+    // answers, a checkout from the Branch tree's menu, Fetch and the VCS Operations popup's
+    // items write nothing and open nothing. The search then finds /repo again (the same picks
+    // write there), or /repo/sub on its own (the menu opened on /repo does nothing; Fetch,
+    // pressed after, fetches /repo/sub).
+    const { VCS_ACTIONS } = await import("../dialogs/view-vcs-ops.js");
+    // Picked from the popup opened on the panel's repository (shown).
+    const vcsOps = (log) => { for (const id of ["fetch", "push", "newBranch", "branches", "resetHead", "merge"]) VCS_ACTIONS[id].run(log, run, { kind: "log", shown: log.repo }); };
+    const TREE = { ok: true, head: { branch: "main" }, local: [{ name: "feature/new" }, { name: "main" }], remote: [], tags: [] };
+    const backOn = (from) => {
+      const log = panelOn(), roots = locks(log);
+      log.list.keep = () => ({ commits: [COMMIT] }); log.list.restore = () => {};
+      const go = (folder) => { log.fixed = { folder, on: null }; log.refresh(cx); };
+      // The panel on `root` with its Branch tree read, as after a search and its reads.
+      const shows = (root) => { found(log, root); log.branches.reload(cx); log.branches.took(TREE); log.branches.read = true; log.branches.build(); };
+      log.fixed = { folder: "/repo/sub", on: null };
+      shows("/repo");
+      go(from);
+      shows(from);
+      go("/repo/sub");
+      assert.equal(log.repo?.root, "/repo", `${from} → /repo/sub: /repo's view shows at once`);
+      return { log, roots };
+    };
+    // The commands a script or a key sends that write, as their menu items do.
+    const COMMANDS = ["log-fetch", "branches-fetch", "branches-checkout", "branches-delete", "branches-new", "branches-new-from", "details-checkout-revision", "details-new-branch"];
+    const commands = (log) => {
+      // The Branch tree read (a search's own reload clears it), its cursor on feature/new.
+      log.branches.reload(cx); log.branches.took(TREE); log.branches.read = true; log.branches.build();
+      log.branches.cursor = "local:feature/new"; log.selected = COMMIT;
+      for (const name of COMMANDS) log.command(name, run);
+      tasks = []; // New Branch waits for an answer that never comes
+    };
+    const branchMenu = (log) => {
+      opened.length = 0;
+      log.branches.menu(log.branches.rows.row(log.branches.at("local:feature/new")), run);
+      return menuOf();
+    };
+    for (const from of ["/b", "/repo"]) {
+      const { log, roots } = backOn(from);
+      const menu = branchMenu(log);
+      bus.answer(menu.key, "branch.checkout");
+      await settle();
+      log.run("log.fetch", null, run);
+      opened.length = 0;
+      vcsOps(log);
+      tasks = []; // Branches…'s popup waits for a pick that never comes
+      commands(log);
+      assert.deepEqual(roots, [], `${from} → /repo/sub, the search not answered yet: a checkout from the Branch tree's menu, Fetch, the VCS Operations popup's and the commands write nothing`);
+      assert.deepEqual(opened.map((o) => o.props?.view), [], `${from} → /repo/sub, the search not answered yet: the VCS Operations popup's items and the commands open nothing`);
+    }
+    for (const from of ["/b", "/repo"]) {
+      for (const root of ["/repo", "/repo/sub"]) {
+        const { log, roots } = backOn(from);
+        const menu = branchMenu(log);
+        // The search after the stay: git says `root`. The panel's other reads never answer.
+        EXEC = (_cmd, args) => (args.includes("--show-toplevel") ? Promise.resolve({ code: 0, stdout: `${root}\n`, stderr: "" }) : never());
+        log.stay = { moved() {}, hold: () => false, late: () => false };
+        const searching = [];
+        const search = new Proxy({}, { get: (_t, k) => (k === "spawn" ? (fn) => { searching.push(fn(search)); } : cx[k]) });
+        log.refresh(search);
+        await searching[0];
+        EXEC = never;
+        assert.equal(log.repo?.root, root, `${from} → /repo/sub: the search finds ${root}`);
+        bus.answer(menu.key, "branch.checkout");
+        await settle();
+        log.run("log.fetch", null, run);
+        if (from === "/b") {
+          opened.length = 0;
+          const before = roots.length;
+          vcsOps(log);
+          tasks = []; // Branches…'s popup waits for a pick that never comes
+          assert.deepEqual(opened.map((o) => `${o.props?.view} ${o.props?.root}`).sort(), ["branch-new", "push", "reset-head", "merge", "vcs-popup"].map((v) => `${v} ${root}`).sort(), `found in ${root}: the VCS Operations popup's items open on it`);
+          assert.deepEqual(roots.splice(before), [root], `found in ${root}: the VCS Operations popup's Fetch fetches it`);
+          opened.length = 0;
+          commands(log);
+          assert.deepEqual(roots.splice(before), [root, root, root, root, root], `found in ${root}: Fetch (two), checkout, delete and the commit's checkout commands write to it`);
+          assert.deepEqual(dialogsOf("branch-new"), [root, root, root], `found in ${root}: the New Branch commands open on it`);
+        }
+        assert.deepEqual(roots, root === "/repo" ? ["/repo", "/repo"] : ["/repo/sub"], `${from} → /repo/sub found in ${root}: ${root === "/repo" ? "the checkout picked and Fetch write to /repo" : "the checkout picked from the menu opened on /repo does nothing; Fetch fetches /repo/sub"}`);
+      }
+    }
+
+    // The focus moved from /a to /b and the panel hasn't taken the move up yet (it does in a
+    // timer): Fetch, its command and the VCS widget's ≫, Skip and ■ do nothing, on /a or /b.
+    {
+      const OP = { ok: true, kind: "rebase", canSkip: true, conflicts: [] };
+      const log = panelOn(), roots = locks(log), w = log.widget;
+      log.fixed = { folder: "/a", on: null };
+      found(log, "/a");
+      widgetOn(log, log.contextKey(), "main");
+      w.read = true; w.recalled = false; w.op = OP;
+      log.fixed = { folder: "/b", on: null };
+      opened.length = 0;
+      log.run("log.fetch", null, run);
+      log.command("log-fetch", run);
+      w.goOn(run, OP);
+      w.skip(run, OP);
+      w.abort(run, OP);
+      tasks = []; // a question asked would wait here for an answer
+      assert.deepEqual(roots, [], "the focus on /b, the move not taken up: Fetch, its command, ≫, Skip and ■ write nothing");
+      assert.deepEqual(opened.map((o) => o.props?.mode), [], "the focus on /b, the move not taken up: ■ asks nothing");
+      log.fixed = { folder: "/a", on: null };
+      log.run("log.fetch", null, run);
+      w.skip(run, OP);
+      assert.deepEqual(roots, ["/a", "/a"], "back on /a before the move was taken up: Fetch and Skip write there");
+    }
+
+    // The VCS widget's ≫ and ■ drawn on /a, pressed once the widget has moved to /b and read a
+    // rebase there, before the next frame: ≫ writes nothing and opens no Conflicts dialog, ■
+    // asks nothing. Drawn and pressed on /a, they act there.
+    {
+      const OP = { ok: true, kind: "rebase", canSkip: true, conflicts: [] };
+      for (const op of [OP, { ...OP, conflicts: ["a.txt"] }]) {
+        for (const moved of [true, false]) {
+          const log = panelOn(), roots = locks(log), w = log.widget;
+          const on = (folder) => { log.fixed = { folder, on: null }; widgetOn(log, log.contextKey(), "main"); w.read = true; w.recalled = false; w.op = op; };
+          on("/a");
+          const clicks = new Map();
+          const walk = (node) => { if (node.onClick) for (const id of node.ids) clicks.set(id.split("~")[0], node.onClick); node.kids.forEach(walk); node.content.forEach(walk); };
+          walk(nodes.get(w.render(cx)));
+          assert.ok(clicks.has("vcs-widget-next") && clicks.has("vcs-widget-stop"), `the widget draws ≫ and ■ (${[...clicks.keys()].join(" ")})`);
+          if (moved) on("/b");
+          opened.length = 0;
+          clicks.get("vcs-widget-next")({}, run);
+          clicks.get("vcs-widget-stop")({}, run);
+          tasks = []; // a question asked would wait here for an answer
+          const acted = [...roots, ...opened.map((o) => `${o.props?.view ?? ""} ${o.props?.root ?? o.props?.mode ?? ""}`.trim())];
+          const what = `≫ ${op.conflicts.length ? "(a file in conflict) " : ""}and ■ drawn on /a`;
+          if (moved) assert.deepEqual(acted, [], `${what}, pressed once the widget follows /b: nothing, on /b or /a`);
+          else assert.ok(acted.length === 2 && !acted.some((a) => a.includes("/b")), `${what}, pressed there: they act on /a (${acted.join(", ")})`);
+        }
+      }
+    }
+
+    // The search back on /repo/sub answers while the focus is away on /b for a moment, and the
+    // focus comes back before the panel takes the move up: the answer is dropped and the view
+    // stays unconfirmed. The next poll looks for the repository again: Fetch then fetches.
+    {
+      const { log, roots } = backOn("/b");
+      log.stay = { moved() {}, hold: () => false, late: () => false };
+      const root = (args) => args.includes("--show-toplevel");
+      let answer = null;
+      EXEC = (_cmd, args) => (root(args) ? new Promise((go) => { answer = () => go({ code: 0, stdout: "/repo\n", stderr: "" }); }) : never());
+      const searching = [];
+      const search = new Proxy({}, { get: (_t, k) => (k === "spawn" ? (fn) => { searching.push(fn(search)); } : cx[k]) });
+      log.refresh(search);
+      for (let i = 0; i < 100 && !answer; i++) await new Promise((go) => setTimeout(go, 0));
+      log.fixed = { folder: "/b", on: null };
+      answer();
+      await searching.shift();
+      log.fixed = { folder: "/repo/sub", on: null };
+      assert.equal(log.writeRepo(), null, "the answer that came while the focus was on /b is dropped: nothing confirmed yet");
+      EXEC = (_cmd, args) => (root(args) ? Promise.resolve({ code: 0, stdout: "/repo\n", stderr: "" }) : never());
+      log.poll(search);
+      await Promise.race([Promise.allSettled(searching), new Promise((go) => setTimeout(go, 300))]);
+      EXEC = never;
+      assert.equal(log.writeRepo()?.root, "/repo", "the next poll looks for the repository again: the panel writes to it");
+      log.run("log.fetch", null, run);
+      tasks = [];
+      assert.deepEqual(roots, ["/repo"], "found again by the poll: Fetch fetches /repo");
+    }
+
+    // The toolbars drawn on /repo, a button clicked once the search has found /repo/sub on its
+    // own: the Branch tree's New Branch, Delete, Fetch and Favorite, the Log's Fetch and the
+    // commit details' Revert Selected Changes do nothing, on /repo/sub or /repo. The same click
+    // on /repo writes there.
+    {
+      const BUTTONS = ["log-branch-new", "log-branch-delete", "log-branch-fetch", "log-branch-favorite", "log-fetch", "log-detail-revert"];
+      const drawnOnRepo = () => {
+        const log = panelOn(), roots = locks(log);
+        log.fixed = { folder: "/repo/sub", on: null };
+        found(log, "/repo");
+        log.branches.reload(cx); log.branches.took(TREE); log.branches.read = true; log.branches.build();
+        log.branches.cursor = "local:feature/new";
+        // The commit's details read, the cursor on its one file.
+        log.selected = COMMIT;
+        log.details.commit = COMMIT;
+        log.details.info = { ok: true, hash: COMMIT.hash, message: COMMIT.subject, files: [{ path: "a.txt", status: "M" }] }; log.details.build(); log.details.describe();
+        log.details.cursor = log.details.rows[0]?.key ?? null;
+        const clicks = new Map();
+        const walk = (node) => { if (node.onClick) for (const id of node.ids) clicks.set(id, node.onClick); node.kids.forEach(walk); node.content.forEach(walk); };
+        walk(nodes.get(log.render(cx)));
+        walk(nodes.get(log.details.render(cx)));
+        assert.deepEqual(BUTTONS.filter((id) => !clicks.has(id)), [], `the toolbars drawn on /repo take clicks (${[...clicks.keys()].join(" ")})`);
+        return { log, roots, clicks };
+      };
+      for (const moved of [true, false]) {
+        const { log, roots, clicks } = drawnOnRepo();
+        if (moved) found(log, "/repo/sub");
+        const prefs = log.branches.prefs;
+        opened.length = 0;
+        for (const id of BUTTONS) clicks.get(id)({}, run);
+        const spawned = tasks.length;
+        tasks = []; // what a click waits on (a question, a read) never answers
+        const acted = [...roots, ...opened.map((o) => `${o.props?.view} ${o.props?.root ?? ""}`.trim())];
+        if (moved) {
+          assert.deepEqual(acted, [], "drawn on /repo, clicked once /repo/sub is found on its own: the toolbars' buttons write nothing and open nothing");
+          assert.ok(log.branches.prefs === prefs && spawned === 0, "drawn on /repo, clicked once /repo/sub is found on its own: Favorite marks nothing");
+        } else {
+          assert.ok(acted.length && roots.every((r) => r === "/repo"), `drawn and clicked on /repo: the buttons act there (${acted.join(", ")})`);
+          assert.notEqual(log.branches.prefs, prefs, "drawn and clicked on /repo: Favorite marks the branch");
+        }
+      }
+    }
+
+    // The VCS Operations popup opened on /a, its pick made once the panel has moved to /b and
+    // found it: Fetch, and Patch ▸ (picked on /a) then Apply Patch…, do nothing, on /b or /a.
+    // The same picks on /a act there.
+    {
+      const { vcsOpsCommand } = await import("../dialogs/view-vcs-ops.js");
+      LAYOUT = { id: "git-log", children: [] };
+      EXEC = () => Promise.resolve({ code: 0, stdout: "", stderr: "" }); // no stash: Unstash is off
+      const popup = async () => {
+        for (let i = 0; i < 100 && !opened.some((o) => o.props?.view === "vcs-ops"); i++) await new Promise((go) => setTimeout(go, 0));
+        const o = opened.findLast((o) => o.props?.view === "vcs-ops");
+        opened.length = 0;
+        return o?.props;
+      };
+      try {
+        for (const moved of [true, false]) {
+          const log = panelOn(), roots = locks(log);
+          log.fixed = { folder: "/a", on: null };
+          found(log, "/a");
+          opened.length = 0;
+          vcsOpsCommand(log, "log", run);
+          let top = await popup();
+          assert.ok(top?.items.some((it) => it.id === "fetch"), "the VCS Operations popup opens on /a");
+          if (moved) { log.fixed = { folder: "/b", on: null }; found(log, "/b"); }
+          bus.answer(top.key, { id: "fetch" });
+          await settle();
+          if (moved) { log.fixed = { folder: "/a", on: null }; found(log, "/a"); }
+          vcsOpsCommand(log, "log", run);
+          top = await popup();
+          bus.answer(top.key, { id: "patch" });
+          const group = await popup();
+          assert.equal(group?.group, "patch", "Patch ▸ opens its list");
+          if (moved) { log.fixed = { folder: "/b", on: null }; found(log, "/b"); }
+          bus.answer(group.key, { id: "applyPatch" });
+          await settle();
+          const acted = [...roots, ...opened.map((o) => `${o.props?.view} ${o.props?.root}`)];
+          assert.deepEqual(acted, moved ? [] : ["/a", "apply-patch /a"], moved ? "opened on /a, picked once the panel has found /b: Fetch and Apply Patch… do nothing" : "opened and picked on /a: Fetch and Apply Patch… act on /a");
+        }
+      } finally {
+        LAYOUT = null; EXEC = never;
+      }
+    }
+
+    // The VCS Operations popup opened on the Commit panel's /a, Rollback picked once the panel
+    // shows /b: no Rollback dialog opens. Picked on /a, it opens there.
+    for (const moved of [true, false]) {
+      const asked = [];
+      const commit = { repo: { root: moved ? "/b" : "/a", on: null }, writeBlock: () => null, rollback: (files) => asked.push(files ?? "all") };
+      VCS_ACTIONS.rollback.run(commit, run, { kind: "commit", shown: { root: "/a", on: null } });
+      assert.deepEqual(asked, moved ? [] : ["all"], moved ? "Rollback picked from the popup opened on /a once the Commit panel shows /b: no dialog" : "Rollback picked on /a: its dialog opens");
+    }
+
+    // A command that writes, sent while the panel shows a remembered folder (the panel that
+    // follows the focus reads first whether the repository takes scripts): the search finds
+    // the same repository before that read answers. Nothing, as an item picked when the command
+    // came would do. Sent after, it fetches.
+    {
+      const { log, roots } = backOn("/b");
+      const at = log.fixed;
+      log.fixed = null; log.where = () => at;
+      let allow = null;
+      log.repo.git = { read: () => new Promise((go) => { allow = go; }) };
+      log.command("log-fetch", run);
+      log.confirmed = true;
+      allow?.({ ok: true, out: "true\n" });
+      await settle();
+      assert.deepEqual(roots, [], "a command sent on the remembered view, the same repository found before the script setting is read: nothing");
+      allow = null;
+      log.command("log-fetch", run);
+      allow?.({ ok: true, out: "true\n" });
+      await settle();
+      assert.deepEqual(roots, ["/repo"], "the command sent once the search answered: it fetches");
+    }
+
+    // The Branch tree's star on a remembered folder's view, or drawn on /repo and clicked once
+    // /repo/sub is found on its own: the branch is marked nowhere (the mark is the repository's
+    // setting), neither in the tree nor in git.
+    {
+      const star = (log, shown) => {
+        log.branches.reload(cx); log.branches.took(TREE); log.branches.read = true; log.branches.build();
+        log.branches.cursor = "local:feature/new";
+        const prefs = log.branches.prefs;
+        log.branches.toggleFavorite(log.branches.target(log.branches.cursorRow()), run, shown);
+        const spawned = tasks.length;
+        tasks = [];
+        return log.branches.prefs === prefs && spawned === 0;
+      };
+      const { log } = backOn("/b");
+      assert.ok(star(log), "the star on /repo's view remembered on /repo/sub: nothing marked");
+      found(log, "/repo");
+      const drawnOn = log.repo;
+      found(log, "/repo/sub");
+      assert.ok(star(log, drawnOn), "the star drawn on /repo, clicked once /repo/sub is found on its own: nothing marked");
+      assert.ok(!star(log), "the star on /repo/sub, found: the branch is marked");
+    }
+
+    // A Branch tree row drawn on /repo, right-clicked or its star clicked once /repo/sub is found
+    // on its own and its tree read, with a branch of the same name: no menu opens and nothing is
+    // marked. Drawn and pressed on /repo, the menu opens and the branch is marked.
+    {
+      const T = new Proxy({}, { get: () => "#808080" });
+      const find = (node, test) => (test(node) ? node : [...node.kids, ...node.content].map((k) => find(k, test)).find(Boolean));
+      for (const moved of [true, false]) {
+        const log = panelOn();
+        const shows = (root) => { log.fixed = { folder: root, on: null }; found(log, root); log.branches.reload(cx); log.branches.took(TREE); log.branches.read = true; log.branches.build(); };
+        shows("/repo");
+        const drawn = nodes.get(log.branches.treeRow(log.branches.at("local:feature/new"), T, null));
+        const right = find(drawn, (n) => n.downs?.right)?.downs.right;
+        const star = find(drawn, (n) => n.ids.some((id) => id.startsWith("log-branch-star-")))?.onClick;
+        assert.ok(right && star, "the row takes a right press and its star a click");
+        if (moved) shows("/repo/sub");
+        const prefs = log.branches.prefs;
+        opened.length = 0;
+        right({}, run);
+        const menu = menuOf();
+        star({}, run);
+        const spawned = tasks.length;
+        tasks = []; // a menu opened waits for its pick
+        if (moved) assert.deepEqual([menu, log.branches.prefs === prefs, spawned], [undefined, true, 0], "drawn on /repo, pressed once /repo/sub is found on its own: no menu, nothing marked");
+        else assert.ok(menu && log.branches.prefs !== prefs, "drawn and pressed on /repo: the menu opens and the branch is marked");
+      }
+    }
+
+    // The Branch tree's menu on /a's current branch, Tracked Branch ▸ picked once the panel has
+    // moved to /b and found it: the tracked branch's menu doesn't open on /b, and nothing is
+    // written there.
+    {
+      const TRACKED = { ok: true, head: { branch: "main" }, local: [{ name: "main", current: true, upstream: "origin/main" }, { name: "other" }], remote: [{ name: "origin/main" }], tags: [] };
+      const log = panelOn(), roots = locks(log);
+      const showsOn = (root) => { log.fixed = { folder: root, on: null }; found(log, root); log.branches.reload(cx); log.branches.took(TRACKED); log.branches.read = true; log.branches.build(); };
+      showsOn("/a");
+      opened.length = 0;
+      log.branches.menu(log.branches.rows.row(log.branches.at("local:main")), run);
+      const menu = menuOf();
+      assert.ok(menu?.items.some((it) => it.value === "branch.trackedBranch" && !it.disabled), "Tracked Branch ▸ is in the current branch's menu");
+      showsOn("/b");
+      opened.length = 0;
+      bus.answer(menu.key, "branch.trackedBranch");
+      const picking = tasks;
+      tasks = [];
+      await Promise.race([Promise.all(picking), new Promise((go) => setTimeout(go, 200))]); // a menu opened waits for its pick
+      tasks = [];
+      assert.deepEqual([menuOf()?.items.length ?? 0, roots], [0, []], "Tracked Branch ▸ picked from the menu opened on /a once /b is found: no menu opens, nothing is written");
+    }
+
+    // The VCS widget back on sub, which it remembers in the repository around it, stopped on a
+    // rebase. Until its read answers, ≫ (Continue) and Skip write nothing and ■ (Abort) asks
+    // nothing, also once git has named that repository again but the rest of the read hasn't
+    // answered. Its read finds the repository around it again: they write there. A merge is in
+    // progress there while ■ asks about the rebase a popup showed: the yes leaves the merge, and
+    // ≫ and Skip passing that rebase leave it too, its conflict resolved. sub
+    // has become a repository of its own while ■ asks: the yes that comes after the read does
+    // nothing.
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "git-tools-write-target-")));
+    const repo = join(base, "repo"), sub = join(repo, "sub");
+    try {
+      git(base, "init", "-q", "-b", "main", repo);
+      git(repo, "config", "user.email", "t@t");
+      git(repo, "config", "user.name", "Test Person");
+      mkdirSync(sub);
+      writeFileSync(join(sub, "a.txt"), "1\n");
+      git(repo, "add", "-A");
+      git(repo, "commit", "-q", "-m", "first");
+      EXEC = realExec;
+      const { makeGit } = await import("../../out/git.js");
+      const REBASE = { ok: true, kind: "rebase", canSkip: true, conflicts: [] };
+      const widgetBack = () => {
+        const log = panelOn(), roots = locks(log), w = log.widget;
+        w.watch = () => {}; // the git folder's watch is not the point here
+        log.fixed = { folder: sub, on: null };
+        w.context = w.contextKey(); w.read = true;
+        w.repo = { git: makeGit((...a) => EXEC(...a), null), root: repo, on: null };
+        w.heads = { ok: true, head: { branch: "main" }, current: { name: "main", ahead: 0, behind: 0 } };
+        w.op = REBASE;
+        log.fixed = { folder: "/b", on: null }; w.refresh(cx);
+        log.fixed = { folder: sub, on: null }; w.refresh(cx);
+        assert.ok(w.recalled && w.repo?.root === repo && w.op?.kind === "rebase", "back on sub: the rebase it remembers shows at once");
+        return { w, roots };
+      };
+      const ask = () => opened.findLast((o) => o.props?.mode === "abort")?.props;
+      const readNow = async (w) => { w.stay = { moved() {}, hold: () => false, late: () => false }; w.refresh(run); await settle(); };
+      {
+        const { w, roots } = widgetBack();
+        w.goOn(run);
+        w.skip(run);
+        opened.length = 0;
+        w.abort(run);
+        assert.equal(ask(), undefined, "back on sub, before the widget's read answers: ■ asks nothing");
+        await settle();
+        assert.deepEqual(roots, [], "back on sub, before the widget's read answers: ≫ and Skip write nothing");
+      }
+      {
+        const { w, roots } = widgetBack();
+        await readNow(w);
+        assert.ok(!w.recalled && w.repo?.root === repo, "the widget's read finds the repository around sub");
+        // That repository is in no rebase: the popup's items pass the operation it showed.
+        w.goOn(run, REBASE);
+        w.skip(run, REBASE);
+        opened.length = 0;
+        w.abort(run, REBASE);
+        bus.answer(ask().key, "abort");
+        await settle();
+        assert.deepEqual(roots, [repo, repo, repo], "found around sub again: ≫, Skip and ■ write there");
+      }
+      {
+        // The widget's read back on sub: git names the repository around it again, but the rest
+        // of the read (the status, with the operation in progress) hasn't answered. What shows is
+        // still the operation remembered: ≫ and Skip write nothing and ■ asks nothing.
+        const { w, roots } = widgetBack();
+        let named = 0;
+        EXEC = (cmd, args, options) => (args.includes("--show-toplevel") ? realExec(cmd, args, options).then((r) => { named++; return r; }) : never());
+        w.stay = { moved() {}, hold: () => false, late: () => false };
+        w.refresh(run);
+        for (let i = 0; i < 200 && !named; i++) await new Promise((go) => setTimeout(go, 5));
+        await new Promise((go) => setTimeout(go, 5));
+        tasks = []; // the rest of the read never answers
+        EXEC = realExec;
+        assert.ok(named, "git answered for the repository around sub");
+        w.goOn(run, REBASE);
+        w.skip(run, REBASE);
+        opened.length = 0;
+        w.abort(run, REBASE);
+        tasks = [];
+        assert.deepEqual([roots, ask()?.kind], [[], undefined], "git names the repository around sub again, the rest of the read not answered: ≫ and Skip write nothing, ■ asks nothing");
+      }
+      {
+        // A merge stopped on a conflict in the repository around sub; the popup's ■ passes the
+        // rebase it showed. The write runs (its lock is given).
+        writeFileSync(join(repo, "b.txt"), "1\n");
+        git(repo, "add", "-A"); git(repo, "commit", "-q", "-m", "b");
+        git(repo, "checkout", "-q", "-b", "other");
+        writeFileSync(join(repo, "b.txt"), "2\n");
+        git(repo, "commit", "-q", "-am", "other");
+        git(repo, "checkout", "-q", "main");
+        writeFileSync(join(repo, "b.txt"), "3\n");
+        git(repo, "commit", "-q", "-am", "main");
+        git(repo, "merge", "-q", "other");
+        const merging = () => git(repo, "rev-parse", "-q", "--verify", "MERGE_HEAD").status === 0;
+        assert.ok(merging(), "the merge stopped on a conflict");
+        const { w } = widgetBack();
+        await readNow(w);
+        w.host.setBusy = () => true;
+        opened.length = 0;
+        w.abort(run, REBASE);
+        assert.equal(ask()?.kind, "rebase", "■ asks about the rebase the popup showed");
+        bus.answer(ask().key, "abort");
+        await settle();
+        assert.ok(merging(), "■ asked about a rebase and answered yes in a merge: the merge is left");
+        // The conflict resolved and staged: ≫ and Skip passing the rebase shown leave the merge
+        // as it is (no merge commit).
+        writeFileSync(join(repo, "b.txt"), "4\n");
+        git(repo, "add", "b.txt");
+        w.goOn(run, REBASE);
+        w.skip(run, REBASE);
+        await settle();
+        assert.ok(merging(), "≫ and Skip on the rebase shown, in a merge ready to commit: the merge is left");
+        git(repo, "merge", "--abort");
+      }
+      {
+        const { w, roots } = widgetBack();
+        await readNow(w);
+        opened.length = 0;
+        w.abort(run, REBASE);
+        assert.equal(ask()?.kind, "rebase", "■ asks about the rebase the popup showed");
+        const asking = tasks;
+        tasks = [];
+        git(sub, "init", "-q");
+        // Away and back: the read after it finds sub on its own.
+        w.host.fixed = { folder: "/b", on: null }; w.refresh(cx);
+        w.host.fixed = { folder: sub, on: null };
+        await readNow(w);
+        assert.equal(w.repo?.root, sub, "the widget's read finds sub on its own");
+        bus.answer(ask().key, "abort");
+        await Promise.all(asking);
+        await settle();
+        assert.deepEqual(roots, [], "■ asked on the rebase shown and answered after sub was found on its own: nothing written");
+      }
+      {
+        // sub, a repository of its own now: git names it, not the one recalled. ≫ and Skip
+        // write nothing until the rest of the read answers.
+        const { w, roots } = widgetBack();
+        let named = 0;
+        EXEC = (cmd, args, options) => (args.includes("--show-toplevel") ? realExec(cmd, args, options).then((r) => { named++; return r; }) : never());
+        w.stay = { moved() {}, hold: () => false, late: () => false };
+        w.refresh(run);
+        for (let i = 0; i < 200 && !named; i++) await new Promise((go) => setTimeout(go, 5));
+        await new Promise((go) => setTimeout(go, 5));
+        tasks = []; // the rest of the read never answers
+        EXEC = realExec;
+        assert.ok(named, "git answered for sub's repository");
+        w.goOn(run, REBASE);
+        w.skip(run, REBASE);
+        assert.deepEqual(roots, [], "git names sub on its own, the rest of the read not answered: ≫ and Skip write nothing");
+      }
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  } finally {
+    EXEC = never; OVERLAY = () => {};
   }
 }
 

@@ -325,9 +325,21 @@ submodule. With a commit picked the move lets go of it and the columns' skeleton
 once. When the search finds a repository the panel remembers from another of its folders,
 that view shows at once, with the commits picked there; Expand All or Collapse All pressed
 while the panel looked stays over the folding remembered. On
-Windows, `\` and `/` are the same there and case doesn't count. The VCS widget in the
-toolbar finds and remembers a repository of its own, and its writes go to the one it
-shows.
+Windows, `\` and `/` are the same there and case doesn't count. After a move to a
+remembered folder, whether it keeps what is shown or brings back the folder's view, the
+panel writes nothing there until the search answers: a write item of a menu or a toolbar
+(Checkout, Fetch, Cherry-Pick…) and a command that writes (from a script or a key) do
+nothing, while reads and dialogs that show their repository and ask (Push…) work. The
+folder may hold a repository of its own by now (git init, a submodule). The same holds
+while the focus has moved and the panel hasn't taken the move up yet. A menu's pick acts
+only on the repository the menu was opened on, a toolbar button's click, and a Branch tree
+row's star or right-click menu, only on the one it was drawn on: once the panel shows
+another, nothing (the menu doesn't open, nor does Tracked Branch ▸). A search that answers
+while the focus is away for a moment is dropped; when the focus comes back before the panel
+takes the move up, the next poll looks for the repository again (a check only), and writes
+work from then on. The VCS
+widget in the toolbar finds and remembers a repository of its own, and its writes go to
+the one it has found.
 
 **Branch tree** (12.5px text):
 
@@ -780,7 +792,12 @@ dialog's own (`openDialog` in its file).
   first answer (read once the folder has stayed the focused one 500 ms), except for the 8
   folders it last left: those show what they showed
   (branch, ↓ ↑, operation) at once at their own width, and the read that follows
-  changes only what moved since. When the kept width is that 4px (the last folder wasn't a
+  changes only what moved since. Until that whole read answers (git's root for the folder,
+  then the status with the operation in progress) the widget writes nothing there: ≫, Skip
+  and the popup's picks do nothing and ■ asks nothing, also once git has named the same
+  repository again, since the operation shown is still the one remembered. The folder may
+  hold a repository of its own by now. Nor while the focus has moved and the widget hasn't
+  taken the move up yet. ≫ and ■ act on the repository they were drawn on. When the kept width is that 4px (the last folder wasn't a
   repository), the bar doesn't show until the read answers: the block is resized once,
   to the answer, rather than widened for the bar and again for the widget.
   Click: a 380×520 popup 2px below the widget (a click while it is open only closes it),
@@ -803,7 +820,9 @@ dialog's own (`openDialog` in its file).
   repository (the Git button is in the window's top bar, or the widget still follows the
   folder just left, the same path on another machine too), the items join once the popup's
   read answers; the widget made for that pick reads the repository once and doesn't watch it.
-  A pick made after the widget has moved to another repository does nothing. A Recent row
+  A pick made after the widget has moved to another repository does nothing, from the
+  popup or from a branch's menu, and so does ■'s yes. ≫, Skip and ■'s yes act only on the
+  operation shown: another one in progress by then (started from a terminal) is left as it is. A Recent row
   shows the branch it tracks on its right (11px `dim`), none when that branch is gone from
   the remote. Local and Remote read favorites (★) first, then the current branch, then by
   name.
@@ -814,7 +833,11 @@ dialog's own (`openDialog` in its file).
   Changes ▸ (Stash Changes…, Unstash Changes…, Rollback…) │ Manage Remotes…, Git
   Console, the first ten numbered 1–9, 0. Rollback… shows only when the Commit panel owns
   the popup; Branches… opens the VCS widget popup. An item without a handler
-  (`VCS_ACTIONS` in `view-vcs-ops.js`) wouldn't show; every item has one.
+  (`VCS_ACTIONS` in `view-vcs-ops.js`) wouldn't show; every item has one. When the Log
+  panel owns the popup, its items that act on the repository do nothing after a move until
+  the panel's search answers (see the Log panel's moves). An item picked, from the top list
+  or a group's (Patch ▸, and Uncommitted Changes ▸ Rollback…), acts only on the repository
+  the popup was opened on: once the panel that owns it follows another one, nothing.
 - **Create Patch** (600×560): the local changes as a checkbox tree (checked as in the
   Commit panel when it owns the popup, all of them when the Log panel does), the counts
   (`N modified`, `N added`, …), `Commit Message` (the Commit panel's draft), Cancel and
@@ -2233,8 +2256,8 @@ repositories):
 | `graph.js` | `layoutGraph(commits, carry)`, `graphWindow({ widest, listWidth, others, left })` → `{ room, left, max }`, `indexSegments(segments)`, `segmentsIn(index, from, to)`, `fitLabels(labels, room, { char, pad, gap, most })` → `{ shown, rest }` (`rest` 0 when not even `+N` fits), `reachableFrom(commits, start, { firstParent, through })` → Set (the hashes `start` reaches by the lines the graph draws), `collapseLinear(commits, { firstParent, through })` (the commits shown with linear branches folded: one parent, one child and no Ref label is left out), `longEdges(rows, { long, part })` → Map (with long edges off, where a line of `long` rows or more is cut and an arrow marks each cut) |
 | `tree.js` | `buildRows(items, { grouped, collapsed, compact })`, `folderKeys`, `parentIndex`, `checkState`, `toggleIncluded`, `keepIncluded` |
 | `bus.js` | `KEEP`, `latest`, `era`, `append`, `take`, `post`, `makeCopy` |
-| `lock.js` | `BEAT`, `STALE`, `lockKey`, `sameRepo(a, b)` (same machine and root; false when either has no root), `repoName(root)` (the root's last folder name), `makeLocks` |
-| `git-operation.js` | `readOperation`, `runOperation(git, root, { type, … })` (merge, rebase, checkout-rebase, cherry-pick, revert), `continueOperation`, `abortOperation`, `skipOperation`, `settle` → `outcome` `done` · `stopped` · `empty` · `refused` · `failed`, `MERGE_OPTIONS`, `REBASE_OPTIONS` (the options the Merge and Rebase dialogs offer, as git spells them), `requestProblem(request)` (the refusal `runOperation` would give before running anything, or null), `operationName(op, { step })` → `{ key, args }` ("Merging main", for the VCS widget and the Commit panel), `authorOf(lines)` (a rebase's `author-script` lines → its `GIT_AUTHOR_*` values), `conflictsLeft(n)` (the refusal while n files are in conflict) |
+| `lock.js` | `BEAT`, `STALE`, `lockKey`, `sameRepo(a, b)` (same machine and root; false when either has no root), `writeTarget(screen, shown)` (where a write asked on `shown` goes: the screen's `writeRepo()`, the repository it has found for the folder the focus is on, when that is `shown`; else null), `repoName(root)` (the root's last folder name), `makeLocks` |
+| `git-operation.js` | `readOperation`, `runOperation(git, root, { type, … })` (merge, rebase, checkout-rebase, cherry-pick, revert), `continueOperation(git, root, { kind, … })`, `abortOperation(git, root, { kind })`, `skipOperation(git, root, { kind })` (with `kind`, only that operation: another one in progress is refused quietly), `settle` → `outcome` `done` · `stopped` · `empty` · `refused` · `failed`, `MERGE_OPTIONS`, `REBASE_OPTIONS` (the options the Merge and Rebase dialogs offer, as git spells them), `requestProblem(request)` (the refusal `runOperation` would give before running anything, or null), `operationName(op, { step })` → `{ key, args }` ("Merging main", for the VCS widget and the Commit panel), `authorOf(lines)` (a rebase's `author-script` lines → its `GIT_AUTHOR_*` values), `conflictsLeft(n)` (the refusal while n files are in conflict) |
 | `pick-notes.js` | `pickNotes(type, commits, r)` → `[{ title, body, level }]` (the notifications a Cherry-Pick or Revert Commit ends with), `commitsOf(request)` → `[{ hash, subject }]`, `noteText(t, note)` |
 | `git-conflict.js`, `merge-chunks.js` | the three versions, accepting a side, saving a result, undoing a resolution, resolving simple conflicts; the chunks, decisions and result text |
 | `conflicts-model.js`, `merge-revisions-model.js` | what the two conflict dialogs show and allow |
@@ -3254,6 +3277,13 @@ in English.
   it may have moved to another repository since its last read.
 - Write commands also respect the write lock: a scripted `branches-checkout` while a
   commit runs does nothing, like the button.
+- A Log panel command that writes, or opens a dialog that writes (`log-fetch`,
+  `branches-fetch`, `branches-checkout`, `branches-delete`, `branches-new`,
+  `branches-new-from`, `details-checkout-revision`, `details-new-branch`), does what its
+  menu item does after a move: nothing until the panel's search answers. It is checked when
+  it arrives and again when it runs, so one that arrived before the search answered does
+  nothing even if the search answers while the panel reads whether the repository takes
+  scripts. `log-restore-branch` goes to the repository the branch was deleted from.
 - A hidden copy gets no commands. `cmd-k` therefore can't be a mod command: no single
   app command selects a stack child and shows its hidden parent
   (`layout.show {id: "changes"}` answers ok and changes nothing while `panel` is hidden),

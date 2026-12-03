@@ -22,6 +22,18 @@ export const lockKey = ({ on = null, root } = {}) => JSON.stringify([on ?? null,
 // A missing side (no repository, no root) is never the same as anything.
 export const sameRepo = (a, b) => Boolean(a?.root && b?.root) && lockKey(a) === lockKey(b);
 
+// writeTarget(screen, shown) → the repository a write the person asked for goes to: the
+// screen's own once it has found it for the folder it follows (screen.writeRepo()), and only
+// while that is still `shown`, the { root, on } the screen showed when they asked (the menu
+// or popup opened on it; for a button, the screen's repository then). Else null, and
+// nothing is written: the screen follows another repository now, or shows what it recalled
+// of a folder whose repository it hasn't found again yet. That folder may hold a repository
+// of its own by now (git init, a submodule).
+export function writeTarget(screen, shown = screen.repo) {
+  const now = screen.writeRepo();
+  return sameRepo(now, shown) ? now : null;
+}
+
 // The repository's folder name (the root's last part), put before a failure that comes
 // from a repository the panel no longer shows.
 export function repoName(root) {

@@ -24,14 +24,14 @@ function askRef(bus, lang) {
 // The popup's item (view-vcs-popup.js POPUP_ACTIONS): asks, then checks out as the
 // widget's write; a name nothing has comes back as its failure notification.
 export function checkoutRefFrom(widget, cx) {
-  const host = widget.host;
-  if (!widget.repo) return;
+  const host = widget.host, shown = widget.repo;
+  if (!shown) return;
   cx.spawn(async (cx) => {
     const text = String((await askRef(host.bus, host.lang)) ?? "").trim();
-    if (!text || !widget.repo) return;
+    if (!text) return;
     // Local changes in the way open the Smart dialog, as a branch's checkout does.
     const smart = (repo) => (hash) => smartCheckoutRevision(repo, hash, { owner: host.bus.id, lang: host.lang, who: widget.who });
-    widget.write({ key: "log.checkingOut" }, (repo) => checkoutRef(repo.git, repo.root, text, { run: smart(repo) }), cx);
+    widget.write({ key: "log.checkingOut" }, (repo) => checkoutRef(repo.git, repo.root, text, { run: smart(repo) }), cx, shown);
     cx.notify();
   });
 }

@@ -1545,7 +1545,11 @@ The rules and their reasons are in `docs/design.md` (section 4); what a person s
   `notify`, its omitted line in the language of the screen that made it; the lint stops an
   import of Herdr's `notify` elsewhere), and the few texts drawn outside them (the Push
   dialog's file read error, the Log panel filters' read errors, the Restore and Deleted
-  Branches lists' read errors). A failure is made ready once, when it comes in, and kept
+  Branches lists' read errors). The Push dialog hides its plan's remote (an upstream can be
+  a URL instead of a remote's name) and the plan's error once, when the plan comes in, and
+  draws those in the target line, the error, the Push and ▾ tooltips and the footer note;
+  the plan itself keeps git's values, for Push to compare with the plan it reads again.
+  A failure is made ready once, when it comes in, and kept
   with the strip (`ui.js` `failure`, `shared-text.js` `prepared`): hidden and within
   100,000 characters (`SHOWN_CHARS`). A longer one keeps its start and its end with a line
   counting what went between; the Git console keeps only the output's start and end too
@@ -1741,7 +1745,7 @@ out adapters (`makeGit`, the locks, the bus) directly; an out adapter never impo
 screen. A file's name is unique across the folders, so the rest of this brief names files
 alone. Every `*.test.mjs` sits beside the module it tests; one that reads several
 files sits with them (`commit-move`, `commit-press`, `log-wait`, `vcs-widget-start` in `adapters/in/panels/`;
-`console-view` in `adapters/in/tabs/`; `failure-fields`, `first-reads`, `screen-fields`, `tab-storage`, `ui-ids` in
+`console-view` in `adapters/in/tabs/`; `push-shown` in `adapters/in/dialogs/`; `failure-fields`, `first-reads`, `screen-fields`, `tab-storage`, `ui-ids` in
 `adapters/in/shared/`).
 
 ```text
@@ -3636,7 +3640,7 @@ Each line is one check: do what it says, see what follows.
 **Offline**
 
 1. Run `bun layout.test.mjs` and `bun install.test.mjs` at the root, `bun <file>` for
-   every `*.test.mjs` in `mods/git-tools` (84 files), `bun tools/gen-icon-theme.test.mjs`
+   every `*.test.mjs` in `mods/git-tools` (85 files), `bun tools/gen-icon-theme.test.mjs`
    and `bun tools/docs.test.mjs`: each exits 0 and prints `ok` (`docs: pass` for the last; the
    icon theme's after `skip: …` unless `ICON_THEME_SOURCE` is set). `node layout.test.mjs`
    and `node install.test.mjs` pass too: the install runs on node.

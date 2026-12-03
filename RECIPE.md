@@ -1544,7 +1544,8 @@ The rules and their reasons are in `docs/design.md` (section 4); what a person s
   Branches lists' read errors). The Push dialog hides its plan's remote (an upstream can be
   a URL instead of a remote's name) and the plan's error once, when the plan comes in, and
   draws those in the target line, the error, the Push and ▾ tooltips and the footer note;
-  the plan itself keeps git's values, for Push to compare with the plan it reads again. A failure is made ready once, when it comes in, and kept
+  the plan itself keeps git's values, for Push to compare with the plan it reads again.
+  A failure is made ready once, when it comes in, and kept
   with the strip (`ui.js` `failure`, `shared-text.js` `prepared`): hidden and within
   100,000 characters (`SHOWN_CHARS`). A longer one keeps its start and its end with a line
   counting what went between; the Git console keeps only the output's start and end too

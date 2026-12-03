@@ -115,45 +115,42 @@ const USER_RUN = /[^\s/"?#]*/y;
 // for something else (author, keyword) is hidden too. The query starts at the first
 // ? after the user part and runs to the URL's end or to the next "://", where a URL of its own
 // starts. When that URL's run goes on to where the outer one's would end, it sits in the outer
-// query, and the outer query goes on in it: its parameters are read from its host
-// (?redirect=https://x/done&access_token=…). Parameters part at & ; ? and #, so a fragment's
+// query, and the outer query goes on in it: its parameters are read from its host, up to its
+// own ? and after it (?redirect=https://x/done&access_token=…&next=/p?q=1). Parameters part at & ; ? and #, so a fragment's
 // are read too. A secret's value runs to the next & or #, or to a ; or ? that starts a
 // parameter (a name and =): a password may hold a ? or a ;. A / goes with it, as git adds one
-// to a URL it quotes. A name is told with its %XX decoded (%74oken), and kept as it was. A
-// query with no % goes through one regex that finds only the secret parameters, their value
-// captured: a hook may print a URL on each of thousands of lines, and a regex call costs the
-// app's engine more than the few characters it reads. A short word that is a secret only as a
-// whole name (sig, pass, pw) is told only as one: bypass and swipe are not. The lookahead finds
-// the name's = first: without it, a name of thousands of characters with no = and a word for a
-// secret all through it (a remote may print one) is read again from each word, and the app's
-// engine stops the task.
-const SECRET_PARAM = /[&;?#](?=[^&;?#=]*=)(?:[^&;?#=]*(?:token|secret|passw|pwd|key|signature|credential|auth)[^&;?#=]*|sig|pass|pw)=((?:[^&;?#]|[;?](?![^&;?#=]*=))[^&;?#]*(?:[;?](?![^&;?#=]*=)[^&;?#]*)*)/gi;
-// A query with a % has each parameter's name decoded and told by SECRET_NAME, a secret's
-// value read by SECRET_VALUE.
-const ANY_PARAM = /[&;?#]([^&;?#=]*)=/g;
+// to a URL it quotes. A name is told with its %XX decoded (%74oken), and kept as it was. One
+// regex goes over a query, finding only the secret parameters, their value captured, and the
+// names that hold a % (no value captured), which are decoded and told by SECRET_NAME, their
+// value read by SECRET_VALUE: a hook may print a URL on each of thousands of lines, and a
+// regex call costs the app's engine more than the few characters it reads. A short word that
+// is a secret only as a whole name (sig, pass, pw) is told only as one: bypass and swipe are
+// not. The lookahead finds the name's = and the value's first character first: without it, a
+// name of thousands of characters with a word for a secret all through it and no value after
+// it (no =, an empty value, a & or a parameter right after the =; a remote may print one) is
+// read again from each word, and the app's engine stops the task. A name with a % is found
+// from its first %, so a run of them is read once.
+const SECRET_PARAM = /[&;?#](?:(?=[^&;?#=]*=(?:[^&;?#]|[;?](?![^&;?#=]*=)))(?:[^&;?#=]*(?:token|secret|passw|pwd|key|signature|credential|auth)[^&;?#=]*|sig|pass|pw)=((?:[^&;?#]|[;?](?![^&;?#=]*=))[^&;?#]*(?:[;?](?![^&;?#=]*=)[^&;?#]*)*)|(?=[^&;?#=%]*%[^&;?#=]*=))/gi;
 const SECRET_NAME = /token|secret|passw|pwd|key|signature|credential|auth|^(?:sig|pass|pw)$/i;
 const SECRET_VALUE = /[^&;?#]*(?:[;?](?![^&;?#=]*=)[^&;?#]*)*/y;
 const PERCENT = /%([0-9A-Fa-f]{2})/g;
-const decoded = (name) => (name.indexOf("%") < 0 ? name : name.replace(PERCENT, (_, hex) => String.fromCharCode(parseInt(hex, 16))));
+const decoded = (name) => name.replace(PERCENT, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
 // Where the next secret value in query from `pos` starts, or -1; it ends at valueEnd.
 let valueEnd = 0;
-function nextSecret(query, pos, plain) {
-  if (plain) {
-    SECRET_PARAM.lastIndex = pos;
-    const m = SECRET_PARAM.exec(query);
-    if (!m) return -1;
-    valueEnd = SECRET_PARAM.lastIndex;
-    return valueEnd - m[1].length;
-  }
-  ANY_PARAM.lastIndex = pos;
-  for (let m = ANY_PARAM.exec(query); m; m = ANY_PARAM.exec(query)) {
-    if (!SECRET_NAME.test(decoded(m[1]))) continue;
-    const start = ANY_PARAM.lastIndex;
-    SECRET_VALUE.lastIndex = start;
+function nextSecret(query, pos) {
+  SECRET_PARAM.lastIndex = pos;
+  for (let m = SECRET_PARAM.exec(query); m; m = SECRET_PARAM.exec(query)) {
+    if (m[1] !== undefined) {
+      valueEnd = SECRET_PARAM.lastIndex;
+      return valueEnd - m[1].length;
+    }
+    const eq = query.indexOf("=", m.index);
+    if (!SECRET_NAME.test(decoded(query.slice(m.index + 1, eq)))) continue;
+    SECRET_VALUE.lastIndex = eq + 1;
     SECRET_VALUE.test(query);
-    if (SECRET_VALUE.lastIndex === start) continue;
+    if (SECRET_VALUE.lastIndex === eq + 1) continue;
     valueEnd = SECRET_VALUE.lastIndex;
-    return start;
+    return eq + 1;
   }
   return -1;
 }
@@ -212,11 +209,12 @@ function hideIn(text, edits, base, next = 0, ask = 0, whole = false) {
     if (own || open) {
       run.lastIndex = host;
       run.test(text);
-      const end = run.lastIndex, q = own ? ask : host;
+      // In an outer query, its parameters may come before this URL's own ?: read from the host.
+      const end = run.lastIndex, q = open || !own ? host : ask;
       open = end === after;
       if (end > q) {
-        const query = text.slice(q, end), plain = query.indexOf("%") < 0;
-        for (let v = nextSecret(query, 0, plain); v >= 0; v = nextSecret(query, valueEnd, plain)) {
+        const query = text.slice(q, end);
+        for (let v = nextSecret(query, 0); v >= 0; v = nextSecret(query, valueEnd)) {
           out += `${text.slice(from, q + v)}***`; from = q + valueEnd; edits?.push([base + q + v, base + from, 3]);
         }
       }

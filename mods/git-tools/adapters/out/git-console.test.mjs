@@ -154,6 +154,11 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
   assert.equal(hideCredentials("see https://example.com/r?email=me@example.org&access_token=SECRET now"), "see https://example.com/r?email=me@example.org&access_token=*** now");
   assert.equal(hideCredentials("https://example.com/cb?redirect=https://x.example/done&access_token=SECRET"), "https://example.com/cb?redirect=https://x.example/done&access_token=***");
   assert.equal(hideCredentials("https://example.com/cb?next=https://u:p@x.example/&token=SECRET"), "https://example.com/cb?next=https://***@x.example/&token=***");
+  // A ? later in the outer query is not where the inner URL's own query starts.
+  assert.equal(hideCredentials("https://example.com/cb?redirect=https://app.example/done&access_token=SECRET&next=/p?q=1"), "https://example.com/cb?redirect=https://app.example/done&access_token=***&next=/p?q=1");
+  assert.equal(hideCredentials("https://example.com/?next=https://x.example/&access_token=SECRET?x=1"), "https://example.com/?next=https://x.example/&access_token=***?x=1");
+  assert.equal(said("fatal: unable to access 'https://example.com/r.git?redirect=https://x.example/done&private_token=SECRET&n=a?b/': x"),
+    "fatal: unable to access 'https://example.com/r.git?redirect=https://x.example/done&private_token=***&n=a?b/': x");
   assert.equal(said("fatal: unable to access 'https://example.com/O'Brien/r.git?private_token=SECRET/': The requested URL returned error: 403"),
     "fatal: unable to access 'https://example.com/O'Brien/r.git?private_token=***': The requested URL returned error: 403");
   assert.equal(hideUrl("https://example.com/it's/r'.git?private_token=SECRET"), "https://example.com/it's/r'.git?private_token=***");
@@ -217,6 +222,7 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
     "https://example.com/cb?redirect=https://x.example/y&access_token=QQQQQQ",
     "https://example.com/O'Brien/r.git?private_token=QQQQQQ",
     "https://example.com/r?password=QQ?QQ&x=1",
+    "https://example.com/?next=https://u:UUUU@x.example/&access_token=QQQQQQ?x=1",
   ];
   for (const url of urls) {
     // A line of one long part: each part is cut at max's half (keepEnds), so max picks the unit.
@@ -318,6 +324,13 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
     quotes: `remote: https://example.com/r?${"a'".repeat(long / 2)}`,
     colons: `remote: https://example.com/r?${"x:".repeat(long / 2)}`,
     users: `remote: https://${"a@".repeat(long / 2)}`,
+    // A name with an = but no value after it: empty, at the URL's end, or before a parameter.
+    emptyValue: `remote: https://example.com/r?${"key".repeat(long / 3)}= x`,
+    beforeAnd: `remote: https://example.com/r?${"key".repeat(long / 3)}=&x=1`,
+    beforeSemicolon: `remote: https://example.com/r?${"key".repeat(long / 3)}=;x=1`,
+    beforeAsk: `remote: https://example.com/r?${"key".repeat(long / 3)}=?x=1`,
+    percentEmpty: `remote: https://example.com/r?%${"key".repeat(long / 3)}=`,
+    percents: `remote: https://example.com/r?${"%k".repeat(long / 2)}`,
   };
   for (const [name, text] of Object.entries(lines)) {
     const start = performance.now();

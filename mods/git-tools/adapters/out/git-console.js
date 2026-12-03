@@ -127,12 +127,12 @@ const USER_RUN = /[^\s/"?#]*/y;
 // the name's = first: without it, a name of thousands of characters with no = and a word for a
 // secret all through it (a remote may print one) is read again from each word, and the app's
 // engine stops the task.
-const SECRET_PARAM = /[&;?#](?=[^&;?#=]*=)(?:[^&;?#=]*(?:token|secret|passw|pwd|key|signature|credential|auth)[^&;?#=]*|sig|pass|pw)=((?:[^&;?#]|[;?](?![^&;?#=]*=))+)/gi;
+const SECRET_PARAM = /[&;?#](?=[^&;?#=]*=)(?:[^&;?#=]*(?:token|secret|passw|pwd|key|signature|credential|auth)[^&;?#=]*|sig|pass|pw)=((?:[^&;?#]|[;?](?![^&;?#=]*=))[^&;?#]*(?:[;?](?![^&;?#=]*=)[^&;?#]*)*)/gi;
 // A query with a % has each parameter's name decoded and told by SECRET_NAME, a secret's
 // value read by SECRET_VALUE.
 const ANY_PARAM = /[&;?#]([^&;?#=]*)=/g;
 const SECRET_NAME = /token|secret|passw|pwd|key|signature|credential|auth|^(?:sig|pass|pw)$/i;
-const SECRET_VALUE = /(?:[^&;?#]|[;?](?![^&;?#=]*=))*/y;
+const SECRET_VALUE = /[^&;?#]*(?:[;?](?![^&;?#=]*=)[^&;?#]*)*/y;
 const PERCENT = /%([0-9A-Fa-f]{2})/g;
 const decoded = (name) => (name.indexOf("%") < 0 ? name : name.replace(PERCENT, (_, hex) => String.fromCharCode(parseInt(hex, 16))));
 // Where the next secret value in query from `pos` starts, or -1; it ends at valueEnd.
@@ -161,10 +161,13 @@ function nextSecret(query, pos, plain) {
 // a double quote, an angle bracket, or the next "://" (a URL of its own: a run that read on
 // would read each later URL's run again). A single quote goes on (O'Brien in a path) unless
 // what follows it ends git's quotation of the URL ('…/': …): the text's end, a space, a
-// control character, a quote, an angle bracket, or : , . ; ) ] }. Sticky, as USER_RUN.
-const URL_RUN = /(?:[^\s\p{Cc}"'<>:]|:(?!\/\/)|'(?![\s\p{Cc}"'<>:,.;)\]}]|$))*/uy;
+// control character, a quote, an angle bracket, or : , . ; ) ] }. Sticky, as USER_RUN. Written
+// as a run of plain characters, then each : or ' that goes on with the run after it: the app's
+// engine reads a run of one class quickly, and a choice at every character about eight times
+// slower (a 100,000-unit line). WHOLE_RUN and the secret's value are written the same way.
+const URL_RUN = /[^\s\p{Cc}"'<>:]*(?:(?::(?!\/\/)|'(?![\s\p{Cc}"'<>:,.;)\]}]|$))[^\s\p{Cc}"'<>:]*)*/uy;
 // The run of a URL given whole (hideUrl): a quote ends nothing.
-const WHOLE_RUN = /(?:[^\s\p{Cc}"<>:]|:(?!\/\/))*/uy;
+const WHOLE_RUN = /[^\s\p{Cc}"<>:]*(?::(?!\/\/)[^\s\p{Cc}"<>:]*)*/uy;
 // Each URL with credentials in text hidden, and each one hidden put in edits (hideCredentials).
 // Found from its "://", not by a regex: one that tries a scheme at every letter after a digit
 // reads a long hexadecimal word (a hash, a key) once for each of its letters, and the app's

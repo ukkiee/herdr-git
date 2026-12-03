@@ -1,6 +1,6 @@
 // node failure-fields.test.mjs: words that ui.js failure, failureOf, shownOnce or
-// readFailure prepared reach the screen only through errorStrip, scrollText or notice (no
-// app, no git). Prepared words are an object ({ text, shown, inConsole }): handed to
+// readFailure prepared reach the screen only through errorStrip, scrollText, notice or
+// notify (no app, no git). Prepared words are an object ({ text, shown, inConsole }): handed to
 // .child() they throw in render, and the window keeps its last picture under "could not be
 // re-rendered"; put in a string (a tooltip, a template, a t(...) argument) they read
 // "[object Object]", or their text with a URL's credentials. ui.js imports herdr, so no
@@ -12,7 +12,7 @@
 // parameter of the file's own method a holder is passed to. Each place a holder is read must
 // be one of: a test (if, !, a ?: condition, the left of &&, ===, !==); their shown or
 // inConsole (a getter may give their text); or a value (as it is, or given on by ||, ??, &&
-// or ?:) that is an argument of errorStrip, scrollText, notice, failure, failureOf,
+// or ?:) that is an argument of errorStrip, scrollText, notice, notify, failure, failureOf,
 // shownOnce, reworded, writeFailed, fail, Boolean or the file's own method, or what another
 // holder is given. Never in a string: a template's ${…} or beside a +.
 import assert from "node:assert/strict";
@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const screens = join(here, "..");
 
-const DRAWS = new Set(["errorStrip", "scrollText", "notice", "failure", "failureOf", "shownOnce", "reworded", "writeFailed", "fail", "Boolean", "if", "while"]);
+const DRAWS = new Set(["errorStrip", "scrollText", "notice", "notify", "failure", "failureOf", "shownOnce", "reworded", "writeFailed", "fail", "Boolean", "if", "while"]);
 const PREPARE = /\b(failure|failureOf|shownOnce|readFailure|reworded)\(/;
 const comment = (line) => /^\s*\/\//.test(line);
 
@@ -228,8 +228,11 @@ export function misuses(text, shared = new Set()) {
   assert.equal(misuses(tip).length, 1, String(misuses(tip)));
   const host = "class Part {\n  render() { return div().child(this.host.writeError); }\n}";
   assert.deepEqual(misuses(host, new Set(["writeError"])), ["Part 2: this.host.writeError passed to child()"]);
+  // notify takes them in its body (shared-text.js shownNote); a bus event does not.
   const notify = "class A {\n  read(r) { this.error = failureOf(this.t, r); notify({ title: \"x\", body: this.error }); }\n}";
-  assert.equal(misuses(notify).length, 1, String(misuses(notify)));
+  assert.deepEqual(misuses(notify), []);
+  const sent = "class A {\n  read(r) { this.error = failureOf(this.t, r); broadcast({ type: \"x\", text: this.error }); }\n}";
+  assert.equal(misuses(sent).length, 1, String(misuses(sent)));
   // || gives the words on, ?: too: only a call that draws them may take what comes out.
   const either = (code) => misuses(`class A {\n  read(r) { this.error = failureOf(this.t, r); }\n  render(t) { ${code} }\n}`);
   assert.deepEqual(either('return div().child(this.error || "");'), ["A 3: this.error passed to child()"]);

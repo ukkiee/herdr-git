@@ -1,5 +1,6 @@
 // node git-log-filter.test.mjs: filter values → `git log` arguments, checked by the
 // commits git-log.js reads back with them from a throwaway repository (no app needed).
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";

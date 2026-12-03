@@ -1,5 +1,6 @@
 // node git-rollback.test.mjs: rollback against throwaway repositories (no app needed).
 // Each case rolls back, then reads the repository again with git itself.
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, lstatSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";

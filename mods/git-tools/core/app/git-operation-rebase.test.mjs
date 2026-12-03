@@ -2,6 +2,7 @@
 // "rebase" } and { type: "checkout-rebase" }) against throwaway repositories: onto a branch
 // and onto a commit, each option, another branch, a conflict, local changes in the way,
 // a repository with rebase.updateRefs on. Every check reads the repository back with git.
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";

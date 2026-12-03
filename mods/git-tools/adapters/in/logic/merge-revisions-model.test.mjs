@@ -1,6 +1,7 @@
 // node merge-revisions-model.test.mjs: what the Merge Revisions dialog shows and allows for
 // one conflicted file, with no app: the pane titles, the aligned rows of the picture, the
 // chunk buttons, the toolbar, the count, the edit round trip, the save request.
+import "../../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

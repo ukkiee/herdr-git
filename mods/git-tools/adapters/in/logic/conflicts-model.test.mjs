@@ -1,6 +1,7 @@
 // node conflicts-model.test.mjs: what the Conflicts dialog shows and allows, from the
 // operation in progress (git-operation.js readOperation), with no app. The words are
 // checked in both languages through the message tables, the way the dialog words them.
+import "../../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

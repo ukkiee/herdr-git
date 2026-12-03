@@ -1,6 +1,7 @@
 // node git-revision.test.mjs: a commit's files, the history up to a commit, patches, finding
 // a commit by what was typed, and a commit's parents and children, against throwaway
 // repositories (no app needed). Each case reads the repository again with git itself.
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

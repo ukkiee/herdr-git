@@ -1,4 +1,5 @@
 // node git-root.test.mjs: finding a folder's repository against throwaway repositories (no app needed).
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -1,5 +1,6 @@
 // node git-log.test.mjs: reading commits for the Commit list, against throwaway
 // repositories (no app needed).
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";

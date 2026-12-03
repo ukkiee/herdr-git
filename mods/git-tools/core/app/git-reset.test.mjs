@@ -1,6 +1,7 @@
 // node git-reset.test.mjs: resetting the current branch, against throwaway repositories
 // (no app needed). Each case reads the repository again with git itself: HEAD, the index
 // and the working tree, and the snapshot a hard reset records first.
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";

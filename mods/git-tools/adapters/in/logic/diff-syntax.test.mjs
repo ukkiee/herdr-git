@@ -1,5 +1,6 @@
 // node diff-syntax.test.mjs: the Diff tab's syntax colors, language by language, and how
 // fast a largest diff is painted without a JIT (no app, no git).
+import "../../../../../tools/test-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";

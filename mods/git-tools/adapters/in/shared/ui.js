@@ -20,7 +20,7 @@ import { logInFront as logInFrontOf, showSteps } from "../logic/git-panel.js";
 import { watchSettled as watchFolderSettled } from "../../out/folder-watch.js";
 import { spawnOrUndo } from "../logic/later.js";
 import { inConsole } from "../../out/git.js";
-import { shareText, shareAnswer, shownText as shownWithin, shownNote, prepared } from "../logic/shared-text.js";
+import { shareText, shareAnswer, shownText as shownWithin, shownUrl as shownUrlWithin, shownNote, prepared } from "../logic/shared-text.js";
 import { en as consoleEn, ko as consoleKo } from "../../../core/i18n/messages-console.js";
 import { MOD, sharedKey, commonKey } from "../../out/mod-name.js";
 
@@ -855,6 +855,9 @@ export function heldText(value, placeholder, t, size) {
 // shownText(text, tr?) → git's words as a screen draws them: a URL's credentials hidden and
 // a long text cut to SHOWN_CHARS first (shared-text.js shownText), the gap worded in tr.
 export const shownText = (text, tr) => shownWithin(text, (n) => omittedText(n, tr));
+// shownUrl(url, tr?) → a URL given whole (a remote's) as shownText shows git's words, a quote
+// in it read as the URL's own (shared-text.js shownUrl).
+export const shownUrl = (url, tr) => shownUrlWithin(url, (n) => omittedText(n, tr));
 
 // What scrollText and notice draw of `said`: a prepared failure's shown words (failure), or a
 // string as shownText shows it. A string is the screen's own words or a read's failure,
@@ -975,7 +978,8 @@ export function errorStrip(id, said, t, onDismiss) {
 }
 
 // notify(n, tr): Herdr's notification, its title and body as a screen shows git's words (a
-// URL's credentials hidden, shared-text.js shownNote). tr: the t its words were made in, for
+// URL's credentials hidden, shared-text.js shownNote); a failure prepared already (failure)
+// goes as its shown words. tr: the t its words were made in, for
 // the gap's line: a notification after an await is made outside the screen's speakAs, where
 // words() is English. The mod's screens notify through here: the lint stops an import of
 // Herdr's notify anywhere else.

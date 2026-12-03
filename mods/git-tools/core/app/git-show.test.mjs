@@ -1,5 +1,6 @@
 // node git-show.test.mjs: readCommit and readContaining against throwaway repositories
 // (no app needed).
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";

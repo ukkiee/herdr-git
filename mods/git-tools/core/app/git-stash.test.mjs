@@ -1,6 +1,7 @@
 // node git-stash.test.mjs: the stash module against throwaway repositories (no app
 // needed). Each case reads the repository again with git itself: the stash list, the
 // index and the working tree.
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";

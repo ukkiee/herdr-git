@@ -1,5 +1,6 @@
 // node files-data.test.mjs: the Files panel's reads against throwaway folders and
 // repositories (no app needed).
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, symlinkSync, readdirSync, statSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";

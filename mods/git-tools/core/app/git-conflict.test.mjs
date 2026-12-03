@@ -1,6 +1,7 @@
 // node git-conflict.test.mjs: the conflict module against throwaway repositories (no app
 // needed). Conflicts come from a real merge, cherry-pick and rebase; each case then reads
 // the repository again with git itself: the index entries and the file on disk.
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";

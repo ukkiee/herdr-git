@@ -72,6 +72,10 @@ oxlint를 설치합니다.
   상태(커밋에 든 파일, 인덱스, 작업 트리, ref, 원격)를 git으로 다시 읽어 확인하고, 어떤 git
   명령을 불렀는지는 보지 않습니다. 예외는 옵션 없는 `--force`를 만들지 않는다는 규칙으로, 그
   테스트는 실행 인자를 기록해 확인합니다.
+- 프로그램을 띄우는 테스트(`node:child_process`를 import하는 것)는 다른 무엇보다 먼저
+  `tools/test-env.mjs`를 import합니다. 이 파일이 git 훅이 거는 변수(`GIT_DIR`, `GIT_INDEX_FILE` 등)를
+  테스트의 환경에서 빼므로, 훅 안에서 돌린 테스트도 자기 임시 저장소에만 씁니다. 그러지 않은
+  테스트는 `tools/test-env.test.mjs`가 실패시킵니다.
 - CI는 `main`에 푸시할 때마다, 그리고 풀 리퀘스트마다 린트와 `bun tools/check.mjs`를 돌린 뒤
   `node layout.test.mjs`와 `node install.test.mjs`를 돌립니다. 사용자는 `node`로 설치하므로
   설치 쪽은 node에서도 통과해야 합니다.

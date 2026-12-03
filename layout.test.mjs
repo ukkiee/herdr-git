@@ -3,6 +3,7 @@
 // repository's layouts/git-tools.json is still what Herdr's `main` gives. That last check
 // reads layouts/main.json in the app home (`$HERDR_APP_HOME`, else ~/.config/herdr-app)
 // and prints "skip: …" where there is none, as on CI.
+import "./tools/test-env.mjs";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import { mkdtempSync, realpathSync } from "node:fs";

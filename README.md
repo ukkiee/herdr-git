@@ -232,7 +232,8 @@ the system language, restart Herdr. git's own messages are shown as git writes t
   them, run it, and put them back. Fixup and Squash Into are the exception: they commit
   your checked changes. Force Checkout records your changes before it throws them away.
 - **New Tag, Rename branch, Push All up to Here, Push Tag.**
-- **Remotes**: Manage Remotes lists every remote with its URL; add, edit or remove one
+- **Remotes**: Manage Remotes lists every remote with its URL (a password or token in it
+  hidden); add, edit or remove one
   there (or edit and remove from a remote's folder in the Branch tree).
 - **Patches**
   - Create Patch from commits (Log panel) or from the local changes you check (VCS

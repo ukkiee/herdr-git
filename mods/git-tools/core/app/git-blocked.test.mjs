@@ -1,6 +1,7 @@
 // node git-blocked.test.mjs: where a checkout goes (checkoutTarget) against throwaway
 // repositories, and that git-smart.js hands out this module's functions themselves.
 // blockedBy and the checkouts are tested through git-smart.js (git-smart.test.mjs).
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

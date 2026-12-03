@@ -1,6 +1,7 @@
 // node git-rewrite-fixup.test.mjs: Fixup and Squash Into (the checked changes go into an
 // older commit), and Commit details' Extract and Drop Selected Changes, against throwaway
 // repositories (no app needed). Each case reads the history again with git itself.
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

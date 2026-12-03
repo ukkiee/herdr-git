@@ -2,6 +2,7 @@
 // against throwaway repositories with a local bare remote (no app needed). Each case reads
 // the repositories again with git itself: HEAD, branch positions, remote branches, the
 // working tree, and what the commits hold.
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";

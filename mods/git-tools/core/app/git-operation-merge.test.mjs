@@ -1,6 +1,7 @@
 // node git-operation-merge.test.mjs: a merge started through runOperation ({ type: "merge" })
 // against throwaway repositories: each option, a branch and a hash, a conflict, local changes
 // in the way. Every check reads the repository back with git.
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";

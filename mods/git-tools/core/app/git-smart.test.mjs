@@ -1,6 +1,7 @@
 // node git-smart.test.mjs: Smart operation against throwaway repositories (no app
 // needed). Each case reads the repository again with git itself: HEAD, the stash list,
 // the index and the working tree, and the mark in the repository's settings.
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

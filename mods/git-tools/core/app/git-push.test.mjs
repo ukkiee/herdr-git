@@ -3,6 +3,7 @@
 // reads the repositories back with git. The one exception is the safety rule at the end:
 // it looks at the arguments every call ran with, because "never a bare --force" can't be
 // told from the outcome.
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } from "node:fs";
 import { createServer } from "node:http";

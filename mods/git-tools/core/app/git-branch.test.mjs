@@ -1,6 +1,7 @@
 // node git-branch.test.mjs: branches against throwaway repositories with a local bare
 // remote (no app needed). Each check calls a function, then reads the repository again
 // with git itself.
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";

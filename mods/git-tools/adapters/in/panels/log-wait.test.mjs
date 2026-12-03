@@ -11,8 +11,9 @@
 // Nothing is read: the timers and tasks it asks for run only when a check calls them.
 // Branches… from the panel and the VCS widget's read of a remembered folder are the scenes
 // that run git, each in a repository of its own.
+import "../../../../../tools/test-env.mjs";
 import assert from "node:assert/strict";
-import { execFile, execFileSync, spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -795,9 +796,8 @@ for (const [name, kept] of [["main", 4], ["feature/a-branch-name-much-wider-than
 // repository, since nothing keeps it to stop a watch. git runs here, held until the popup's
 // pick is in, in a repository stopped on a merge conflict.
 // git for the scenes that run it, each in a repository of its own. The person's own git
-// config and a caller's repository (GIT_DIR, GIT_INDEX_FILE, …) stay out.
+// config stays out.
 const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
-for (const name of execFileSync("git", ["rev-parse", "--local-env-vars"], { encoding: "utf8" }).split("\n").filter(Boolean)) delete gitEnv[name];
 const git = (cwd, ...args) => spawnSync("git", args, { cwd, env: gitEnv, encoding: "utf8" });
 const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject) => {
   execFile(cmd, args, { cwd, env: gitEnv }, (err, stdout, stderr) => {

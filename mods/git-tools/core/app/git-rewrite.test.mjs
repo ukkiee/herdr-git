@@ -1,6 +1,7 @@
 // node git-rewrite.test.mjs: undoing, rewording, dropping and squashing commits, against
 // throwaway repositories (no app needed). Each case reads the history again with git
 // itself: messages, trees, authors, branches, and what is left uncommitted.
+import "../../../../tools/test-env.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

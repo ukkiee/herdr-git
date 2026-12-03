@@ -204,6 +204,12 @@ for (const before of ["_", "1", "\x1b7", "\x9b31m", "\x1b[31m"]) {
     const s = shareText(line, mark(en), max);
     assert.ok(s.length <= max && !/S3CRET|bot:/.test(s), `${max}: ${JSON.stringify(s.slice(0, 80))}`);
   }
+  // And one inside a secret in its query, before it or in its name.
+  const query = `${"x".repeat(9000)}https://example.invalid/${"p".repeat(3000)}?private_token=${"S3CRET".repeat(500)}&x=1 ${"y".repeat(9000)}`;
+  for (let max = 3000; max < 30000; max += 211) {
+    const s = shareText(query, mark(en), max);
+    assert.ok(s.length <= max && !/S3CRET|S3C|RET/.test(s), `${max}: ${JSON.stringify(s.slice(0, 80))}`);
+  }
 }
 
 // prepared: an error strip's failure, made once where it comes in. Its words kept whole, its
@@ -218,6 +224,7 @@ for (const before of ["_", "1", "\x1b7", "\x9b31m", "\x1b[31m"]) {
   assert.equal(prepared(big, false, mark(en)).inConsole, false);
   assert.equal(prepared("short", undefined, mark(en)).inConsole, false);
   assert.deepEqual(prepared("https://a:b@example.invalid", true, mark(en)), { text: "https://a:b@example.invalid", shown: "https://***@example.invalid", inConsole: true });
+  assert.deepEqual(prepared("https://example.invalid/r?token=abc", true, mark(en)), { text: "https://example.invalid/r?token=abc", shown: "https://example.invalid/r?token=***", inConsole: true });
 }
 
 // shownNote: a notification's title and body hidden, the rest as given, the given one
@@ -228,6 +235,11 @@ for (const before of ["_", "1", "\x1b7", "\x9b31m", "\x1b[31m"]) {
   assert.deepEqual(shown, { title: "Push failed for https://***@example.com", body: "fatal: https://***@example.com/r.git", level: "error" });
   assert.equal(n.body.includes("SECRET"), true);
   assert.deepEqual(shownNote({ title: "Nothing to update", level: "info" }), { title: "Nothing to update", level: "info" });
+  // A failure prepared already gives its shown words as they are: prepared hid them, and
+  // hiding them again costs a step as much as the first time (a hook's 100,000 units).
+  const failed = prepared("fatal: https://example.invalid/r?private_token=SECRET", false, mark(en));
+  assert.deepEqual(shownNote({ title: "Git failed", body: failed, level: "error" }), { title: "Git failed", body: "fatal: https://example.invalid/r?private_token=***", level: "error" });
+  assert.deepEqual(shownNote({ title: "Git failed", body: { text: "", shown: "taken as https://a:b@example.invalid", inConsole: false } }).body, "taken as https://a:b@example.invalid");
 }
 
 console.log("shared-text: ok");

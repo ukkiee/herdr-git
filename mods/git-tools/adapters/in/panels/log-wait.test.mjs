@@ -64,6 +64,7 @@ let SETTINGS = {}; // what herdr's settings() gives: a test sets the zoom
 let looked = 0; // calls to herdr's spaces(): each location() reads it
 let LAYOUT = null; // what herdr's layout() gives: a check sets the Git panel
 let SPACES = []; // what herdr's spaces() gives: a check sets the shown space's folder
+let EXEC = never; // what herdr's exec does: a check answers git
 const FAKES = {
   "gpui-kit": { div: element, svg: element, image: element, list: element, View: class {} },
   "gpui-base": { h_flex: element, v_flex: element, InputState: { new: inputState }, Input: { new: (state) => { const el = element(); nodes.get(el).input = state; return el; } } },
@@ -71,7 +72,7 @@ const FAKES = {
     theme: () => new Proxy({}, { get: () => "#808080" }),
     props: () => ({ view: "log" }), settings: () => SETTINGS, shared: () => null,
     spaces: () => { looked++; return SPACES; }, panes: () => [], focused: () => null, layout: () => LAYOUT,
-    exec: never, run: never, readTextFile: never, writeTextFile: never, appHome: never, home: never,
+    exec: (...a) => EXEC(...a), run: never, readTextFile: never, writeTextFile: never, appHome: never, home: never,
     pickFolder: never, watchFolder: never, notify: () => {}, setShared: () => {},
     openOverlay: () => {}, closeOverlay: () => {}, nextCommand: () => null,
   },
@@ -284,25 +285,33 @@ for (const [from, to, on, drawn] of [
   assert.equal(log.repo, inside, "a cd back to a folder remembered inside the same repository: what is shown stays");
 }
 
-// Coming back to a folder left with a commit picked: it is picked again and Commit details
-// shows it as left, from what was kept (nothing is read). A move to a folder the panel
-// remembers in the repository shown keeps what is shown, picks and all. A folder not
-// remembered inside it lets go of everything until the search answers; then a view kept of
-// the repository found comes back with its picks, and none of a repository of its own (a
-// submodule) does. What is kept doesn't change with the list shown afterwards.
+// Coming back to a folder left with a commit picked: it is picked again, and Commit details
+// shows what the list knows of it at once and reads the rest once the folder has stayed
+// (reload). Only commits of the list's first batch are kept, and they wait for the first
+// list read when the list kept can't show (another repository's filter still set). A move to
+// a folder the panel remembers in the repository shown keeps what is shown, picks and all,
+// and the search after it only asks whether anything changed (poll); the Refresh button
+// reads it all again. A folder not remembered inside it lets go of everything until the
+// search answers; then a view kept of the repository found comes back with its picks (folds
+// pressed meanwhile stay), and none of a repository of its own (a submodule) does. A view
+// kept put over another repository's tree leaves none of that tree's cursor. What is kept
+// doesn't change with the list shown afterwards.
 {
   const C2 = { ...COMMIT, hash: "b".repeat(40), subject: "Two" }, C3 = { ...COMMIT, hash: "c".repeat(40), subject: "Three" }, C4 = { ...COMMIT, hash: "d".repeat(40), subject: "Four" };
+  const TREE = { ok: true, head: { branch: "main" }, local: [{ name: "feature/new" }, { name: "main" }], remote: [{ name: "origin/feature/new" }], tags: [] };
   let spawned = 0;
   const spy = new Proxy({}, { get: (_t, k) => (k === "spawn" ? () => { spawned++; } : cx[k]) });
   const go = (log, folder) => { log.fixed = { folder, on: null }; log.refresh(spy); };
   const picked = (log) => [...log.picks.picked].join(" ");
-  // The panel on /a, its list read, `hash` picked and its files read.
-  const shown = (hash) => {
+  const keyOf = (folder) => JSON.stringify([folder, null]);
+  // The panel on `root`, its Branch tree and list read, `hash` picked with its files read.
+  const shown = (hash, commits = [COMMIT, C2, C3], root = "/a") => {
     const log = panel({ view: "log" });
-    log.fixed = { folder: "/a", on: null };
-    found(log, "/a");
+    log.fixed = { folder: root, on: null };
+    found(log, root);
+    log.branches.reload(spy); log.branches.took(TREE); log.branches.read = true; log.branches.build();
     log.list.reload(spy);
-    log.list.add({ commits: [COMMIT, C2, C3] }, true);
+    log.list.add({ commits }, true);
     log.list.read = true;
     log.pick(hash, spy);
     log.details.info = { ok: true, hash, message: "A change", files: [{ path: "a.txt", status: "modified" }] };
@@ -311,22 +320,54 @@ for (const [from, to, on, drawn] of [
   };
 
   let log = shown(C2.hash);
+  log.branches.setFold("remote", true, spy);
   go(log, "/b");
   assert.equal(picked(log), "", "/a → /b: nothing picked there");
+  const left = log.seen.get(keyOf("/a"));
+  assert.ok(Object.keys(left).sort().join() === "branches,folder,list,me,picks,repo" && [...left.picks.picked].join() === C2.hash, "what /a keeps of the commit picked is its hash alone, nothing of Commit details");
   spawned = 0;
   go(log, "/a");
   assert.equal(picked(log), C2.hash, "back on /a: the commit picked there is picked again");
   assert.equal(log.selected?.hash, C2.hash, "back on /a: and selected");
-  assert.ok(log.details.commit?.hash === C2.hash && log.details.info?.files.length === 1, "back on /a: Commit details as left");
-  assert.equal(spawned, 0, "back on /a: nothing read for it");
+  assert.ok(log.details.commit?.hash === C2.hash && log.details.text?.items[0].text === "Two", "back on /a: Commit details shows what the list knows of it at once");
+  assert.equal(log.details.info, null, "back on /a: its files are read again, not taken from before");
+  assert.ok(log.branches.collapsed.has("remote"), "back on /a: the Branch tree folded as left");
+  assert.equal(spawned, 0, "back on /a: nothing read before the folder has stayed");
+  const turn = log.details.turn;
+  log.reload(spy);
+  assert.ok(log.details.turn > turn, "/a stayed: Commit details reads the commit, apart from the list's read");
+
+  const many = Array.from({ length: 1001 }, (_, i) => ({ ...COMMIT, hash: i.toString(16).padStart(40, "0"), subject: `c${i}` }));
+  log = shown(many[0].hash, many);
+  log.pickWith(many[1000].hash, { cmd: true }, spy);
+  go(log, "/b");
+  assert.deepEqual([...log.seen.get(keyOf("/a")).picks.picked], [many[0].hash], "/a left with a commit past the list's first batch picked: only the one in it is kept");
+
+  log = shown(C2.hash);
+  go(log, "/b");
+  found(log, "/b");
+  log.filterArgs = ["--grep=x"];
+  go(log, "/a");
+  assert.ok(!log.list.read && log.selected === null, "back on /a with /b's filter still set: the list kept doesn't show");
+  draw(log);
+  assert.ok(!clicked.has("log-cherry-pick"), "back on /a with /b's filter still set: Cherry-Pick is off while the commits picked wait for the list");
+  log.filterArgs = [];
+  log.list.add({ commits: [COMMIT, C2, C3] }, true);
+  log.list.read = true;
+  log.keepPicks(spy);
+  assert.equal(log.selected?.hash, C2.hash, "/b's filter gone and /a's list read: the commit picked on /a is picked again");
+  draw(log);
+  assert.ok(clicked.has("log-cherry-pick"), "/a's list read: Cherry-Pick takes clicks");
 
   log = shown(C2.hash);
   go(log, "/a/src");
   assert.ok(log.repo === null && picked(log) === "", "/a → /a/src, not remembered: nothing to write to or picked until the search answers");
+  log.branches.collapseAll(spy);
   log.foundRepo({ git: ANY, root: "/a", on: null, folder: "/a/src" }, spy);
   log.read = true;
   assert.equal(picked(log), C2.hash, "/a/src found in /a: the view kept of /a comes back, its picked commit too");
-  assert.equal(log.details.commit?.hash, C2.hash, "/a/src found in /a: Commit details as left on /a");
+  assert.equal(log.details.commit?.hash, C2.hash, "/a/src found in /a: Commit details shows it");
+  assert.ok(["local", "remote", "local:feature/"].every((k) => log.branches.collapsed.has(k)), "Collapse All pressed while /a/src was looked for stays over the folding kept of /a");
   log.pick(C3.hash, spy);
   const now = log.repo, rows = log.list.rows;
   spawned = 0;
@@ -336,10 +377,45 @@ for (const [from, to, on, drawn] of [
   go(log, "/a/src");
   assert.ok(log.repo === now && picked(log) === C3.hash, "/a → /a/src, remembered in /a: the same");
   assert.equal(spawned, 0, "a move inside the repository to a folder remembered there reads nothing at once");
-  const kept = log.seen.get(JSON.stringify(["/a", null]));
+  const kept = log.seen.get(keyOf("/a"));
   log.list.add({ commits: [C4] }, false);
-  log.branches.collapsed.add("local");
   assert.ok(kept.list.commits.length === 3 && !kept.list.commits.includes(C4), "a list read further after the move leaves the view kept of /a as it was");
+
+  // The search after the stay: git says /a again. Its tasks run here, git's other reads never answer.
+  EXEC = (_cmd, args) => (args.includes("--show-toplevel") ? Promise.resolve({ code: 0, stdout: "/a\n", stderr: "" }) : never());
+  let reloads = 0, polls = 0;
+  log.reload = () => { reloads++; }; log.poll = () => { polls++; };
+  log.stay = { moved() {}, hold: () => false, late: () => false };
+  log.refs = "refs";
+  const tasks = [];
+  const runs = new Proxy({}, { get: (_t, k) => (k === "spawn" ? (fn) => { tasks.push(fn(runs)); } : cx[k]) });
+  log.fixed = { folder: "/a", on: null };
+  log.refresh(runs);
+  await tasks.shift();
+  assert.ok(polls === 1 && reloads === 0, `/a/src → /a, found in /a again: only whether anything changed is asked (poll ${polls}, reload ${reloads})`);
+  log.refresh(runs, true);
+  await tasks.shift();
+  assert.equal(reloads, 1, "the Refresh button reads everything again");
+  // The Refresh button pressed while the move waits out its stay: everything is read then too.
+  let holding = true;
+  log.stay = { moved() {}, hold: () => holding, late: () => false };
+  tasks.length = 0;
+  log.fixed = { folder: "/a/src", on: null };
+  log.refresh(runs);
+  log.refresh(runs, true);
+  holding = false;
+  log.refresh(runs);
+  await tasks.shift();
+  assert.equal(reloads, 2, "the Refresh button pressed while a move inside the repository waits: everything is read again");
+  EXEC = never;
+
+  log = shown(C2.hash);
+  go(log, "/b");
+  found(log, "/a/sub");
+  log.branches.reload(spy); log.branches.took(TREE); log.branches.read = true; log.branches.build();
+  log.branches.cursor = log.branches.picked = "local:feature/new";
+  log.foundRepo({ git: ANY, root: "/a", on: null, folder: "/a/sub" }, spy);
+  assert.ok(log.branches.cursor === null && log.branches.picked === null, "/a/sub's tree, then /a found there: no row of /a/sub's tree is the cursor or the limit in /a's");
 
   log = shown(C2.hash);
   go(log, "/a/sub");

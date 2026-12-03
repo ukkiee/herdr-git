@@ -315,14 +315,16 @@ A move to a folder outside the repository shown, or on another machine, shows th
 once, with none of the folder left's commits. A move to a folder the panel remembers in
 the repository shown (another tab's terminal there, or the space's folder a `Console` tab
 follows) keeps what is shown: the same rows, the commits picked, Commit details and the
-branch limit. A `cd` inside the repository shown (its root or a folder below it) to a
+branch limit. The search after it asks git only whether anything changed, and reads again
+only then; the Refresh button reads everything again. A `cd` inside the repository shown (its root or a folder below it) to a
 folder the panel doesn't remember leaves the panel without a repository, so the panel
 writes nothing until the search answers (a submodule may be there): the window keeps its
 last frame, and a frame drawn before the answer has the columns' skeletons. Into a
 submodule's folder that last frame is the outer repository's, until the search finds the
 submodule. With a commit picked the move lets go of it and the columns' skeletons show at
 once. When the search finds a repository the panel remembers from another of its folders,
-that view shows at once, with the commits picked there and Commit details. On
+that view shows at once, with the commits picked there; Expand All or Collapse All pressed
+while the panel looked stays over the folding remembered. On
 Windows, `\` and `/` are the same there and case doesn't count. The VCS widget in the
 toolbar finds and remembers a repository of its own, and its writes go to the one it
 shows.
@@ -1124,15 +1126,17 @@ Diff popup changes nothing: they follow what had the focus under it.
 - **Coming back to a folder** shown before: the Branch tree (with its folding and place)
   and the Commit list (its first 1,000 commits, folded as they were, at the commit that
   was on top, or at the top when that one was further down) show at once, without the
-  skeleton, with the commits picked there (those among the first 1,000) and Commit
-  details as left, and the read that follows replaces them. The branch limit is not kept.
-  A folder remembered in the repository shown keeps what is shown instead. The Commit list
+  skeleton, with the commits picked there (those among the first 1,000) picked again, and
+  the read that follows replaces them. Commit details shows what the list knows of them
+  (subject, author, date) at once and reads their files and branches again once the
+  folder has stayed half a second. The branch limit is not kept. A folder remembered in
+  the repository shown keeps what is shown instead. The Commit list
   is read afresh with its skeleton (the Branch tree still shows at once) when it was
   kept under a branch limit, or under other filters or graph and sort options than the
   ones now set, or when it was read past its first 1,000 commits with No Merges on and
   merges were left out of it; also when its read hadn't landed or had failed on
-  leaving. A Branch tree whose read hadn't landed or had failed shows its skeleton.
-  The panel keeps this for the 4 folders it last left (a big repository's commits,
+  leaving; the commits picked are picked again when that read lands. A Branch tree whose
+  read hadn't landed or had failed shows its skeleton. The panel keeps this for the 4 folders it last left (a big repository's commits,
   branches and tags are about 2 MB each); a folder not among them starts with the
   skeleton.
 - **Column widths**: drag the handles. The Commit list never goes below 360px. Widths
@@ -4610,7 +4614,8 @@ and `b.txt` and a new file `c.txt`)
      repository: the first time there the columns' skeletons show until the search answers,
      then the same rows with that commit picked and its Commit details; back, and between
      the two from then on, nothing on the panel changes. To a tab outside any repository and
-     back: the commit is picked again from the first frame back.
+     back: the commit is picked again from the first frame back, its subject and author in
+     Commit details at once and its files a moment later.
 
 **Git panel**
 

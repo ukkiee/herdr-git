@@ -205,8 +205,8 @@ for (const props of [{ view: "log" }, { view: "log", folder: "/somewhere" }]) {
   assert.ok(looked <= 2, `one frame reads where the panel is at most twice (the VCS widget's own look included), not ${looked} times`);
 }
 
-// Every move leaves the panel with no repository until the search answers, so the panel
-// writes nothing to the one left. A move to another repository, to none or to another machine is
+// A move to a folder the panel doesn't remember in the repository shown leaves it with no
+// repository until the search answers, so the panel writes nothing to the one left. A move to another repository, to none or to another machine is
 // drawn at once: the folder left's commits would stay up through the DWELL ms the move
 // waits, and the search after it. A cd inside the repository shown with nothing picked is
 // drawn only when remembered: until the search answers the window keeps that repository's
@@ -226,7 +226,7 @@ for (const [from, to, on, drawn] of [
   assert.equal(notified > 0, drawn, `${from} → ${to}${on ? ` on ${on}` : ""}: ${drawn ? "drawn at once" : "the last frame kept"}`);
 }
 
-// Any move lets go of the picked commit, and Commit details redraws as it does: a cd inside
+// Such a move lets go of the picked commit, and Commit details redraws as it does: a cd inside
 // the repository shown, to a folder not remembered, with a commit picked shows the columns'
 // skeletons at once.
 {
@@ -338,10 +338,13 @@ for (const [from, to, on, drawn] of [
   assert.ok(log.details.turn > turn, "/a stayed: Commit details reads the commit, apart from the list's read");
 
   const many = Array.from({ length: 1001 }, (_, i) => ({ ...COMMIT, hash: i.toString(16).padStart(40, "0"), subject: `c${i}` }));
-  log = shown(many[0].hash, many);
+  log = shown(many[5].hash, many);
+  log.pickWith(many[2].hash, { cmd: true }, spy);
   log.pickWith(many[1000].hash, { cmd: true }, spy);
   go(log, "/b");
-  assert.deepEqual([...log.seen.get(keyOf("/a")).picks.picked], [many[0].hash], "/a left with a commit past the list's first batch picked: only the one in it is kept");
+  const keptPicks = log.seen.get(keyOf("/a")).picks;
+  assert.deepEqual([...keptPicks.picked].sort(), [many[2].hash, many[5].hash], "/a left with a commit past the list's first batch picked: only the ones in it are kept");
+  assert.equal(keptPicks.lead, many[2].hash, "/a left with the lead past the first batch: the newest commit still picked leads");
 
   log = shown(C2.hash);
   go(log, "/b");
@@ -393,7 +396,7 @@ for (const [from, to, on, drawn] of [
   log.refresh(runs);
   await tasks.shift();
   assert.ok(polls === 1 && reloads === 0, `/a/src → /a, found in /a again: only whether anything changed is asked (poll ${polls}, reload ${reloads})`);
-  log.refresh(runs, true);
+  log.run("log.refresh", null, runs);
   await tasks.shift();
   assert.equal(reloads, 1, "the Refresh button reads everything again");
   // The Refresh button pressed while the move waits out its stay: everything is read then too.
@@ -402,7 +405,7 @@ for (const [from, to, on, drawn] of [
   tasks.length = 0;
   log.fixed = { folder: "/a/src", on: null };
   log.refresh(runs);
-  log.refresh(runs, true);
+  log.route("refresh", runs);
   holding = false;
   log.refresh(runs);
   await tasks.shift();

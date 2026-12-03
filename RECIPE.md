@@ -1130,15 +1130,15 @@ Diff popup changes nothing: they follow what had the focus under it.
   the read that follows replaces them. Commit details shows what the list knows of them
   (subject, author, date) at once and reads their files and branches again once the
   folder has stayed half a second. The branch limit is not kept. A folder remembered in
-  the repository shown keeps what is shown instead. The Commit list
-  is read afresh with its skeleton (the Branch tree still shows at once) when it was
-  kept under a branch limit, or under other filters or graph and sort options than the
-  ones now set, or when it was read past its first 1,000 commits with No Merges on and
-  merges were left out of it; also when its read hadn't landed or had failed on
-  leaving; the commits picked are picked again when that read lands. A Branch tree whose
-  read hadn't landed or had failed shows its skeleton. The panel keeps this for the 4 folders it last left (a big repository's commits,
-  branches and tags are about 2 MB each); a folder not among them starts with the
-  skeleton.
+  the repository shown keeps what is shown instead. The Commit list is read afresh with
+  its skeleton (the Branch tree still shows at once) when it was kept under a branch
+  limit, or under other filters or graph and sort options than the ones now set: the
+  commits picked are picked again when that read lands. It is read afresh too, with
+  nothing picked kept, when it was read past its first 1,000 commits with No Merges on
+  and merges were left out of it, or when its read hadn't landed or had failed on
+  leaving. A Branch tree whose read hadn't landed or had failed shows its skeleton. The
+  panel keeps this for the 4 folders it last left (a big repository's commits, branches
+  and tags are about 2 MB each); a folder not among them starts with the skeleton.
 - **Column widths**: drag the handles. The Commit list never goes below 360px. Widths
   are kept.
 - **Branch tree**:

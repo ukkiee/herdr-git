@@ -691,8 +691,8 @@ export default class LogView {
     if (!this.context || !this.repo || !this.read || this.notRepo) return null;
     const list = this.list.keep(), branches = this.branches.keep();
     if (!list && !branches) return null;
-    const first = new Set(list?.commits.map((c) => c.hash));
-    return { repo: this.repo, folder: this.folder, me: this.me, list, branches, picks: keepPicked(this.picks, (h) => first.has(h)) };
+    const at = new Map(list?.commits.map((c, i) => [c.hash, i]));
+    return { repo: this.repo, folder: this.folder, me: this.me, list, branches, picks: keepPicked(this.picks, (h) => at.has(h), (h) => at.get(h)) };
   }
 
   // Back on a folder seen before: its Branch tree and Commit list as they were left, rows
@@ -870,7 +870,7 @@ export default class LogView {
   }
 
   route(name, cx) {
-    if (name === "refresh") this.refresh(cx, true);
+    if (name === "refresh") this.run("log.refresh", null, cx);
     else if (name === "focus") this.list.handle.focus();
     else if (name === "log-fetch") this.fetch(cx);
     else if (name === "log-restore-branch") this.restoreDeleted(cx);
@@ -1038,7 +1038,7 @@ export default class LogView {
         .child(toolbar(t)
           .when(titled, (el) => el.child(div().px(6).font_semibold().child("Git")).child(div().text_size(12).text_color(t.muted).child(this.t("log.title"))))
           .child(spacer())
-          .child(iconButton("log-refresh", "refresh", t, { title: this.t("log.refresh"), busy: this.finding.busy() && this.read, onClick: (_e, cx) => this.refresh(cx, true) }))
+          .child(iconButton("log-refresh", "refresh", t, { title: this.t("log.refresh"), busy: this.finding.busy() && this.read, onClick: (_e, cx) => this.run("log.refresh", null, cx) }))
           .when(titled && !this.fixed, (el) => el.child(iconButton("log-hide", "x", t, { title: this.t("log.hide"), onClick: () => toggleLogPanel() }))))
         .child(div().flex_1().min_h(0).child(notice(notRepository(this.folder, this.t, { gone: this.missing }), t)));
     const gone = this.deleted && sameRepo(this.deleted.repo, this.repo) ? this.deleted : null;

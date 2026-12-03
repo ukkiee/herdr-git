@@ -40,6 +40,21 @@ function charsBetween(s, from, to) {
   return to - from - halves / 2;
 }
 
+// The characters of the gap a cut leaves (keepEnds), for a text cut to several limits: one
+// failure goes to a dialog's answer, a failed push's event and an error strip in one task step
+// (4,000, 4,000 and 100,000 units, shared-text.js), and counting a long gap again for each
+// reads megabytes again. A gap of SLICE units or more is the whole text's count less what lies
+// before and after it, the whole counted once for the last such text: kept until another long
+// text is cut (a failure's error strip keeps its text too). A pair of halves split at either
+// end is counted directly, as charsBetween counts it.
+let whole = { text: "", chars: 0 };
+const splitAt = (s, i) => firstHalf(s.charCodeAt(i - 1)) && secondHalf(s.charCodeAt(i));
+function gapChars(s, from, to) {
+  if (to - from < SLICE || splitAt(s, from) || splitAt(s, to)) return charsBetween(s, from, to);
+  if (whole.text !== s) whole = { text: s, chars: charsBetween(s, 0, s.length) };
+  return whole.chars - charsBetween(s, 0, from) - charsBetween(s, to, s.length);
+}
+
 // keepEnds(text, max) → { head, tail, omitted }: a text over `max` UTF-16 units (String
 // length, what the limits count) as its start and its end, with the `omitted` characters
 // between them left out, counted as a person would (an emoji is one); a text that fits is
@@ -61,7 +76,7 @@ export function keepEnds(text, max) {
   const after = s.indexOf("\n", start - 1);
   if (after >= 0 && after < start + share / 2) start = after + 1;
   else if (start < s.length && secondHalf(s.charCodeAt(start))) start++;
-  return { head: s.slice(0, end), tail: s.slice(start), omitted: charsBetween(s, end, start) };
+  return { head: s.slice(0, end), tail: s.slice(start), omitted: gapChars(s, end, start) };
 }
 
 // cutMiddle(text, max, mark, ends?, over?) → `text`, or when it is over `max` characters

@@ -5,7 +5,7 @@
 // included.
 import assert from "node:assert/strict";
 import { shareText, shareAnswer, shownText, shownNote, prepared, SHARED_CHARS, SHOWN_CHARS } from "./shared-text.js";
-import { hideCredentials } from "../../out/git-console.js";
+import { hideCredentials, keepEnds } from "../../out/git-console.js";
 import { rollbackAnswer } from "../../../core/app/git-rollback.js";
 import { sentence, translator } from "../../../core/i18n/i18n.js";
 
@@ -240,6 +240,74 @@ for (const before of ["_", "1", "\x1b7", "\x9b31m", "\x1b[31m"]) {
   const failed = prepared("fatal: https://example.invalid/r?private_token=SECRET", false, mark(en));
   assert.deepEqual(shownNote({ title: "Git failed", body: failed, level: "error" }), { title: "Git failed", body: "fatal: https://example.invalid/r?private_token=***", level: "error" });
   assert.deepEqual(shownNote({ title: "Git failed", body: { text: "", shown: "taken as https://a:b@example.invalid", inConsole: false } }).body, "taken as https://a:b@example.invalid");
+}
+
+// One failure goes to several places in one task step, each cut to its limit (a failed push:
+// the event for other Commit panels and the dialog's answer, SHARED_CHARS each, and the panel's
+// error strip, SHOWN_CHARS). What each cut gives does not hang on what was cut before it: a
+// text cut right after another long text and one cut again after its own other cuts come out
+// the same, and a gap counts the characters git's text has there (a pair of halves, an emoji,
+// is one; a lone half is one).
+{
+  const gap = (n) => `<${n}>`;
+  const chars = (s) => s.length - (s.match(/[\ud800-\udbff][\udc00-\udfff]/g)?.length ?? 0);
+  const texts = {
+    qsecret: "GET 200 https://ci.example.com/build?id=1&private_token=glpat-AbCdEf123456 3ms\n".repeat(13000),
+    emoji: "a\u{1F600}b \u{1F680}\n".repeat(60000),
+    // A pair across each 65,536-unit slice a count reads at once.
+    slices: `${"x".repeat(65535)}\u{1F600}`.repeat(6),
+    lone: "\ud83d x \ude00 y\n".repeat(30000),
+    line: `https://bot:tok@example.com/r?${"key".repeat(200000)}`,
+  };
+  const other = "z".repeat(300000);
+  for (const [name, text] of Object.entries(texts)) {
+    for (const max of [SHARED_CHARS, SHOWN_CHARS, 4001, 70000]) {
+      shareText(other, gap, max);
+      const cold = shareText(text, gap, max), coldEnds = keepEnds(text, max);
+      shareText(text, gap, max === SHARED_CHARS ? SHOWN_CHARS : SHARED_CHARS);
+      assert.equal(shareText(text, gap, max), cold, `${name} ${max}`);
+      const ends = keepEnds(text, max);
+      assert.deepEqual(ends, coldEnds, `${name} ${max}`);
+      assert.equal(ends.omitted, chars(text.slice(ends.head.length, text.length - ends.tail.length)), `${name} ${max}`);
+    }
+    shareText(other, gap);
+    const answer = shareAnswer(text, { key: "ui.gitFailed", args: { err: text } }, gap);
+    shareText(text, gap);
+    assert.deepEqual(shareAnswer(text, { key: "ui.gitFailed", args: { err: text } }, gap), answer, name);
+    assert.deepEqual(prepared(text, false, gap), { text, shown: shownText(text, gap), inConsole: false }, name);
+  }
+}
+
+// The same failure's cuts read git's words through about once in all: what a cut leaves out
+// is counted from one count of the whole text, not read again for each place (the app's
+// engine has no JIT, and a hook can print megabytes).
+{
+  const counted = (fn) => {
+    const { indexOf, lastIndexOf } = String.prototype;
+    let read = 0;
+    String.prototype.indexOf = function (s, from = 0) { const r = indexOf.call(this, s, from); read += (r < 0 ? this.length : r) - Math.max(0, from); return r; };
+    String.prototype.lastIndexOf = function (s, from = Infinity) { const r = lastIndexOf.call(this, s, from); read += Math.min(from, this.length - 1) - Math.max(r, 0); return r; };
+    const { exec } = RegExp.prototype;
+    RegExp.prototype.exec = function (s) {
+      const text = String(s), start = this.global || this.sticky ? this.lastIndex : 0, m = exec.call(this, text);
+      read += (m ? m.index + m[0].length : this.sticky ? start : text.length) - start;
+      return m;
+    };
+    try { fn(); } finally { String.prototype.indexOf = indexOf; String.prototype.lastIndexOf = lastIndexOf; RegExp.prototype.exec = exec; }
+    return read;
+  };
+  const texts = {
+    qsecret: "GET 200 https://ci.example.com/build?id=2&private_token=glpat-AbCdEf123456 3ms\n".repeat(13000),
+    git: "remote: Counting objects: 100% (15/15), done.\nTo https://gitlab.example.com/team/repo.git\n".repeat(11000),
+  };
+  for (const [name, text] of Object.entries(texts)) {
+    const read = counted(() => {
+      shareText(text, mark(en));
+      shareAnswer(text, undefined, mark(en));
+      prepared(text, false, mark(en));
+    });
+    assert.ok(read < 2 * text.length, `${name}: ${read} read for ${text.length}`);
+  }
 }
 
 console.log("shared-text: ok");

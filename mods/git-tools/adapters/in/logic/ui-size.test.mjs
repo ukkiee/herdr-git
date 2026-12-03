@@ -1,10 +1,10 @@
-// node ui-size.test.mjs: how wide a popup menu is drawn for its labels, and where the
-// VCS widget's popup and a branch row's menu go.
+// node ui-size.test.mjs: how wide a popup menu is drawn for its labels, which Log filter
+// buttons fold behind one, and where the VCS widget's popup and a branch row's menu go.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { textWidth, menuWidth, menuChecks, menuStates, MENU_CHECK, MENU_GAP, belowSpot, pressSpot, sideOf, dialogFills, dialogRoom, ERROR_BOX, ERROR_ROOM, widgetBlockWidth } from "./ui-size.js";
+import { textWidth, menuWidth, menuChecks, menuStates, MENU_CHECK, MENU_GAP, belowSpot, pressSpot, sideOf, dialogFills, dialogRoom, ERROR_BOX, ERROR_ROOM, widgetBlockWidth, chipWidth, foldFilters, CHIP, widgetWidth } from "./ui-size.js";
 
 // ---- text: a Hangul syllable is as wide as the font size, Latin letters narrower
 {
@@ -161,6 +161,58 @@ import { textWidth, menuWidth, menuChecks, menuStates, MENU_CHECK, MENU_GAP, bel
   assert.equal(menuStates(items.map((it) => ({ ...it, disabled: true })), states.map(() => ({ disabled: true })), -1).at, -1);
   assert.equal(menuStates(items, [{ disabled: false }], 1).items, items, "another number of rows changes nothing");
   assert.equal(menuStates(items, [{ disabled: false }], 1).at, 1);
+}
+
+// ---- the Log filter row: the filter buttons that fit stay, the rest fold behind one button
+{
+  // A button unset is its name and the arrow; set, the value (after "Label:" in a wide list)
+  // and the x beside it. The value is cut where the button cuts it.
+  const name = textWidth("Branch", 12);
+  assert.equal(chipWidth("Branch", "", false), 7 + name + 3 + 16 + 5);
+  assert.equal(chipWidth("Branch", "", true), chipWidth("Branch", "", false), "an unset button is the same in a narrow list");
+  assert.equal(chipWidth("Date", "Last 7 days", false), 7 + textWidth("Date:", 12) + 3 + textWidth("Last 7 days", 12) + 4 + 18);
+  assert.equal(chipWidth("Date", "Last 7 days", true), 7 + textWidth("Last 7 days", 12) + 4 + 18, "narrow: the value only");
+  const long = `feature/${"x".repeat(80)}`;
+  assert.equal(chipWidth("Branch", long, false), 7 + textWidth("Branch:", 12) + 3 + CHIP.cut + 4 + 18);
+  assert.equal(chipWidth("Branch", long, true), 7 + CHIP.cutNarrow + 4 + 18);
+
+  // The search box's other parts take 30px, its toggles 48px, and its input keeps 40px.
+  const row = { keep: 160, least: 96, chips: [75, 61, 58, 58], gap: 4, more: 24, box: { bare: 30, toggles: 48, input: 40 } };
+  const all = 160 + 4 * 4 + 75 + 61 + 58 + 58;
+  const fold = (shown, least, toggles = true, tail = false) => ({ shown, least, toggles, tail });
+  // All fit beside the search box's kept width: none folds.
+  assert.deepEqual(foldFilters(1000, row), fold(4, 96));
+  assert.deepEqual(foldFilters(all, row), fold(4, 96), "to the px");
+  // One px short: the last folds, and the button takes its place.
+  assert.deepEqual(foldFilters(all - 1, row), fold(3, 96));
+  // They fold from the last; a later small one never stays past a folded one.
+  assert.deepEqual(foldFilters(300, row), fold(1, 96));
+  assert.deepEqual(foldFilters(300, { ...row, chips: [200, 20, 20, 20] }), fold(0, 96));
+  // What follows them (Clear all filters) keeps its room too.
+  assert.deepEqual(foldFilters(all, { ...row, tail: 28 }), fold(3, 96, true, true));
+  // All folded: the search box has the row but the button (28px with its gap). Its input keeps
+  // 40px beside its toggles while it can (146px), then without them (98px); less, it gets less.
+  assert.deepEqual(foldFilters(200, row), fold(0, 96));
+  assert.deepEqual(foldFilters(146, row), fold(0, 96));
+  assert.deepEqual(foldFilters(145, row), fold(0, 96, false));
+  assert.deepEqual(foldFilters(98, row), fold(0, 70, false));
+  assert.deepEqual(foldFilters(97, row), fold(0, 69, false));
+  assert.deepEqual(foldFilters(20, row), fold(0, 0, false));
+  // Clear all filters goes after the toggles: in a row too narrow for the input beside it.
+  const clearing = { ...row, tail: 28 };
+  assert.deepEqual(foldFilters(174, clearing), fold(0, 96, true, true));
+  assert.deepEqual(foldFilters(126, clearing), fold(0, 70, false, true));
+  assert.deepEqual(foldFilters(125, clearing), fold(0, 96, false, false));
+  assert.deepEqual(foldFilters(90, clearing), fold(0, 62, false, false));
+}
+
+// ---- the VCS widget's width beside the Log filter row: its name, the counts, the buttons
+{
+  const bare = 8 * 2 + 16 + 5 + 5 + 16;
+  assert.equal(widgetWidth({ name: "main" }), Math.ceil(bare + textWidth("main", 12)));
+  assert.equal(widgetWidth({ name: "main", behind: 2, ahead: 1 }), Math.ceil(bare + textWidth("main", 12) + 5 + textWidth("↓2", 11) + 5 + textWidth("↑1", 11)));
+  assert.equal(widgetWidth({ name: "main", behind: 0, ahead: 0 }), widgetWidth({ name: "main" }), "no count with nothing to pull or push");
+  assert.equal(widgetWidth({ name: "Rebasing main", progress: true }), Math.ceil(bare + textWidth("Rebasing main", 12) + 2 * (2 + 24)), "Continue and Abort beside an operation");
 }
 
 console.log("ok");

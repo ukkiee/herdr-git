@@ -89,6 +89,7 @@ export const UI_ICONS = {
   "hide-branches": color("icons/expui/general/chevronLeft.svg"),
   "my-branches": color("icons/expui/general/search.svg"),
   "settings": color("icons/expui/general/moreVertical.svg"),
+  "more": color("icons/expui/general/moreHorizontal.svg"),
   "branch-settings": color("icons/expui/general/settings.svg", D),
   "close": color("icons/expui/general/close.svg"),
   "continue": color("icons/expui/vcs/new/resolveContinue.svg"),

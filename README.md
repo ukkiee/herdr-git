@@ -130,7 +130,8 @@ git update-ref -d refs/git-tools/deleted-branches
     merge, rebase, update, rename, compare, delete, deleted branches, fetch, favorites,
     My Branches.
   - Every commit with a graph. Search by text or hash, Branch / User / Date / Path
-    filters, graph and view options, Go to Hash/Branch/Tag.
+    filters, graph and view options, Go to Hash/Branch/Tag. In a narrow Log panel the
+    filters that don't fit are behind ⋯ after the filter buttons.
   - The selected commit's files and message.
   - Shift- and Cmd-click pick several commits. Right-click a commit or a file for the
     operations below.

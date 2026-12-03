@@ -408,12 +408,13 @@ export default class LogList {
   // commits of the first batch, not the rows (restore lays them out again), and the commit
   // on top. null when there is nothing whole to keep: not read yet, a first look whose
   // full read hasn't landed, a failed read, or a list recent.js firstBatch can't cut.
+  // Copies: a list kept shown (a move inside the repository) reads on into its own arrays.
   keep() {
     if (!this.read || this.awaited !== null || this.failed || !this.key) return null;
     const first = firstBatch({ commits: this.commits, seen: this.seen, through: this.through }, BATCH);
     if (!first) return null;
     return {
-      ...first, key: this.key, view: this.view, more: this.more || first.seen < this.seen,
+      ...first, commits: [...first.commits], through: [...first.through], key: this.key, view: this.view, more: this.more || first.seen < this.seen,
       collapsed: this.collapsed, top: this.rows[this.list.top]?.commit.hash ?? null, left: this.left,
     };
   }

@@ -312,13 +312,19 @@ settings, Expand All and Collapse All work: what they fold holds on the first tr
 settings change meanwhile included, and Collapse All folds that tree's branch folders too.
 When that search can't reach git the columns stay empty under the error strip.
 A move to a folder outside the repository shown, or on another machine, shows this at
-once, with none of the folder left's commits. A `cd` inside the repository shown (its
-root or a folder below it) leaves the panel without a repository too, so the panel writes
-nothing until the search answers, but unless the panel remembers that folder it isn't
-drawn at once: the window keeps its last frame, and a frame drawn before the answer has
-the columns' skeletons. Into a submodule's folder that last frame is the outer
-repository's, until the search finds the submodule. With a commit picked the move lets go
-of it, and unless the panel remembers that folder the columns' skeletons show at once. On
+once, with none of the folder left's commits. A move to a folder the panel remembers in
+the repository shown (another tab's terminal there, or the space's folder a `Console` tab
+follows) keeps what is shown: the same rows, the commits picked, Commit details and the
+branch limit. The search after it asks git only whether anything changed, and reads again
+only then; the Refresh button reads everything again. A `cd` inside the repository shown (its root or a folder below it) to a
+folder the panel doesn't remember leaves the panel without a repository, so the panel
+writes nothing until the search answers (a submodule may be there): the window keeps its
+last frame, and a frame drawn before the answer has the columns' skeletons. Into a
+submodule's folder that last frame is the outer repository's, until the search finds the
+submodule. With a commit picked the move lets go of it and the columns' skeletons show at
+once. When the search finds a repository the panel remembers from another of its folders,
+that view shows at once, with the commits picked there; Expand All or Collapse All pressed
+while the panel looked stays over the folding remembered. On
 Windows, `\` and `/` are the same there and case doesn't count. The VCS widget in the
 toolbar finds and remembers a repository of its own, and its writes go to the one it
 shows.
@@ -1124,16 +1130,19 @@ Diff popup changes nothing: they follow what had the focus under it.
 - **Coming back to a folder** shown before: the Branch tree (with its folding and place)
   and the Commit list (its first 1,000 commits, folded as they were, at the commit that
   was on top, or at the top when that one was further down) show at once, without the
-  skeleton, and the read that follows replaces them. The selection, Commit details and
-  the branch limit are not kept: a move clears them, as it always has. The Commit list
-  is read afresh with its skeleton (the Branch tree still shows at once) when it was
-  kept under a branch limit, or under other filters or graph and sort options than the
-  ones now set, or when it was read past its first 1,000 commits with No Merges on and
-  merges were left out of it; also when its read hadn't landed or had failed on
-  leaving. A Branch tree whose read hadn't landed or had failed shows its skeleton.
-  The panel keeps this for the 4 folders it last left (a big repository's commits,
-  branches and tags are about 2 MB each); a folder not among them starts with the
-  skeleton.
+  skeleton, with the commits picked there (those among the first 1,000) picked again, and
+  the read that follows replaces them. Commit details shows what the list knows of them
+  (subject, author, date) at once and reads their files and branches again once the
+  folder has stayed half a second. The branch limit is not kept. A folder remembered in
+  the repository shown keeps what is shown instead. The Commit list is read afresh with
+  its skeleton (the Branch tree still shows at once) when it was kept under a branch
+  limit, or under other filters or graph and sort options than the ones now set: the
+  commits picked are picked again when that read lands. It is read afresh too, with
+  nothing picked kept, when it was read past its first 1,000 commits with No Merges on
+  and merges were left out of it, or when its read hadn't landed or had failed on
+  leaving. A Branch tree whose read hadn't landed or had failed shows its skeleton. The
+  panel keeps this for the 4 folders it last left (a big repository's commits, branches
+  and tags are about 2 MB each); a folder not among them starts with the skeleton.
 - **Column widths**: drag the handles. The Commit list never goes below 360px. Widths
   are kept.
 - **Branch tree**:
@@ -2193,7 +2202,7 @@ repositories):
 | `console-wrap.js` | `wrapJob(rows, width, ...earlier)` (the console's rows cut a part at a time: `shown`, each command and output cut into pieces that fit a list `width` layout px wide, a command's later pieces with `more: true` and, under its time and place on a row of their own, `alone: true`, a row that fits the same object; `from` and `shift`, the row each piece came from as `from - shift`; `at`, where in that row's text it starts, -1 for a command's own row of time and place; `done`; given an earlier wrap of the same width whose rows these still have, the log read again, it takes the pieces cut of them), `wrapSome(job, budget)` (one part: rows cut until about `budget`, `SLICE` by default, was spent, the characters cut and `ROW_COST` for each row shown), `wrapTurn(job, now)` (parts until `TURN` ms passed, one at least), `wrapRows(rows, width)` → `{ rows, from, at, shift }` (all at once), `cutText(text, cols)` → `{ starts, ends }` or null when it fits, `wrapText(text, cols)` (after the last space that fits, else where the columns run out, never inside a drawn character: a surrogate pair, a mark (Unicode category M), a Hangul jamo written apart, a joined emoji, a flag), `lastSpace(s, from, end)`, `textColumns(text)` (a wide character two), `commandColumns(row, width)` (null when the time and place leave fewer than 8), `outputColumns(width)`, `rowOf(wrap, k)`, `firstOf(wrap, row)`, `pieceAt(wrap, row, offset)` (the piece holding that character of the row, to keep it at the top), `recordAt(rows, i)` → `[id, n]` (the command at or before a row and how far after it) and `rowAtRecord(rows, [id, n])` (that row again in another read, -1 with its record gone), `place(row)` (a command's `[repository (machine)]`), and the row's layout `TEXT_SIZE`, `COLUMN`, `PAD`, `INDENT`, `GAP` that `view-console.js` draws with |
 | `git-panel.js` | `gitPanel(tree)` → `{ id, stack, hidden, log, console, active }` or null (the Git panel in Herdr's `layout()`: the stack `git-log` with its children found by the screen they show, or an older layout's Log panel block; `active` is the child Herdr shows: the stack's `active` while that child is there and not hidden, else its first child not hidden), `logInFront(tree)` (whether the Log panel shows: false behind the console, null with no Log panel), `pickSteps(tree, view)` → the `layout.select` that brings `"log"` or `"console"` to the front of the stack, and `layout.show` of that child when it is hidden itself (`[]` for an older layout's block, null with no place for it; the tab line picks with it), `showSteps(tree, view)` → `pickSteps` and then `layout.show` of the panel, or null when the layout has no place for it (the console opens as a space tab), `consoleEndFor(e, { panel, tab, space })` → `"own"` for the console a `console-end` brought forward, `"end"` for a space tab's console that doesn't know its tab (to its end only), else null, `panelTabs(tree)` → `{ id, tabs, active }` for the tab line |
 | `log-frame.js` | `logFrame({ repo, notRepo, read })` → `{ columns, waiting, empty }` (what the Log panel draws while it looks for the folder's repository: `columns`, the three columns, unless the folder is outside any repository; `waiting`, no repository yet, so the filter rows are faded and Fetch and Go to Hash off; `empty`, the search ended without a repository, so no skeleton), `inRepo({ folder, on }, repo)` (the folder is the repository's root or below it, on the same machine: a move the Log panel doesn't draw at once; Windows paths compared with `/` for `\` and in one case) |
-| `recent.js` | `keepRecent(map, key, value, limit)` (the newest last; past `limit` the oldest go: what a panel keeps of the folders it left), `takeRecent(map, key)` (taken out as it is used), `moveRecent(map, from, kept, to, limit)` (a move: the folder come back to is taken out before the one left goes in, so `limit` folders are kept besides the one shown), `firstBatch({ commits, seen, through }, batch)` → the Commit list's first `batch` commits, or null under No Merges with merges left out past one batch (where they end in git's order is lost) |
+| `recent.js` | `keepRecent(map, key, value, limit)` (the newest last; past `limit` the oldest go: what a panel keeps of the folders it left), `takeRecent(map, key)` (taken out as it is used), `moveRecent(map, from, kept, to, limit)` (a move: the folder come back to is taken out before the one left goes in, so `limit` folders are kept besides the one shown), `newestKept(map, test)` (the newest value kept that `test` takes, left in the map: the Log panel's view of a repository kept on another of its folders), `firstBatch({ commits, seen, through }, batch)` → the Commit list's first `batch` commits, or null under No Merges with merges left out past one batch (where they end in git's order is lost) |
 | `shared-text.js` | `SHARED_CHARS` (4000), `SHOWN_CHARS` (100000), `shareText(text, mark, max?)` (a failure's text for a shared value: a URL's credentials hidden and the text within `max`; a longer one cut to its two ends first, then hidden, `hideEnds`, and so is one hiding takes over `max`, its gap counted in git's characters), `shareAnswer(err, msg, mark, max?)` → `{ err, msg? }` (a dialog's answer: the msg's key kept, its words hidden and cut with err so all of it fits in `max`; err cut once, as it came), `shownText(text, mark)` and `shownNote(n, mark)` (git's words and a notification as a screen shows them: shareText within `SHOWN_CHARS`), `prepared(text, inConsole, mark)` → `{ text, shown, inConsole }` (an error strip's failure, made once where it comes in: the words whole, as shown, and whether the Git console has them, exactly as told) |
 | `diff-colors.js` | `DARK_ROW` (0.12: a row's lightness on a dark background), `LIGHT_ROW` (0.92: on a light one), `rowColor(color, dark)` → `#rrggbb` (a Diff tab row: `color`'s hue at full saturation and that lightness; a gray stays gray; null for what isn't `#rgb`, `#rrggbb`, `#rrggbbaa` or `rgb(…)`) |
 | `diff-popup.js` | `POPUP_SIZE` (0.8: the Diff popup's share of the window's width and height), `anchorPane({ focused, panes })` → the focused pane as `panes()` lists it, or null (the pane Keep Beside splits), `popupOverlay(view, props, { anchor, lang })` → the `openOverlay` spec (a dialog, not modal, `POPUP_SIZE` each way, the props with `view`, `anchor` and `lang`), `movedProps(props)` (the props without `overlay`, `anchor`, `lang`), `besideSplit(props, panes)` → `{ pane, direction: "right", mod, props }` with `beside` the anchor, or null once the anchor is gone, `diffName(props)` → the file's name (`""` without a path), `newTabOf(props)` → `{ view, props, name }` (`diffName`), `popupExits(host)` → `{ keepBeside, toTab, close }`, each returning whether it did anything (Keep Beside splits, passing `diffName` for the pane's name, then closes, or posts `dialogs.diff.besideFailed` and stays; Open in New Tab opens the tab then closes; once one has moved the diff or closed the popup, none does anything more) |
@@ -4609,7 +4618,12 @@ and `b.txt` and a new file `c.txt`)
      included. A `cd` into a submodule's folder ends on the submodule's commits, and its
      write buttons write there. In the round trip of 273 the panel shows the three columns
      from its first frame. On a folder outside any repository it ends on the toolbar and
-     the notice.
+     the notice. Pick a commit, then a tab of the same space on another folder of the same
+     repository: the first time there the columns' skeletons show until the search answers,
+     then the same rows with that commit picked and its Commit details; back, and between
+     the two from then on, nothing on the panel changes. To a tab outside any repository and
+     back: the commit is picked again from the first frame back, its subject and author in
+     Commit details at once and its files a moment later.
 
 **Git panel**
 

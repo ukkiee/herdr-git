@@ -470,11 +470,21 @@ export function askOwner(screen, action, args, who, cx, done) {
 //   inConsole on a failed answer: whether the console has the failure, told the same way;
 //   the dialog's words come hidden and cut, so its strip keeps what this says (failureOf).
 //   screen: setBusy(label, cx, repo) → bool, writeFailed(text | null, cx), repo, bus, t.
-export function serveRequest(screen, e, label, work, cx) {
+//   failed(repo, r, answered), when given: for a failure work returned (not one it threw), right
+//   after the answer and before the strip, in the same run of code. answered: what the dialog
+//   was sent ({ ok, err, msg?, inConsole }), git's words already hidden and cut in the screen's
+//   language, to be told on as they are rather than cut again (a cut of a long line reads it back
+//   to its start). The strip's cut shares the answer's count of the whole text in that run
+//   (git-console.js gapChars), where a cut before an await would count it again.
+export function serveRequest(screen, e, label, work, cx, failed) {
   const args = e.args ?? {}, repo = { root: args.root ?? null, on: args.on ?? null }, tr = words(screen.t);
   // Only what the dialog shows: git's whole output would sit in the saved shared value,
   // and the msg's words too (a reset's msg holds git's).
-  const answer = (r) => screen.bus.answer(e.key, { ok: Boolean(r.ok), ...shareAnswer(r.err, r.msg, (n) => omittedText(n, tr)), ...(r.moved ? { moved: true } : {}), ...(r.ok ? {} : { inConsole: r.inConsole === true }) });
+  const answer = (r) => {
+    const value = { ok: Boolean(r.ok), ...shareAnswer(r.err, r.msg, (n) => omittedText(n, tr)), ...(r.moved ? { moved: true } : {}), ...(r.ok ? {} : { inConsole: r.inConsole === true }) };
+    screen.bus.answer(e.key, value);
+    return value;
+  };
   if (!repo.root) { answer({ ok: false, err: tr("ui.noRepository"), msg: { key: "ui.noRepository" } }); return; }
   if (!screen.setBusy(label, cx, repo)) {
     const why = writeBlock(screen, repo);
@@ -484,8 +494,8 @@ export function serveRequest(screen, e, label, work, cx) {
   // A task the host refuses (past its limit of outstanding tasks) gives the lock back:
   // nothing ran, and main.js answers the dialog that this copy couldn't serve it.
   spawnOrUndo(cx, () => screen.setBusy(null, cx), async (cx) => {
-    let r;
-    try { r = await work(repo); } catch (error) { r = { ok: false, err: String(error?.message ?? error) }; }
+    let r, threw = false;
+    try { r = await work(repo); } catch (error) { threw = true; r = { ok: false, err: String(error?.message ?? error) }; }
     r = r ?? { ok: false, err: "" };
     // Released first: panels skip reads while a write runs.
     screen.setBusy(null, cx);
@@ -496,7 +506,8 @@ export function serveRequest(screen, e, label, work, cx) {
     const has = !r.ok && inConsole(err);
     // The dialog's answer first: it waits for it, and if preparing the strip ran past the
     // step's time, the dialog still has its answer.
-    answer({ ok: r.ok, moved: r.moved, err: r.ok ? "" : err, msg: r.ok ? undefined : r.msg, inConsole: has });
+    const answered = answer({ ok: r.ok, moved: r.moved, err: r.ok ? "" : err, msg: r.ok ? undefined : r.msg, inConsole: has });
+    if (!r.ok && !threw) failed?.(repo, r, answered);
     if (sameRepo(repo, screen.repo)) screen.writeFailed(failure(err, tr, has), cx);
     else if (err) screen.writeFailed(failure(fromRepo(screen, repo, err), tr, has), cx);
     cx.notify();

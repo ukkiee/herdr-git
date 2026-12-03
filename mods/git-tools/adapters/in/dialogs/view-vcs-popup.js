@@ -46,9 +46,10 @@ import { oneTimer, spawnOrUndo } from "../logic/later.js";
 export const POPUP_ACTIONS = {
   "vcs.commit": (w) => w.openCommit(),
   "vcs.push": (w) => w.openPush(),
-  "ops.abort": (w, _p, cx) => w.abort(cx),
-  "ops.continue": (w, _p, cx) => w.goOn(cx),
-  "ops.skip": (w, _p, cx) => w.skip(cx),
+  // The in-progress items run on the operation the popup showed (its answer's op).
+  "ops.abort": (w, p, cx) => w.abort(cx, p.op),
+  "ops.continue": (w, p, cx) => w.goOn(cx, p.op),
+  "ops.skip": (w, p, cx) => w.skip(cx, p.op),
   "vcs.newBranch": (w, _p, cx) => w.newBranch(null, cx),
   "vcs.newWorktree": (w) => openNewWorktree(w.host, w.repo, null, w.who),
   "vcs.checkoutRef": (w, _p, cx) => checkoutRefFrom(w, cx),
@@ -140,11 +141,13 @@ export function openVcsPopup(bus, { root, on = null, lang, at, side, op = null, 
   const answer = bus.wait(key);
   if (kept) handOver(key, kept);
   const spot = at && Number.isFinite(at.x) && Number.isFinite(at.y) ? { at: { x: at.x, y: at.y } } : {};
-  // Only what popupRows reads of it goes in the props.
-  const ongoing = op?.kind ? { kind: op.kind, canSkip: Boolean(op.canSkip), conflicts: op.conflicts ?? [] } : null;
-  openOverlay({ mod: MOD, kind: "popup", width: WIDTH, height: HEIGHT, ...spot, props: { view: "vcs-popup", key, root, on, lang, side: sideOf(side), op: ongoing } });
+  openOverlay({ mod: MOD, kind: "popup", width: WIDTH, height: HEIGHT, ...spot, props: { view: "vcs-popup", key, root, on, lang, side: sideOf(side), op: ongoing(op) } });
   return answer;
 }
+
+// An operation in progress as it travels between the widget and the popup: what popupRows
+// and the in-progress items read of it, or null.
+const ongoing = (op) => (op?.kind ? { kind: op.kind, canSkip: Boolean(op.canSkip), conflicts: op.conflicts ?? [] } : null);
 
 // askAbort(bus, kind, lang) → resolves true when the person confirms aborting the
 // operation of that kind ("merge", "rebase", "cherry-pick", "revert"): "Abort Merge /
@@ -174,8 +177,8 @@ export default class VcsPopup {
     this.heads = null;
     this.prefs = { favorite: [], unfavorite: [] };
     // The opener's operation until this popup's read answers, then the read's. Its rows
-    // may be picked at once: the pick runs on the widget's own operation (POPUP_ACTIONS),
-    // as the widget's ≫ and ■ do, and does nothing once that operation is over.
+    // may be picked at once: the answer carries this operation, and the pick runs on it
+    // (POPUP_ACTIONS). A widget made for the pick (Branches…) may not have read its own yet.
     this.op = p.op?.kind ? p.op : null;
     this.read = false; // there is a list or an answer to show
     this.fresh = false; // this popup's own read has answered
@@ -278,7 +281,7 @@ export default class VcsPopup {
       this.foldTurn = (this.foldTurn ?? 0) + 1;
       this.rows();
       cx.notify();
-    } else if (r.kind === "action") this.answer({ id: r.id, ...(r.run ? { run: r.run } : {}) });
+    } else if (r.kind === "action") this.answer({ id: r.id, ...(r.run ? { run: r.run } : {}), op: ongoing(this.op) });
     else if (r.kind === "branch") {
       // A second press on the same row closes its menu.
       if (this.sub?.row === i && this.sub.rowName === r.name) this.sub = null;

@@ -769,13 +769,15 @@ dialog's own (`openDialog` in its file).
   the groups' place is a skeleton in their rows' shape (26px rows: a group's name, then
   branches 26px in and a remote's 44px in, each with an icon, a name bar and ›). The
   in-progress items of the operation the widget already shows stand from the start and can
-  be picked too (the widget runs them on its own operation, as ≫ and ■ do), so nothing
+  be picked too (they run on the operation the popup shows, its read's once that answers;
+  ≫ and ■ run on the widget's own), so nothing
   below them moves when the read answers; the read's answer replaces them if it differs
   (the operation ended meanwhile). Branches… in the VCS Operations popup opens it with the
   operation the Commit panel has read; from a Log panel whose widget hasn't read that
   repository (the Git button is in the window's top bar, or the widget still follows the
   folder just left, the same path on another machine too), the items join once the popup's
-  read answers. A Recent row shows the branch it tracks on
+  read answers; the widget made for that pick reads the repository once and doesn't watch it.
+  A pick made after the widget has moved to another repository does nothing. A Recent row shows the branch it tracks on
   its right (11px `dim`), none when that branch is gone from the remote. Local and Remote read favorites (★) first,
   then the current branch, then by name.
 - **VCS Operations popup** (`cmd-shift-v`, 300px wide, as tall as its rows): title `VCS

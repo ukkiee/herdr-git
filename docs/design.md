@@ -169,7 +169,7 @@ mods/git-tools/
 | `adapters/in/tabs` | `view-diff.js`, `view-console.js`, `view-compare-files.js`, `view-compare-branches.js`, `view-revision-tree.js`, `view-history-tab.js`, `view-update-info.js`, `view-icon-sheet.js` | 탭 화면: Diff tab, Git console(Git panel의 탭 블록이기도 하다), 비교 탭, 리비전의 저장소 보기, 기록, Update Info tab, Icon sheet |
 | `adapters/in/dialogs` | 나머지 `view-*.js`(34개) | 대화상자와 팝업. 팝업은 `view-menu.js`, `view-vcs-popup.js`, `view-vcs-ops.js`, `view-go-to-hash.js`, `view-checkout-ref.js` |
 | `adapters/in/shared` | `ui.js`, `serve-actions.js`, `space-tabs.js` | `ui.js`: 저장소 찾기, 행·버튼·체크박스, 보이는 행만 그리는 `WindowedList`, 창과 메뉴 열기, 툴팁(`tip`), Progress bar, 로딩 스켈레톤(`skeleton`), `uiGlyph`·`iconButton`, 쓰기 잠금과 창 요청의 화면 쪽, git-tools 탭의 저장소 기록, 실패 띠의 "콘솔에서 보기". 창이 패널에 요청하는 쓰기의 표(`SERVE_ACTIONS`), 종류마다 하나인 space 탭 |
-| `adapters/in/logic` | `graph.js`, `read-turns.js`, `later.js`, `one-at-a-time.js`, `icon-theme.js`, `icon-theme-data.js`, `files-tree.js`, `editor-language.js`, `conflicts-model.js`, `merge-revisions-model.js`, `log-menus.js`, `log-frame.js`, `log-select.js`, `log-options.js`, `vcs-ops.js`, `ui-icons.js`, `pick-notes.js`, `ui-size.js`, `focus-repo.js`, `let-go.js`, `skeleton.js`, `recent.js`, `popup-press.js`, `hand-over.js`, `diff-colors.js`, `diff-syntax.js`, `facts-cache.js`, `diff-popup.js`, `shared-text.js`, `git-panel.js`, `console-wrap.js` | 화면 쪽 순수 계산과 데이터: 그래프 배치, 되풀이하는 읽기의 차례, 타이머·작업으로 미룬 일과 머문 폴더 판정, 한 번에 하나만 도는 느린 읽기, 아이콘 고르기와 생성한 아이콘 규칙, Files panel의 줄·표시·찾기 순위·키, 미리보기의 구문 색, 두 충돌 창이 보일 것과 켜질 것, Log panel의 메뉴·툴바 표, Log panel이 저장소를 찾는 동안 그릴 칸과 옮김이 보이는 저장소 안인지, 여러 커밋 고르기, 그래프·표시 옵션 값, VCS Operations popup의 항목, UI icon 대응, Cherry-Pick·Revert 결과의 알림, 메뉴 너비·팝업 자리·창이 자리를 채우는지·위젯 블록 폭, 패널이 따를 저장소와 탭 기록, 닫히는 화면이 쥔 데이터 비우기, 로딩 스켈레톤의 행과 조각 자리, 떠난 폴더의 기억(최근 N개)과 Commit list의 첫 묶음, 팝업을 닫은 누름과 여는 누름 가르기, 여는 쪽이 읽은 것을 팝업에 넘기기, Diff tab의 행 색과 구문 색, 커밋 메뉴가 읽은 편집 사실의 기억, Diff popup의 여는 값과 나가는 길, 공유 값에 싣는 실패 글(자격 증명 가림과 4,000자 자르기)과 화면에 보이는 git 글의 자격 증명 가림, Git panel의 꼴과 앞에 있는 탭·여는 길, 콘솔 소프트 랩의 줄 자르기 |
+| `adapters/in/logic` | `graph.js`, `read-turns.js`, `later.js`, `one-at-a-time.js`, `icon-theme.js`, `icon-theme-data.js`, `files-tree.js`, `editor-language.js`, `conflicts-model.js`, `merge-revisions-model.js`, `log-menus.js`, `log-frame.js`, `log-select.js`, `log-options.js`, `vcs-ops.js`, `ui-icons.js`, `pick-notes.js`, `ui-size.js`, `focus-repo.js`, `let-go.js`, `skeleton.js`, `recent.js`, `popup-press.js`, `hand-over.js`, `diff-colors.js`, `diff-syntax.js`, `facts-cache.js`, `diff-popup.js`, `shared-text.js`, `git-panel.js`, `console-wrap.js` | 화면 쪽 순수 계산과 데이터: 그래프 배치, 되풀이하는 읽기의 차례, 타이머·작업으로 미룬 일과 머문 폴더 판정, 한 번에 하나만 도는 느린 읽기, 아이콘 고르기와 생성한 아이콘 규칙, Files panel의 줄·표시·찾기 순위·키, 미리보기의 구문 색, 두 충돌 창이 보일 것과 켜질 것, Log panel의 메뉴·툴바 표, Log panel이 저장소를 찾는 동안 그릴 칸과 옮김이 보이는 저장소 안인지, 여러 커밋 고르기, 그래프·표시 옵션 값, VCS Operations popup의 항목과 Branches…가 쓸 위젯, UI icon 대응, Cherry-Pick·Revert 결과의 알림, 메뉴 너비·팝업 자리·창이 자리를 채우는지·위젯 블록 폭, 패널이 따를 저장소와 탭 기록, 닫히는 화면이 쥔 데이터 비우기, 로딩 스켈레톤의 행과 조각 자리, 떠난 폴더의 기억(최근 N개)과 Commit list의 첫 묶음, 팝업을 닫은 누름과 여는 누름 가르기, 여는 쪽이 읽은 것을 팝업에 넘기기, Diff tab의 행 색과 구문 색, 커밋 메뉴가 읽은 편집 사실의 기억, Diff popup의 여는 값과 나가는 길, 공유 값에 싣는 실패 글(자격 증명 가림과 4,000자 자르기)과 화면에 보이는 git 글의 자격 증명 가림, Git panel의 꼴과 앞에 있는 탭·여는 길, 콘솔 소프트 랩의 줄 자르기 |
 
 저장소 루트에는 레이아웃 변환 `layout.mjs`, 설치 `install.mjs`, 키 `keys.json`, 린트 설정
 `.oxlintrc.json`이 있고, `tools/`에 아이콘 생성기 `gen-icon-theme.mjs`와 검사 스크립트가 있다. 각 모듈의 책임과 함정은 그 파일의 머리 주석에 있다.
@@ -262,7 +262,7 @@ mods/git-tools/
   앞에 붙여, 정해진 꼴로 읽는 출력이 깨진다.
 - 판단은 git 모듈과 순수 모듈(`core/`, `adapters/in/logic`)에 둔다. 되살릴지, 누구를 걸지, 어떤 아이콘인지, 어느 언어인지를
   화면이 정하지 않는다. 화면의 모양과 동작에는 자동 테스트가 없기 때문이다(화면 모듈을 돌리는 테스트 셋은
-  정해진 몇 장면만 본다: `log-wait.test.mjs`는 Log panel이 그린 요소와 옮김의 다시 그리기, 뒤에 있을 때의 읽기를,
+  정해진 몇 장면만 본다: `log-wait.test.mjs`는 Log panel이 그린 요소와 옮김의 다시 그리기, 뒤에 있을 때의 읽기, Branches…가 연 팝업의 진행 중 항목을,
   `vcs-widget-start.test.mjs`는 앱을 켤 때 VCS widget이 다시 그리기를 청하는지를, `console-view.test.mjs`는
   Git console의 모두 지우기와 `console-end`를 받는 콘솔을).
 
@@ -1841,13 +1841,17 @@ Herdr는 mod를 QuickJS로 돌린다. JIT가 없고, 한 호출이 너무 오래
   폭이 검색칸의 최소 폭 이상인지(찾은 뒤에는 긴 브랜치 이름의 위젯과 함께), 기다리는 동안 누른
   Collapse All이 그사이의 설정 변경을 지나 첫 트리에 남고 브랜치 폴더까지 접는지, 한 그림이
   `location()`을 패널과 위젯 몫으로 두 번 넘게 읽지 않는지(가짜 `spaces()`를 센다)도 본다. 타이머와
-  작업은 받기만 하고 돌리지 않아 git을 부르지 않는다. 모양과 색은 보지 않는다.
+  작업은 받기만 하고 돌리지 않아 git을 부르지 않는다. 한 장면만 임시 저장소에서 git을 돌린다: 위젯이 다른
+  machine의 같은 경로를 따르는 Log panel에서 Branches…를 열고, 병합 충돌로 멈춘 저장소에서 위젯의 읽기를
+  붙잡아 둔 채 팝업이 보인 Abort를 고르면 그 병합의 확인 창이 뜨는지, 그 고름을 위해 만든 위젯이 읽은 뒤
+  감시를 걸지 않는지 본다. 모양과 색은 보지 않는다.
   잡는 실패: 저장소 없이 그리다 던짐, 부품이 저장소 없이 빈 요소를 돌려 칸이 나중에 생김, 만든 요소를
   트리에 붙이지 않음, 옮긴 폴더에 떠난 저장소의 커밋이 남음, 옮긴 뒤 찾기 전에 저장소가 남아 쓰기가
   떠난 저장소로 감, 흐린 필터가 키나 누름을 받음, 기다리는 동안 저장소에 기대는 단추가 클릭을 받음,
   좁은 칸에서 단추가 밀려 잘림(위젯 때문에도), 좁은 칸에서 위젯이 검색칸 자리까지 가져감, 기다리는
   동안 접은 것이 설정 변경이나 첫 트리에서 풀림, zoom에서 패널 폭이 틀림, `frame`이 `location()`을
-  읽어 큰 창에서 `render`가 끊김.
+  읽어 큰 창에서 `render`가 끊김, Branches… 팝업의 Abort·Continue·Skip이 위젯이 읽기 전이라 아무 일 없이
+  닫힘, Branches…를 열 때마다 멈추지 않는 감시가 쌓임.
 - **앱에서 눈으로만 볼 수 있는 것.** 그려진 모양과 색, 클릭·키·창의 동작, 창과 패널 사이의 요청,
   원격 space, 큰 저장소의 체감 속도, 한국어 문장이 자연스러운지. 이것들에는 자동 테스트가 없어서
   바꿀 때마다 사람이 다시 본다. 확인 절차는 RECIPE의 "Done when"에 있다.

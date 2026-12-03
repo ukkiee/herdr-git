@@ -20,7 +20,7 @@ import { logInFront as logInFrontOf, showSteps } from "../logic/git-panel.js";
 import { watchSettled as watchFolderSettled } from "../../out/folder-watch.js";
 import { spawnOrUndo } from "../logic/later.js";
 import { inConsole } from "../../out/git.js";
-import { shareText, shareAnswer, shownText as shownWithin, shownNote, prepared } from "../logic/shared-text.js";
+import { shareText, shareAnswer, shownText as shownWithin, shownUrl as shownUrlWithin, shownNote, prepared } from "../logic/shared-text.js";
 import { en as consoleEn, ko as consoleKo } from "../../../core/i18n/messages-console.js";
 import { MOD, sharedKey, commonKey } from "../../out/mod-name.js";
 
@@ -855,6 +855,9 @@ export function heldText(value, placeholder, t, size) {
 // shownText(text, tr?) → git's words as a screen draws them: a URL's credentials hidden and
 // a long text cut to SHOWN_CHARS first (shared-text.js shownText), the gap worded in tr.
 export const shownText = (text, tr) => shownWithin(text, (n) => omittedText(n, tr));
+// shownUrl(url, tr?) → a URL given whole (a remote's) as shownText shows git's words, a quote
+// in it read as the URL's own (shared-text.js shownUrl).
+export const shownUrl = (url, tr) => shownUrlWithin(url, (n) => omittedText(n, tr));
 
 // What scrollText and notice draw of `said`: a prepared failure's shown words (failure), or a
 // string as shownText shows it. A string is the screen's own words or a read's failure,

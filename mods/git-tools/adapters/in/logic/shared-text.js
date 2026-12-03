@@ -1,13 +1,13 @@
 // A failure's words on their way to a person: into a shared value (a dialog's answer from
 // the panel that ran its write, ui.js serveRequest, and a failed push's text for other
 // Commit panels, view-push.js), which is saved with the person's state and reaches every
-// copy, and onto a screen (prepared, shownText, shownNote). Either way a URL's credentials
+// copy, and onto a screen (prepared, shownText, shownUrl, shownNote). Either way a URL's credentials
 // are hidden as the Git console hides them, and a text over its limit is cut to its start
 // and end before it is hidden, so hiding costs what the limit keeps, not git's output
 // (git-console.js hideEnds).
 // Pure: no herdr import (shared-text.test.mjs).
 
-import { cutMiddle, hideCredentials, hideEnds } from "../../out/git-console.js";
+import { cutMiddle, hideCredentials, hideEnds, hideUrl } from "../../out/git-console.js";
 
 // The most UTF-16 units of words one answer or event carries, the gap's line included.
 export const SHARED_CHARS = 4000;
@@ -31,6 +31,13 @@ export function shareText(text, mark, max = SHARED_CHARS) {
 
 // shownText(text, mark) → git's words as a screen draws them: shareText within SHOWN_CHARS.
 export const shownText = (text, mark) => shareText(text, mark, SHOWN_CHARS);
+
+// shownUrl(url, mark) → a URL given whole (a remote's, from git's config) as a screen draws it:
+// as shownText, with a quote in it read as the URL's own (git-console.js hideUrl).
+export function shownUrl(url, mark) {
+  const s = String(url ?? "");
+  return s.length > SHOWN_CHARS ? shownText(s, mark) : hideUrl(s);
+}
 
 // prepared(text, inConsole, mark) → { text, shown, inConsole }: a failure for an error strip,
 // made once, where it comes in, and kept by the screen with the strip, which draws only

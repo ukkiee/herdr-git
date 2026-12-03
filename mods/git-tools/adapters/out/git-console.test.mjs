@@ -5,7 +5,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
-import { consoleEntry, readEntries, appendEntries, consoleRows, afterClear, updateText, keepEnds, cutMiddle, hideCredentials, hideEnds, OUTPUT_CHARS, LOG_BYTES } from "./git-console.js";
+import { consoleEntry, readEntries, appendEntries, consoleRows, afterClear, updateText, keepEnds, cutMiddle, hideCredentials, hideUrl, hideEnds, OUTPUT_CHARS, LOG_BYTES } from "./git-console.js";
 import { makeGit, inConsole } from "./git.js";
 import { push } from "../../core/app/git-push.js";
 import { remoteFailure } from "../../core/app/git-remote.js";
@@ -143,6 +143,34 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
   assert.equal(hideCredentials(many), many.replace(/token=tok\d+/g, "token=***"));
 }
 
+// What a query holds around a secret. An @ in a parameter (an email) is not the end of a user
+// part. A URL in a parameter's value leaves the outer query going on after it. A quote in a path
+// (O'Brien) is not the end of git's quotation, and in a URL given whole (a remote's) a quote ends
+// nothing. A name may be percent-encoded. A secret value runs on past a ? or a ; that starts no
+// parameter. A port and a : in a path go on.
+{
+  const said = (stderr) => consoleEntry(call({ stderr })).output;
+  assert.equal(hideCredentials("https://example.com?email=me@example.org&access_token=SECRET"), "https://example.com?email=me@example.org&access_token=***");
+  assert.equal(hideCredentials("see https://example.com/r?email=me@example.org&access_token=SECRET now"), "see https://example.com/r?email=me@example.org&access_token=*** now");
+  assert.equal(hideCredentials("https://example.com/cb?redirect=https://x.example/done&access_token=SECRET"), "https://example.com/cb?redirect=https://x.example/done&access_token=***");
+  assert.equal(hideCredentials("https://example.com/cb?next=https://u:p@x.example/&token=SECRET"), "https://example.com/cb?next=https://***@x.example/&token=***");
+  assert.equal(said("fatal: unable to access 'https://example.com/O'Brien/r.git?private_token=SECRET/': The requested URL returned error: 403"),
+    "fatal: unable to access 'https://example.com/O'Brien/r.git?private_token=***': The requested URL returned error: 403");
+  assert.equal(hideUrl("https://example.com/it's/r'.git?private_token=SECRET"), "https://example.com/it's/r'.git?private_token=***");
+  assert.equal(hideUrl("https://bot:tok@example.com/r'.git?token=SEC'RET"), "https://***@example.com/r'.git?token=***");
+  for (const name of ["private%5Ftoken", "%74oken", "pass%77ord", "%73ig", "%41ccess_Token"]) {
+    assert.equal(hideCredentials(`https://example.com/r?a=1&${name}=SECRET&b=2`), `https://example.com/r?a=1&${name}=***&b=2`, name);
+  }
+  assert.equal(hideCredentials("https://example.com/r?a%5Bb%5D=1&c=2"), "https://example.com/r?a%5Bb%5D=1&c=2");
+  assert.equal(hideCredentials("https://example.com/r?password=pa?ss&x=1"), "https://example.com/r?password=***&x=1");
+  assert.equal(hideCredentials("https://example.com/r?token=ab;cd"), "https://example.com/r?token=***");
+  assert.equal(hideCredentials("https://example.com/r?token=ab;x=1"), "https://example.com/r?token=***;x=1");
+  assert.equal(hideCredentials("https://example.com/r?token=ab?x=1"), "https://example.com/r?token=***?x=1");
+  assert.equal(hideCredentials("https://example.com:8443/a:b/r?token=SECRET"), "https://example.com:8443/a:b/r?token=***");
+  assert.equal(hideCredentials("https://example.com/r?user=me&pass=SECRET&pw=SECRET"), "https://example.com/r?user=me&pass=***&pw=***");
+  assert.equal(hideCredentials("https://example.com/r?bypass=1&swipe=2&compass=3"), "https://example.com/r?bypass=1&swipe=2&compass=3");
+}
+
 // hideEnds cuts before it hides: what the cut leaves of a URL with credentials on either side
 // of it is hidden too, whichever unit of the URL the cut falls on, and the parts stay within
 // max. A plain URL cut there loses its host (more than needed, never less).
@@ -185,6 +213,10 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
     "https://bot:UUUU@example.com/r.git?a=1&private_token=QQQQQQ&b=2#x",
     "https://example.com/r.git?a=1&private_token=QQQQQQ;sig=QQ&next=https://example.com/s?key=QQQQ",
     "ssh://git:UUUU@example.com/r?token=QQQQQQ",
+    "https://example.com?email=me@example.org&access_token=QQQQQQ&b=2",
+    "https://example.com/cb?redirect=https://x.example/y&access_token=QQQQQQ",
+    "https://example.com/O'Brien/r.git?private_token=QQQQQQ",
+    "https://example.com/r?password=QQ?QQ&x=1",
   ];
   for (const url of urls) {
     // A line of one long part: each part is cut at max's half (keepEnds), so max picks the unit.
@@ -229,16 +261,25 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
   assert.equal(hideCredentials(`key ${hex} https://bot:tok@example.com/r`), `key ${hex} https://***@example.com/r`);
 }
 
-// Each part of a text is read about once: native searches over it read a few times its
-// length, on a line of URLs with no credentials and an @ after them too (looked for back from
-// each URL, it was read again for each). The app's engine has no JIT, so what is read counts.
+// Each part of a text is read about once: native searches and regexes over it read a few times
+// its length, on a line of URLs with no credentials and an @ after them too (looked for back
+// from each URL, it was read again for each). The app's engine has no JIT, so what is read
+// counts.
 {
   const counted = (fn) => {
     const { indexOf, lastIndexOf } = String.prototype;
     let read = 0;
     String.prototype.indexOf = function (s, from = 0) { const r = indexOf.call(this, s, from); read += (r < 0 ? this.length : r) - Math.max(0, from); return r; };
     String.prototype.lastIndexOf = function (s, from = Infinity) { const r = lastIndexOf.call(this, s, from); read += Math.min(from, this.length - 1) - Math.max(r, 0); return r; };
-    try { fn(); } finally { String.prototype.indexOf = indexOf; String.prototype.lastIndexOf = lastIndexOf; }
+    // A regex reads from where it starts to the end of its match, or to the end of the text when
+    // a search finds nothing.
+    const { exec } = RegExp.prototype;
+    RegExp.prototype.exec = function (s) {
+      const text = String(s), start = this.global || this.sticky ? this.lastIndex : 0, m = exec.call(this, text);
+      read += (m ? m.index + m[0].length : this.sticky ? start : text.length) - start;
+      return m;
+    };
+    try { fn(); } finally { String.prototype.indexOf = indexOf; String.prototype.lastIndexOf = lastIndexOf; RegExp.prototype.exec = exec; }
     return read;
   };
   const lines = {
@@ -248,12 +289,14 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
     npm: `${"GET 200 https://registry.npmjs.org/@babel%2fcore 12ms\n".repeat(70)}${"GET 200 https://registry.npmjs.org/lodash 3ms\n".repeat(1500)}GET 200 https://registry.npmjs.org/@types%2fnode\n`,
     // A CI log: a query on every URL, none of them secret.
     query: `${"GET 200 https://ci.example.com/build?id=1&page=2 3ms\n".repeat(1500)}`,
+    // A hook that joins URLs with commas: each URL's run ends where the next URL starts.
+    commas: `${"https://ci.example.com/b?id=1,".repeat(2000)}\n`,
   };
   for (const [name, text] of Object.entries(lines)) {
     let out;
     const read = counted(() => { out = hideCredentials(text); });
     assert.equal(out, text, name);
-    assert.ok(read < 4 * text.length, `${name}: ${read} read for ${text.length}`);
+    assert.ok(read < 6 * text.length, `${name}: ${read} read for ${text.length}`);
   }
   // A commit message's argument is hidden only where it shows, its first line's start.
   const message = `see https://bot:tok@example.com/r ${"https://example.com/docs ".repeat(40000)}x@y`;
@@ -261,6 +304,29 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
   const read = counted(() => { command = consoleEntry(call({ args: ["commit", "-m", message] })).command; });
   assert.equal(command, "git commit -m 'see https://***@example.com/r https://example.com/docs https…'");
   assert.ok(read < 2 * message.length, String(read));
+}
+
+// A regex that goes back over what it read costs more than the count above sees: a line of
+// thousands of characters that a regex could read again from each of its parts (a remote may
+// print one) still takes milliseconds.
+{
+  const long = 200000;
+  const lines = {
+    names: `remote: https://example.com/r?${"key".repeat(long / 3)}`,
+    percent: `remote: https://example.com/r?%${"key".repeat(long / 3)}`,
+    values: `remote: https://example.com/r?token=${";a".repeat(long / 2)}`,
+    quotes: `remote: https://example.com/r?${"a'".repeat(long / 2)}`,
+    colons: `remote: https://example.com/r?${"x:".repeat(long / 2)}`,
+    users: `remote: https://${"a@".repeat(long / 2)}`,
+  };
+  for (const [name, text] of Object.entries(lines)) {
+    const start = performance.now();
+    hideCredentials(text);
+    hideUrl(text);
+    hideEnds(text, 8000);
+    const took = performance.now() - start;
+    assert.ok(took < 1000, `${name}: ${took.toFixed(0)} ms`);
+  }
 }
 
 // Hiding lengthens a user part shorter than ***: a part that grows past its share gives up

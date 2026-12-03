@@ -1,7 +1,8 @@
 // bun remotes-shown.test.mjs: what Git Remotes draws of a remote whose URL holds credentials,
 // in its user part or its query, and what Edit's Define Remote dialog gets of it. The list
 // shows each URL as the Git console does: no text in it holds the password or the token, and
-// the host and an ssh login name still show. Define Remote's URL box gets the URL as git has
+// the host and an ssh login name still show. A quote in a URL is the URL's own: the list gets
+// the URL whole, not in git's words, where a quote may end git's quotation. Define Remote's URL box gets the URL as git has
 // it, since that box is what it writes back. Both read a real repository (git runs; Herdr's
 // modules are stood in, as push-shown.test.mjs does) and the list is drawn.
 import "../../../../../tools/test-env.mjs";
@@ -112,6 +113,7 @@ const REMOTES = {
   origin: `https://person:${SECRET}@example.invalid/team/repo.git`,
   ssh: `ssh://git:${SECRET}@example.invalid/team/repo.git`,
   tokened: `https://example.invalid/team/repo.git?private_token=${SECRET}`,
+  quoted: `https://example.invalid/it's/repo'.git?private_token=${SECRET}`,
 };
 const holds = (texts, s) => texts.filter((x) => x.includes(s));
 
@@ -126,10 +128,10 @@ try {
     // Nothing measures the list here: it draws as many rows as fit ten.
     list.list.fit = 10;
     assert.equal(list.read, true);
-    assert.deepEqual(list.remotes.map((r) => r.name), Object.keys(REMOTES));
+    assert.deepEqual(list.remotes.map((r) => r.name), Object.keys(REMOTES).sort());
     const texts = drawn(list);
     assert.deepEqual(holds(texts, SECRET), [], `${lang}: the list hides each URL's password and token: ${texts.join(" | ")}`);
-    for (const shown of ["https://***@example.invalid/team/repo.git", "ssh://git:***@example.invalid/team/repo.git", "https://example.invalid/team/repo.git?private_token=***"]) {
+    for (const shown of ["https://***@example.invalid/team/repo.git", "ssh://git:***@example.invalid/team/repo.git", "https://example.invalid/team/repo.git?private_token=***", "https://example.invalid/it's/repo'.git?private_token=***"]) {
       assert.equal(holds(texts, shown).length, 1, `${lang}: the list shows ${shown}: ${texts.join(" | ")}`);
     }
 

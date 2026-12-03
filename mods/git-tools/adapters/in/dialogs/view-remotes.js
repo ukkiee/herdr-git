@@ -16,7 +16,7 @@ import { exec, theme } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { readRemotes, readRemote } from "../../../core/app/git-refs.js";
 import { openRemoteAdd, openRemoteEdit, openRemoteRemove } from "./view-remote.js";
-import { openDialog, dialogFrame, button, iconButton, row, notice, skeleton, skeletonSize, errorStrip, close, WindowedList, writeBlock, failureOf, shownText } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, iconButton, row, notice, skeleton, skeletonSize, errorStrip, close, WindowedList, writeBlock, failureOf, shownUrl } from "../shared/ui.js";
 
 // openRemotes(panel, repo): Manage Remotes… in the panel's copy.
 export function openRemotes(panel, repo) {
@@ -52,7 +52,7 @@ export default class RemotesView {
       if (names.ok) {
         remotes = await Promise.all(names.remotes.map(async (name) => {
           const r = await readRemote(git, this.root, name);
-          return { name, shown: r.ok ? shownText(r.url, this.t) : "" };
+          return { name, shown: r.ok ? shownUrl(r.url, this.t) : "" };
         }));
       } else error = failureOf(this.t, names, "ui.gitFailed");
       if (seq !== this.seq) return;

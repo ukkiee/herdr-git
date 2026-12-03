@@ -86,10 +86,11 @@ export function cutMiddle(text, max, mark, ends = keepEnds, over = false) {
 const SAFE = /^[A-Za-z0-9_@%+=:,./-]+$/;
 const quote = (arg) => (SAFE.test(arg) ? arg : `'${arg.replace(/'/g, "'\\''")}'`);
 
-// hideCredentials(text) → `text` with a URL's credentials as "***": over ssh (a scheme with
-// an ssh part: ssh, git+ssh) only the password, as its user is a login name (ssh://git@…
-// keeps it); over any other scheme the whole user part, as a token often stands as the user
-// (https://tok@…, git+https://tok@…). The user part runs to the last @ before a space, a
+// hideCredentials(text) → `text` with a URL's credentials as "***", in its user part and in
+// its query (SECRET_NAME). In the user part: over ssh (a scheme with an ssh part: ssh,
+// git+ssh) only the password, as its user is a login name (ssh://git@… keeps it); over any
+// other scheme the whole user part, as a token often stands as the user (https://tok@…,
+// git+https://tok@…). The user part runs to the last @ before a space, a
 // slash or a double quote: a password may hold a ' or an @ (a hook prints what it was
 // given), and hiding a little more is safer than leaving the rest. The scheme starts after
 // anything but a letter: a digit, an underscore or a terminal code (a hook that colors its
@@ -106,38 +107,72 @@ const isSchemeChar = (c) => isLetter(c) || (c >= 48 && c <= 57) || c === 43 || c
 // the run from "://" ends.
 const USER_RUN = /[^\s/"]*/y;
 
+// A URL's query hides the value of each parameter whose name holds a word for a secret, in any
+// case (token, private_token, X-Amz-Security-Token, client_secret, api_key, password, sig): a
+// known list, not every value, as the links a remote prints carry a query that must still
+// open (a merge request's new?merge_request[source_branch]=…); a name that holds such a word
+// for something else (author, keyword) is hidden too. The query starts at the first
+// ? after the user part and runs to the URL's end or to the next "://", where a URL of its own
+// starts. Parameters part at & ; ? and #, so a fragment's are read too, and a value runs to
+// the next of them: a / goes with it, as git adds one to a URL it quotes.
+const SECRET_NAME = /token|secret|passw|pwd|key|signature|credential|auth|^sig$/i;
+// A URL's run after its user part: up to a space, a control character (a hook's color code),
+// a quote (git quotes a URL in its words) or an angle bracket. Sticky, as USER_RUN.
+const URL_RUN = /[^\s\p{Cc}"'<>]*/uy;
+// A query's parameters: a name, =, and a value up to the next & ; ? or #.
+const PARAM = /([^&;?#=]*)=([^&;?#]+)/g;
+
 // Each URL with credentials in text hidden, and each one hidden put in edits (hideCredentials).
 // Found from its "://", not by a regex: one that tries a scheme at every letter after a digit
 // reads a long hexadecimal word (a hash, a key) once for each of its letters, and the app's
 // engine has no JIT. Each part of the text is read about once: the user part from its "://"
-// to a space, a slash or a quote, and its @ looked for there only (the next @ is found once
-// and kept while the URLs before it go by; looked for back from each URL, a line of URLs
-// with no @ and one at its end was read again for each). The scheme is read back from the
-// "://" once, over the scheme's characters before it: it starts at their first letter, which
-// has no letter before it (the run would go on), and a URL found before ends in its @. https
-// is told without a regex: a hook may print thousands of URLs.
-function hideIn(text, edits, base) {
-  let out = "", from = 0, at = text.indexOf("://"), next = 0;
+// to a space, a slash or a quote, and its @ looked for there only (the next @ and the next ?
+// are found once and kept while the URLs before them go by; looked for back from each URL, a
+// line of URLs with no @ and one at its end was read again for each). The scheme is read back
+// from the "://" once, over the scheme's characters before it: it starts at their first
+// letter, which has no letter before it (the run would go on), and a URL found before ends in
+// its @. https is told without a regex: a hook may print thousands of URLs.
+// next and ask: where the first @ and ? after the first "://" are, when the caller has found
+// them (-1: none); 0 looks for them.
+function hideIn(text, edits, base, next = 0, ask = 0) {
+  let out = "", from = 0, at = text.indexOf("://");
   while (at >= 0) {
-    if (next < at + 3) next = text.indexOf("@", at + 3);
-    // No @ is left: no URL after this one has credentials.
-    if (next < 0) break;
-    USER_RUN.lastIndex = at + 3;
-    USER_RUN.test(text);
-    const sign = next < USER_RUN.lastIndex ? text.lastIndexOf("@", USER_RUN.lastIndex - 1) : -1;
+    const after = text.indexOf("://", at + 3);
+    if (next >= 0 && next < at + 3) next = text.indexOf("@", at + 3);
+    let sign = -1;
+    if (next >= 0) {
+      USER_RUN.lastIndex = at + 3;
+      USER_RUN.test(text);
+      if (next < USER_RUN.lastIndex) sign = text.lastIndexOf("@", USER_RUN.lastIndex - 1);
+    }
     let start = -1;
     if (sign > at + 3) {
       for (let i = at - 1, c = text.charCodeAt(i); isSchemeChar(c); c = text.charCodeAt(--i)) if (isLetter(c)) start = i;
     }
-    if (start < 0) { at = text.indexOf("://", at + 1); continue; }
-    const scheme = text.slice(start, at);
-    if (scheme === "https" || !SSH.test(scheme)) { out += `${text.slice(from, at)}://***@`; from = sign + 1; edits?.push([base + at, base + from, 7]); }
-    else {
-      // Over ssh the user is a login name: only a password after it is hidden.
-      const colon = text.indexOf(":", at + 3);
-      if (colon > 0 && colon < sign) { out += `${text.slice(from, colon)}:***@`; from = sign + 1; edits?.push([base + colon, base + from, 5]); }
+    if (start >= 0) {
+      const scheme = text.slice(start, at);
+      if (scheme === "https" || !SSH.test(scheme)) { out += `${text.slice(from, at)}://***@`; from = sign + 1; edits?.push([base + at, base + from, 7]); }
+      else {
+        // Over ssh the user is a login name: only a password after it is hidden.
+        const colon = text.indexOf(":", at + 3);
+        if (colon > 0 && colon < sign) { out += `${text.slice(from, colon)}:***@`; from = sign + 1; edits?.push([base + colon, base + from, 5]); }
+      }
     }
-    at = text.indexOf("://", sign + 1);
+    const host = sign >= 0 ? sign + 1 : at + 3;
+    if (ask >= 0 && ask < host) ask = text.indexOf("?", host);
+    if (ask >= 0 && (after < 0 || ask < after)) {
+      URL_RUN.lastIndex = host;
+      URL_RUN.test(text);
+      const end = after >= 0 && after < URL_RUN.lastIndex ? after : URL_RUN.lastIndex;
+      const query = text.slice(ask, Math.max(ask, end));
+      PARAM.lastIndex = 0;
+      for (let m = PARAM.exec(query); m; m = PARAM.exec(query)) {
+        if (!SECRET_NAME.test(m[1])) continue;
+        const value = ask + m.index + m[1].length + 1;
+        out += `${text.slice(from, value)}***`; from = value + m[2].length; edits?.push([base + value, base + from, 3]);
+      }
+    }
+    at = after;
   }
   return from === 0 ? text : out + text.slice(from);
 }
@@ -153,27 +188,29 @@ const DENSE = 128;
 // hideEnds maps a cut in the hidden text back to the text with them.
 export function hideCredentials(text, edits, base = 0) {
   const s = String(text ?? "");
-  // A URL never spans lines, and one with credentials has an @ after its "://" on its line:
-  // only such lines go through the regex. Found natively, they spare a long output (a first
-  // commit's "create mode" lines, a hook's warnings full of links) a regex pass in an engine
-  // without a JIT. A text with nothing to hide comes back as it is.
-  let out = "", from = 0, at = s.indexOf("://"), passes = 0;
+  // A URL never spans lines, and one with credentials has an @ or a ? after its "://" on its
+  // line: only such lines go through the regex. Found natively, they spare a long output (a
+  // first commit's "create mode" lines, a hook's warnings full of links) a regex pass in an
+  // engine without a JIT. A text with nothing to hide comes back as it is.
+  let out = "", from = 0, at = s.indexOf("://"), passes = 0, sign = 0, ask = 0;
   while (at >= 0) {
-    const sign = s.indexOf("@", at + 3);
-    if (sign < 0) break;
-    const start = s.lastIndexOf("\n", sign) + 1;
-    // The next @ is on a later line: no line before that one has an @ after its "://".
+    if (sign >= 0 && sign < at + 3) sign = s.indexOf("@", at + 3);
+    if (ask >= 0 && ask < at + 3) ask = s.indexOf("?", at + 3);
+    const mark = ask < 0 || (sign >= 0 && sign < ask) ? sign : ask;
+    if (mark < 0) break;
+    const start = s.lastIndexOf("\n", mark) + 1;
+    // The next @ or ? is on a later line: no line before that one has one after its "://".
     if (start > at) { at = s.indexOf("://", start); continue; }
     if (++passes > LINE_PASSES && start < passes * DENSE) {
-      let stop = s.indexOf("\n", s.lastIndexOf("@"));
+      let stop = s.indexOf("\n", Math.max(sign < 0 ? -1 : s.lastIndexOf("@"), ask < 0 ? -1 : s.lastIndexOf("?")));
       if (stop < 0) stop = s.length;
-      const part = s.slice(start, stop), hidden = hideIn(part, edits, base + start);
+      const part = s.slice(start, stop), hidden = hideIn(part, edits, base + start, sign < 0 ? -1 : sign - start, ask < 0 ? -1 : ask - start);
       if (hidden === part) return from === 0 ? s : out + s.slice(from);
       return out + s.slice(from, start) + hidden + s.slice(stop);
     }
-    let end = s.indexOf("\n", sign);
+    let end = s.indexOf("\n", mark);
     if (end < 0) end = s.length;
-    const line = s.slice(start, end), hidden = hideIn(line, edits, base + start);
+    const line = s.slice(start, end), hidden = hideIn(line, edits, base + start, sign < 0 || sign > end ? -1 : sign - start, ask < 0 || ask > end ? -1 : ask - start);
     if (hidden !== line) { out += s.slice(from, start) + hidden; from = end; }
     at = s.indexOf("://", end);
   }
@@ -205,8 +242,41 @@ function hiddenHead(s, end) {
   return { text, edits };
 }
 
+// How far back from a cut inside a line hiddenTail reads the URL the cut may fall in. Past it,
+// when nothing there ends a URL, the cut is taken as inside a secret's value.
+const LOOK = 4096;
+const URL_END = /[\s\p{Cc}"'<>]/u;
+
+// What came before a cut at `start` of the URL the cut may fall in, from its "://": the units
+// the URL's query is read from (hideIn). null when no "://" comes before the cut on its line.
+function urlBefore(s, start) {
+  const line = s.lastIndexOf("\n", start - 1) + 1, at = s.lastIndexOf("://", start - 1);
+  if (at < line) return null;
+  if (start - at <= LOOK) return s.slice(at, start);
+  return URL_END.test(s.slice(start - LOOK, start)) ? null : "://x/?token=";
+}
+
+// hideCredentials(prefix + text) without prefix's part: text hidden as it is after what came
+// before it, a hidden part that began in prefix kept whole at its start. Its edits go in
+// edits, base added to each.
+function hiddenAfter(prefix, text, edits, base) {
+  const all = [], hidden = hideCredentials(prefix + text, all), p = prefix.length;
+  let h = 0, o = 0, cut = -1;
+  for (const [from, to, length] of all) {
+    if (to <= p) { h += from - o + length; o = to; continue; }
+    if (cut < 0) {
+      if (from < p) { cut = h + from - o; edits.push([base, base + to - p, length]); continue; }
+      cut = h + p - o;
+    }
+    edits.push([base + from - p, base + to - p, length]);
+  }
+  return hidden.slice(cut < 0 ? h + p - o : cut);
+}
+
 // The end of s from `start` hidden: { text, edits }, from `start` on. A cut at `start` inside a
-// line hides what it left of a user part, and a cut inside a scheme the whole user part.
+// line hides what it left of a user part, and a cut inside a scheme the whole user part. What
+// follows a user part, or a cut after one, is read with the start of its URL before it, so a
+// secret in the URL's query is hidden as it is with the URL whole.
 function hiddenTail(s, start) {
   const tail = s.slice(start), edits = [];
   let m = null;
@@ -214,9 +284,12 @@ function hiddenTail(s, start) {
     m = CUT_USER_START.exec(tail);
     if (!m && isSchemeChar(s.charCodeAt(start - 1))) m = CUT_SCHEME.exec(tail);
   }
-  if (!m) return { text: hideCredentials(tail, edits), edits };
-  edits.push([m[1].length, m[0].length, 4]);
-  return { text: `${m[1]}***@${hideCredentials(tail.slice(m[0].length), edits, m[0].length)}`, edits };
+  if (m) {
+    edits.push([m[1].length, m[0].length, 4]);
+    return { text: `${m[1]}***@${hiddenAfter("://", tail.slice(m[0].length), edits, m[0].length)}`, edits };
+  }
+  const before = s.charAt(start - 1) === "\n" ? null : urlBefore(s, start);
+  return { text: before === null ? hideCredentials(tail, edits) : hiddenAfter(before, tail, edits, 0), edits };
 }
 
 // Where the hidden start cut to `room` units ends, in it and in the text it came from:

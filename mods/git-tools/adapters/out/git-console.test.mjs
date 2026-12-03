@@ -104,6 +104,44 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
   assert.equal(hideCredentials(`https://a:b@x.example\n${many}`).startsWith("https://***@x.example\nremote: 0 https://***@"), true);
 }
 
+// A secret in a URL's query is hidden too: the value of a parameter whose name holds token,
+// secret, passw, pwd, key, signature, credential or auth, or is sig, in any case. Other
+// parameters stay, so a link a remote prints (a merge request's) still opens.
+{
+  const said = (stderr) => consoleEntry(call({ stderr })).output;
+  // git's own words quote the URL and add a slash to it.
+  assert.equal(said("fatal: unable to access 'https://example.invalid/team/r.git?private_token=SECRET1&x=1/': Could not resolve host: example.invalid"),
+    "fatal: unable to access 'https://example.invalid/team/r.git?private_token=***&x=1/': Could not resolve host: example.invalid");
+  assert.equal(said("fatal: unable to access 'https://example.invalid/r.git?access_token=SECRET/': Could not resolve host: example.invalid"),
+    "fatal: unable to access 'https://example.invalid/r.git?access_token=***': Could not resolve host: example.invalid");
+  assert.equal(said("origin\thttps://example.invalid/r.git?token=SECRET (fetch)\norigin\thttps://example.invalid/r.git?token=SECRET (push)"),
+    "origin\thttps://example.invalid/r.git?token=*** (fetch)\norigin\thttps://example.invalid/r.git?token=*** (push)");
+  assert.equal(consoleEntry(call({ args: ["remote", "add", "o", "https://example.com/r.git?private_token=SECRET"] })).command, "git remote add o 'https://example.com/r.git?private_token=***'");
+  for (const name of ["token", "Private_Token", "ACCESS_TOKEN", "X-Amz-Security-Token", "password", "Passwd", "pwd", "client_secret", "api_key", "apiKey", "key", "sig", "X-Amz-Signature", "X-Amz-Credential", "auth", "user[password]"]) {
+    assert.equal(hideCredentials(`see https://example.com/r?a=1&${name}=SECRET&b=2#top.`), `see https://example.com/r?a=1&${name}=***&b=2#top.`, name);
+  }
+  assert.equal(hideCredentials("https://bot:tok@example.com/r?token=SECRET;x=1"), "https://***@example.com/r?token=***;x=1");
+  assert.equal(hideCredentials("ssh://git:pw@example.com/r?token=SECRET"), "ssh://git:***@example.com/r?token=***");
+  // A value runs to the next parameter, the fragment, or the URL's end: a space, a quote, an
+  // angle bracket or a control character (a hook's color code).
+  assert.equal(hideCredentials('"https://example.com/r?token=SEC=RET%2F/x"'), '"https://example.com/r?token=***"');
+  assert.equal(hideCredentials("<https://example.com/r?token=SECRET>"), "<https://example.com/r?token=***>");
+  assert.equal(hideCredentials("\x1b[31mhttps://example.com/r?token=SECRET\x1b[0m"), "\x1b[31mhttps://example.com/r?token=***\x1b[0m");
+  // A URL inside another's query is a URL of its own.
+  assert.equal(hideCredentials("https://a.example/login?next=https://u:p@b.example/r?token=SECRET&x=1"), "https://a.example/login?next=https://***@b.example/r?token=***&x=1");
+  // What stays: other parameters, an empty value, a ? after the URL or outside one.
+  for (const plain of [
+    "remote:   https://gitlab.example.com/g/p/-/merge_requests/new?merge_request%5Bsource_branch%5D=feat",
+    "https://bitbucket.example.com/o/r/pull-requests/new?source=feat&t=1",
+    "https://example.com/r?token=&x=1",
+    "https://example.com/r why?token=x",
+    "what? token=x",
+  ]) assert.equal(hideCredentials(plain), plain);
+  // Past 64 lines with a ? after a "://", the rest goes in one pass: every line is still hidden.
+  const many = Array.from({ length: 200 }, (_, n) => `remote: ${n} https://ci.example/r?token=tok${n}&x=1 and why?`).join("\n");
+  assert.equal(hideCredentials(many), many.replace(/token=tok\d+/g, "token=***"));
+}
+
 // hideEnds cuts before it hides: what the cut leaves of a URL with credentials on either side
 // of it is hidden too, whichever unit of the URL the cut falls on, and the parts stay within
 // max. A plain URL cut there loses its host (more than needed, never less).
@@ -136,6 +174,33 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
     assert.equal((head + tail).includes("TOKEN"), false, `${max}: ${tail.slice(0, 30)}`);
   }
   assert.ok(cutThere > 0);
+}
+
+// A cut at any unit of a URL with a secret in its query (in the user part, the host, the path,
+// a parameter's name or its value) leaves none of the secret on either side: what the cut
+// leaves at the start of the end part is hidden as it would be with the URL whole.
+{
+  const urls = [
+    "https://bot:UUUU@example.com/r.git?a=1&private_token=QQQQQQ&b=2#x",
+    "https://example.com/r.git?a=1&private_token=QQQQQQ;sig=QQ&next=https://example.com/s?key=QQQQ",
+    "ssh://git:UUUU@example.com/r?token=QQQQQQ",
+  ];
+  for (const url of urls) {
+    // A line of one long part: each part is cut at max's half (keepEnds), so max picks the unit.
+    const early = `x ${url} ${"y".repeat(4000)}`, late = `${"x".repeat(4000)} ${url} y`;
+    for (let i = 0; i <= url.length; i++) {
+      const { head } = hideEnds(early, 2 * (2 + i) + 1);
+      assert.equal(/[QU]/.test(head), false, `${url} cut at ${i}: ${head.slice(-30)}`);
+      const { tail } = hideEnds(late, 2 * (url.length + 2 - i) + 1);
+      assert.equal(/[QU]/.test(tail), false, `${url} cut at ${i}: ${tail.slice(0, 30)}`);
+    }
+  }
+  // A URL too long to read back from the cut: the end part's first parameter is hidden.
+  const long = `${"x".repeat(9000)} https://example.com/${"p".repeat(9000)}?token=${"Q".repeat(9000)}&b=2 ${"y".repeat(3000)}`;
+  for (let max = 4000; max < long.length; max += 97) {
+    const { head, tail } = hideEnds(long, max);
+    assert.equal(/Q/.test(head + tail), false, `${max}: ${head.slice(-30)} | ${tail.slice(0, 30)}`);
+  }
 }
 
 // hideCredentials finds a URL from its "://": it hides what this regex would, on random
@@ -180,6 +245,8 @@ const bytes = (s) => Buffer.byteLength(s, "utf8");
     json: `${'"url":"https://api.example.com/r/1","html_url":"https://example.com/r/1",'.repeat(800)}"email":"a@b.c"`,
     // npm's log: scoped packages (@babel/core) first, then thousands of plain ones.
     npm: `${"GET 200 https://registry.npmjs.org/@babel%2fcore 12ms\n".repeat(70)}${"GET 200 https://registry.npmjs.org/lodash 3ms\n".repeat(1500)}GET 200 https://registry.npmjs.org/@types%2fnode\n`,
+    // A CI log: a query on every URL, none of them secret.
+    query: `${"GET 200 https://ci.example.com/build?id=1&page=2 3ms\n".repeat(1500)}`,
   };
   for (const [name, text] of Object.entries(lines)) {
     let out;

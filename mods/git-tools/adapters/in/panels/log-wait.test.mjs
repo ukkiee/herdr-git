@@ -507,4 +507,117 @@ const spaceAt = (folder) => [{ id: "s1", active: true, folder, machine: null }];
   LAYOUT = null; SPACES = [];
 }
 
+// A context whose tasks run: what a check needs to see a read answer.
+const running = new Proxy({}, { get: (_t, k) => (k === "spawn" ? (fn) => { fn(running); } : cx[k]) });
+const tick = () => new Promise((go) => setTimeout(go, 0));
+
+// A move behind the console lets go of the repository left at once, though the read of the
+// folder moved to waits for the front: nothing the panel writes can land on the repository
+// left. So a refresh that rings behind the console (the read a move held) lets go of it; with
+// none, a write before the first frame in front's timer takes it up is refused.
+{
+  LAYOUT = gitPanel("git-console");
+  SPACES = spaceAt("/b");
+  const log = panel({ view: "log" });
+  found(log, "/b");
+  SPACES = spaceAt("/c");
+  afters = []; everies = [];
+  log.refresh(cx);
+  assert.equal(log.repo, null, "a refresh behind the console lets go of the repository left");
+  assert.equal(log.context, log.contextKey(), "and takes up the folder moved to");
+  assert.equal(log.finding.busy(), false, "reading nothing");
+  assert.ok(log.owed.has("refresh"), "till the front");
+  LAYOUT = null; SPACES = [];
+}
+{
+  LAYOUT = gitPanel("git-console");
+  SPACES = spaceAt("/b");
+  const log = panel({ view: "log" });
+  found(log, "/b");
+  SPACES = spaceAt("/c");
+  LAYOUT = gitPanel("git-log-panel");
+  afters = []; everies = [];
+  draw(log);
+  // render can't stop the watch or ask for a redraw: the move is taken up from a timer, and
+  // till then a write on the repository left is refused.
+  let spawned = 0;
+  const spy = new Proxy({}, { get: (_t, k) => (k === "spawn" ? () => { spawned++; } : cx[k]) });
+  log.fetch(spy);
+  assert.equal(spawned, 0, "no refresh behind it: Fetch in the first frame in front runs nowhere");
+  assert.ok(!log.busy, "and takes no lock");
+  const took = afters.find(([ms]) => ms === 0);
+  assert.ok(took, "the folder moved to is taken up from a timer");
+  took[1](cx);
+  assert.equal(log.repo, null, "which lets go of the repository left");
+  LAYOUT = null; SPACES = [];
+}
+
+// A read begun in front whose answer comes behind the console starts no read of its own: what
+// it found is owed, read once the panel is in front. A poll's answer, and the search's.
+{
+  LAYOUT = gitPanel("git-log-panel");
+  SPACES = spaceAt("/b");
+  const log = panel({ view: "log" });
+  found(log, "/b");
+  log.drawsWidget = () => false;
+  let open;
+  const gate = new Promise((go) => { open = go; });
+  log.repo.git = { read: async () => { await gate; return { ok: true, out: "moved", err: "" }; } };
+  log.refs = "before";
+  let reloads = 0;
+  log.reload = () => { reloads++; };
+  afters = []; everies = [];
+  log.poll(running);
+  LAYOUT = gitPanel("git-console");
+  open();
+  await tick();
+  assert.equal(reloads, 0, "a poll's answer behind the console reads nothing more");
+  assert.ok(log.owed.has("poll"), "it is owed");
+  assert.equal(looks().length, 1, "and one timer looks for the front");
+  LAYOUT = null; SPACES = [];
+}
+{
+  LAYOUT = gitPanel("git-log-panel");
+  SPACES = spaceAt("/b");
+  const log = panel({ view: "log" });
+  let answer = null;
+  EXEC = (_cmd, args) => (args.includes("--show-toplevel") ? new Promise((go) => { answer = () => go({ code: 0, stdout: "/b\n", stderr: "" }); }) : never());
+  let reloads = 0;
+  log.reload = () => { reloads++; };
+  afters = []; everies = [];
+  log.refresh(running);
+  assert.equal(log.finding.busy(), true);
+  LAYOUT = gitPanel("git-console");
+  await tick();
+  answer();
+  await tick();
+  assert.equal(log.repo?.root, "/b", "the search behind the console still lands");
+  assert.equal(reloads, 0, "but the reads it would start wait for the front");
+  assert.ok(log.owed.has("poll"), "owed");
+  EXEC = never;
+  LAYOUT = null; SPACES = [];
+}
+
+// A poll made in front pays the one owed: the look timer then reads nothing again. One a
+// write kept from reading stays owed.
+{
+  LAYOUT = gitPanel("git-console");
+  SPACES = spaceAt("/b");
+  const log = panel({ view: "log" });
+  found(log, "/b");
+  log.drawsWidget = () => false;
+  afters = []; everies = [];
+  log.poll(cx);
+  assert.ok(log.owed.has("poll"));
+  LAYOUT = gitPanel("git-log-panel");
+  log.locks = { holder: () => ({ key: "commit" }) };
+  log.poll(running);
+  assert.ok(log.owed.has("poll"), "a write kept it from reading: still owed");
+  log.locks = { holder: () => null };
+  log.repo.git = { read: async () => ({ ok: true, out: "", err: "" }) };
+  log.poll(running);
+  assert.equal(log.owed.has("poll"), false, "a poll that reads pays it");
+  LAYOUT = null; SPACES = [];
+}
+
 console.log("log-wait: ok");

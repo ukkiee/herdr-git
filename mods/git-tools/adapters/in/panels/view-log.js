@@ -72,6 +72,8 @@ const FILTERS_MIN = 420, WIDGET_MAX = 260;
 const SHORT = 7; // a hash as Commit details and the Branch tree's HEAD row show it
 const FIRST_LOOK = 6000; // ms after the panel starts: what is still unread then is read again once
 const FIRST_DRAW = 100; // ms between the looks of the panel's own timer at what landed (redraw)
+// The key of a place the panel shows: its folder and machine.
+const placeKey = ({ folder, on }) => JSON.stringify([folder, on]);
 const FRONT_LOOK = 1000; // ms between looks at the layout while behind with something unread (lookForFront)
 // How many folders besides the one shown the panel keeps the last view of (see remember).
 // Fewer than the Commit panel: a big repository's first 1,000 commits, branches and tags
@@ -305,7 +307,7 @@ export default class LogView {
   }
 
   where() { return this.fixed ?? location(); }
-  contextKey() { const { folder, on } = this.where(); return JSON.stringify([folder, on]); }
+  contextKey() { return placeKey(this.where()); }
   // Behind the Git console the panel is not shown: it reads nothing until it is in front
   // again, and then catches up once (readsNow).
   shown() { return this.fixed ? true : logInFront() !== false; }
@@ -318,6 +320,7 @@ export default class LogView {
   // Otherwise nothing is read and `what` ("refresh" | "poll" | "firstLook" | "widget") is
   // owed: once the panel is in front again it is read once (payOwed, from lookForFront's
   // timer or render's catchUp).
+  // A move is taken up before this gate (follow): only reads wait behind it.
   readsNow(cx, what) {
     if (this.shown() || (what === "refresh" && this.handedOps)) return true;
     this.owed.add(what);
@@ -526,6 +529,10 @@ export default class LogView {
   // when this panel already writes or any copy holds that repository. setBusy(null, cx)
   // releases it.
   setBusy(work, cx, repo = this.repo) {
+    // A move render noticed is taken up from a timer (follow; behind the Git console, the
+    // first frame in front's), since render can't stop a watch or ask for a redraw. Until
+    // then this.repo is the repository left: a write on it is refused.
+    if (work && repo === this.repo && this.contextKey() !== this.context) return false;
     let ok = true;
     if (work) ok = takeWrite(this, repo, work);
     else releaseWrite(this);
@@ -662,17 +669,10 @@ export default class LogView {
   // search answers, and any frame drawn before then has the columns' skeletons. A picked
   // commit is let go of in setRepo, whose Commit details redraws at once.
   refresh(cx) {
+    const place = this.where();
+    if (this.follow(cx, place)) this.redraw(cx);
     if (!this.readsNow(cx, "refresh")) return;
-    const { folder, on } = this.where(), context = this.contextKey();
-    if (context !== this.context) {
-      const left = this.context, kept = this.remember(), inside = inRepo({ folder, on }, this.repo);
-      this.context = context; this.error = null; this.writeError = null; this.notRepo = false; this.missing = false; this.read = false;
-      this.lost = false; this.lostMark = null; this.jumpTurn++;
-      this.finding.drop();
-      this.setRepo(null, cx);
-      if (this.recall(moveRecent(this.seen, left, kept, context, SEEN)) || !inside) this.redraw(cx);
-      if (left !== undefined) this.stay.moved();
-    }
+    const { folder, on } = place, context = placeKey(place);
     if (!folder && this.handedOps) { const open = this.handedOps; this.handedOps = null; open(this, cx); }
     if (!folder || this.stay.hold(cx, (cx) => this.refresh(cx))) return;
     const turn = this.finding.start();
@@ -697,8 +697,9 @@ export default class LogView {
         if (top.root !== this.repo?.root || on !== this.repo?.on) this.setRepo({ git, root: top.root, on, folder }, cx);
         // The same repository (recalled, or found again): its watch, if none goes yet.
         else this.watch(this.repo, cx);
-        this.reload(cx);
-        this.note(cx);
+        // Behind the Git console since the search began, its reads are owed as a poll: that
+        // finds the refs unread (setRepo, follow) and reads the columns.
+        if (this.readsNow(cx, "poll")) { this.reload(cx); this.note(cx); }
       } finally {
         const newest = this.finding.end(turn);
         if (newest || used) this.read = true;
@@ -706,6 +707,25 @@ export default class LogView {
         this.redraw(cx);
       }
     });
+  }
+
+  // Takes up the folder shown (place) when it isn't the one the panel holds. What the panel
+  // held of the folder left goes at once, its repository first, so nothing the panel writes
+  // lands there, while the read of the new one may wait: DWELL ms after a move, or the front
+  // behind the Git console. The new folder's remembered view comes back (recall). → whether
+  // to draw again: something came back, or the move left the repository shown (a cd inside
+  // it with nothing remembered keeps the last frame till the read).
+  follow(cx, place) {
+    const context = placeKey(place);
+    if (context === this.context) return false;
+    const left = this.context, kept = this.remember(), inside = inRepo(place, this.repo);
+    this.context = context; this.error = null; this.writeError = null; this.notRepo = false; this.missing = false; this.read = false;
+    this.lost = false; this.lostMark = null; this.jumpTurn++;
+    this.finding.drop();
+    this.setRepo(null, cx);
+    const shows = this.recall(moveRecent(this.seen, left, kept, context, SEEN)) || !inside;
+    if (left !== undefined) this.stay.moved();
+    return shows;
   }
 
   // Leaving a folder: what the Branch tree and the Commit list show of its repository is
@@ -825,6 +845,9 @@ export default class LogView {
     if (!repo) return;
     if (this.polls.busy()) { this.again = true; return; }
     const turn = this.polls.start();
+    // This read pays a poll owed from behind the console. One a write kept from reading
+    // (above) stays owed.
+    this.owed.delete("poll");
     cx.spawn(async (cx) => {
       const r = await readRefsState(repo.git, repo.root);
       const top = r.ok ? null : await repoRoot(repo.git, repo.root);
@@ -840,8 +863,12 @@ export default class LogView {
         // Only the strip this read put up: the same words may be another action's since.
         if (this.pollMark != null && this.errorMark === this.pollMark) { this.error = null; cx.notify(); }
         this.pollMark = null;
-        if (r.state !== this.refs || this.list.failed || this.branches.failed || this.unread()) { this.refs = r.state; this.reload(cx); }
-        else each(() => this.details.retry(cx), () => this.list.retry(cx));
+        // Behind the Git console since the read began, what it found is read once in front:
+        // the refs stay as they were, so that poll finds them moved.
+        if (this.readsNow(cx, "poll")) {
+          if (r.state !== this.refs || this.list.failed || this.branches.failed || this.unread()) { this.refs = r.state; this.reload(cx); }
+          else each(() => this.details.retry(cx), () => this.list.retry(cx));
+        }
       }
       if (last && this.again) { this.again = false; this.poll(cx); }
     });

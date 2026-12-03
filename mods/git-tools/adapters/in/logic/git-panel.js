@@ -61,12 +61,11 @@ export function showSteps(tree, view) {
 // consoleEndFor(e, { panel, tab }) → whether a console-end (ui.js showConsole) is for this
 // console: the Git panel's console when it says `panel`, else the console in the space tab
 // it picked (`tab`). panel: this console is the Git panel's block; tab: the id of the tab
-// this console's pane is in, null while it isn't known (the console then takes one meant for
-// a tab, as it did before consoles were told apart).
+// this console's pane is in, null while it isn't known. Such a console can't tell it was the
+// one picked, so it takes none: a Clear All on another console is never let go of by it.
 export function consoleEndFor(e, { panel, tab }) {
   if (e?.panel) return Boolean(panel);
-  if (panel) return false;
-  return !e?.tab || !tab || e.tab === tab;
+  return !panel && tab != null && e?.tab === tab;
 }
 
 // panelTabs(tree) → { id, tabs: [{ id, view }], active } for the header's tab line: the

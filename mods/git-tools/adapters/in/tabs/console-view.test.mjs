@@ -98,6 +98,12 @@ const T = Date.UTC(2026, 0, 5, 12);
   await settle();
   assert.deepEqual(commands(tab), ["git push"], "the tab picked shows the whole log");
   assert.deepEqual(commands(other), [], "another tab's console stays cleared");
+  // A console tab whose pane isn't known (its tab unknown) can't tell it was picked.
+  const lost = await open({ view: "console" }, "pane-x");
+  lost.clear(cx);
+  lost.event({ type: CONSOLE_END, tab: "tab-t" }, cx);
+  await settle();
+  assert.deepEqual(commands(lost), [], "a console that doesn't know its tab stays cleared");
   PANES = [];
 }
 

@@ -156,7 +156,24 @@ export function layoutRefusal({ fs, herdr, home }) {
 //   didn't apply. serde's "at line N column M" tail can't tell them apart: a broken theme
 //   file's part ends with it too.
 const LOOK = /^(theme "|themes\/|colors\.|minimum_contrast |font_weight(_bold)? |font_size )/;
-export const lookProblem = (reason) => reason.split("; ").every((part) => LOOK.test(part));
+export const lookProblem = (reason) => lookParts(reason)?.every((part) => LOOK.test(part)) ?? false;
+
+// lookParts(reason) → the parts Herdr joined with "; ", or null when a quote isn't closed.
+//   Herdr quotes a value as Rust's {:?} writes it (\" for a quote in it), so a "; " inside
+//   quotes is the value's: colors.accent: "#000; #fff" is one part.
+export function lookParts(reason) {
+  const parts = [];
+  let at = 0, quoted = false;
+  for (let i = 0; i < reason.length; i++) {
+    const c = reason[i];
+    if (quoted) { if (c === "\\") i++; else if (c === '"') quoted = false; }
+    else if (c === '"') quoted = true;
+    else if (reason.startsWith("; ", i)) { parts.push(reason.slice(at, i)); at = i + 2; i++; }
+  }
+  if (quoted) return null;
+  parts.push(reason.slice(at));
+  return parts;
+}
 
 // install({ fs, herdr, here, home, button, log, warn }) → exit code
 //   here: this repository's folder. home: the Herdr app's home. herdr: `herdrApp` or a
@@ -227,8 +244,10 @@ export function install({ fs, herdr, here, home, button, log = console.log, warn
   }
   log("Layout git-tools is shown. cmd-shift-l switches layouts; Herdr's main is unchanged.");
   if (refused !== null) {
-    warn("Herdr says a look setting is wrong (in its settings.json or a theme, not from this install):");
+    warn("Herdr says a look setting is wrong (this install adds none):");
     warn(refused);
+    // A layout's own look wins over the person's, and this one is built from main's.
+    warn("Look in Herdr's settings.json and the theme it names, and in the look settings of layouts/main.json (theme, colors, font_size…), which this layout copies.");
     warn("Fix it there. Until then that note would also hide a refusal of this layout: if the Git panel doesn't show, run this again once it's fixed.");
   }
 

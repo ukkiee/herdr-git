@@ -194,7 +194,8 @@ mods/git-tools/
   `sentence(t, …)`. 문구 표와 `i18n.js`는 herdr를 모르는 순수 코드라 core에 있어도 의존 방향이 깨지지 않는다.
 - **테스트는 모듈 옆에 있다.** `x.test.mjs`는 `x.js`와 같은 폴더다. 여러 파일을 보는 테스트는 그것이 보는
   쪽에 둔다: 패널 소스를 읽거나 돌리는 `commit-move.test.mjs`·`commit-press.test.mjs`·`vcs-widget-start.test.mjs`와
-  Log panel을 그려 보는 `log-wait.test.mjs`는 `adapters/in/panels`,
+  Log panel을 그려 보는 `log-wait.test.mjs`는 `adapters/in/panels`, Git console을 돌려 보는 `console-view.test.mjs`는
+  `adapters/in/tabs`,
   화면 전체를 훑는 `failure-fields.test.mjs`·`first-reads.test.mjs`·`screen-fields.test.mjs`·`tab-storage.test.mjs`·`ui-ids.test.mjs`는
   `adapters/in/shared`, `git-operation-*.test.mjs`·`git-rewrite-fixup.test.mjs`는 `core/app`. 설치는
   테스트를 복사하지 않는다(아래 "설치와 레이아웃").
@@ -260,9 +261,10 @@ mods/git-tools/
   사용자의 `log.showSignature`가 켜져 있으면 git이 서명된 커밋의 검증 줄을 `log`·`show`가 낼 글
   앞에 붙여, 정해진 꼴로 읽는 출력이 깨진다.
 - 판단은 git 모듈과 순수 모듈(`core/`, `adapters/in/logic`)에 둔다. 되살릴지, 누구를 걸지, 어떤 아이콘인지, 어느 언어인지를
-  화면이 정하지 않는다. 화면의 모양과 동작에는 자동 테스트가 없기 때문이다(화면 모듈을 돌리는 테스트 둘은
-  정해진 몇 장면만 본다: `log-wait.test.mjs`는 Log panel이 그린 요소와 옮김의 다시 그리기를,
-  `vcs-widget-start.test.mjs`는 앱을 켤 때 VCS widget이 다시 그리기를 청하는지를).
+  화면이 정하지 않는다. 화면의 모양과 동작에는 자동 테스트가 없기 때문이다(화면 모듈을 돌리는 테스트 셋은
+  정해진 몇 장면만 본다: `log-wait.test.mjs`는 Log panel이 그린 요소와 옮김의 다시 그리기, 뒤에 있을 때의 읽기를,
+  `vcs-widget-start.test.mjs`는 앱을 켤 때 VCS widget이 다시 그리기를 청하는지를, `console-view.test.mjs`는
+  Git console의 모두 지우기와 `console-end`를 받는 콘솔을).
 
 ### 사본과 상태
 
@@ -279,7 +281,7 @@ mods/git-tools/
     인자뿐이다: `changed`, 창의 요청과 답, `console`(콘솔 기록이 늘었다), `log-options`(그래프·표시
     옵션을 바꿨다), `rewrite-target`(픽스업·스쿼시 대상 커밋, 메시지는 받는 쪽이 읽는다),
     `commit-focus`(Commit panel을 열었다, 그 space를 보이는 창의 패널이 목록에 포커스를 준다),
-    `console-end`(Git Console이나 실패 띠의 "콘솔에서 보기"가 콘솔을 앞에 냈다, 콘솔 화면이 기록을 다시 읽고 끝을 보인다). 큰 글은
+    `console-end`(Git Console이나 실패 띠의 "콘솔에서 보기"가 콘솔을 앞에 냈다. `panel`이나 `tab`으로 그 콘솔을 가리키고, 그 콘솔만 모두 지우기를 풀고 기록을 다시 읽어 끝을 보인다). 큰 글은
     싣지 않는다. Merge Revisions dialog가 저장할 결과 글은 그 머신의 임시 파일
     `git-tools-result.XXXXXXXX`(이 컴퓨터는 앱 홈의 `git-tools` 폴더, 원격은 `$TMPDIR`나 `/tmp`,
     권한 0600)에 쓰고 요청에는 경로만 담는다. 패널은 저장한 뒤 그 파일을 지운다.
@@ -1211,10 +1213,14 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   자리가 있다고 하면 콘솔 자식을 고르고(`layout.select`) stack을 보인 뒤(`layout.show`) `console-end`를
   보내고, 없으면 탭을 고르거나 연다. 고르기를 먼저 하는 것은 숨은 부모를 보이며 자식을 고르는 앱 명령이
   하나로 없어서다(Commit panel을 여는 `cmd-k`와 같다).
-- **모두 지우기는 화면에서만.** 기록 파일은 모든 space의 콘솔과 "콘솔에서 보기"가 함께 보므로 지우지 않는다.
-  누른 사본에서 그때 가장 새 기록의 시각보다 뒤의 기록만 보인다(`git-console.js` `afterClear`). 사본이 새로
-  시작하면(레이아웃 전환, 앱 재시작) 다시 다 보인다. 기록마다 시각을 단 것은 그 사본의 시계이고, 여러 사본이
-  거의 같은 때 쓴 기록은 순서가 섞일 수 있어 마지막 줄이 아니라 가장 큰 시각을 쓴다.
+- **모두 지우기는 화면에서만.** 기록 파일은 모든 콘솔이 함께 보므로 지우지 않는다. 누른 사본은 그때 읽은
+  마지막 기록의 id를 기억하고, 파일에서 그 뒤에 쌓인 기록만 보인다(`git-console.js` `afterClear`). 시각으로
+  가르지 않는 것은 기록의 시각이 명령을 시작한 때여서다: 다른 저장소에서 먼저 시작해 나중에 끝난 push는
+  더 이른 시각으로 뒤에 쌓인다. 그 id가 오래되어 파일 앞에서 잘려 나갔으면 남은 기록이 다 그 뒤다.
+  사본이 새로 시작하거나(레이아웃 전환, 앱 재시작) Git Console·"콘솔에서 보기"가 그 콘솔을 앞에 내면
+  다시 다 보인다: git-tools 레이아웃의 콘솔은 창에 하나라, 지운 채로 두면 띠의 실패를 볼 길이 없다.
+  `console-end`는 앞에 낸 콘솔만 가리킨다(`git-panel.js` `consoleEndFor`): Git panel의 콘솔, 또는 고른
+  space 탭의 콘솔(탭 화면은 main.js가 찾은 자기 pane으로 탭을 안다). 다른 콘솔은 보던 자리 그대로다.
 
 ### VCS widget과 VCS Operations popup
 
@@ -1280,8 +1286,11 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   첫 6초 뒤 다시 보기, 도구 줄 VCS widget의 읽기(감시가 깨우는 것 포함)가 모두 읽기를 시작하기 직전에
   묻는다. 앞이 아니면 아무것도 읽지 않고 빚진 읽기(`owed`)만 남긴다. 쓰기 잠금으로 미룬 읽기도 같은
   표에 남고, 잠금이 풀리며 다시 그려질 때 `catchUp`이 갚는다. 밀린 것이 있으면 타이머
-  하나가 1초마다 `layout()`을 보아, 앞으로 돌아오면 곧바로 한 번 읽는다(`lookForFront`). 돌아온 첫
-  그림의 `catchUp`만으로는 다음 10초 읽기까지 기다리는 것을 보았기 때문이다([플랫폼](herdr-mod-platform.md)).
+  하나가 1초마다 `layout()`을 보아, 앞으로 돌아오면 곧바로 한 번 읽는다(`lookForFront`). 10초 읽기만으로도
+  빚이 생기므로 이 타이머는 숨었거나 콘솔 뒤인 동안 내내 돈다: 1초에 한 번 `layout()` 트리(파일로 약 6 KB)를
+  받는 값이고, git 읽기와 다시 그리기는 없다. 돌아온 첫 그림의 `catchUp`만으로는 다음 10초 읽기까지
+  기다리는 것을 보았기 때문이다([플랫폼](herdr-mod-platform.md)). 숨김에서 보임으로 올 때 render의 `catchUp`이
+  도는지는 확인하지 않아 숨은 동안의 간격도 늘리지 않았다.
   사본은 그대로라 돌아와도 스켈레톤 없이 보던 자리다. 판단은 쓸 때마다 `layout()`을 읽는다: 레이아웃
   파일을 다시 쓴 직후 시작한 사본의 `init`은 바로 전 트리를 받을 수 있다.
 
@@ -1768,7 +1777,7 @@ Herdr는 mod를 QuickJS로 돌린다. JIT가 없고, 한 호출이 너무 오래
 `docs.test.mjs`)를 이 스크립트를 돌린 런타임으로 하나씩 돌려 모두 exit 0이고, `herdr-app check
 mods/git-tools`가 통과한다(그 명령이 없으면 skip으로 적는다). `bun run check`는 그 앞에 린트
 (`bun run lint`)를 돌린다. 테스트는 node 내장 모듈(`node:assert/strict` 등)만 쓰므로 bun과 node 어느
-쪽으로도 돈다. `log-wait.test.mjs`만 bun의 모듈 플러그인을 써서 node에서는 `skip: …`을 찍고 건너뛴다. CI는 린트와 전체 검사를 bun으로 돌린 뒤, 설치 쪽 테스트(`layout.test.mjs`,
+쪽으로도 돈다. `log-wait.test.mjs`와 `console-view.test.mjs`만 bun의 모듈 플러그인을 써서 node에서는 `skip: …`을 찍고 건너뛴다. CI는 린트와 전체 검사를 bun으로 돌린 뒤, 설치 쪽 테스트(`layout.test.mjs`,
 `install.test.mjs`)를 node로 한 번 더 돌린다. 사용자는 bun 없이 node로 설치하기 때문이다.
 
 **느린 엔진의 예산:** `icon-theme.test.mjs`가 테스트를 돌린 런타임과 상관없이 JIT를 끈 node

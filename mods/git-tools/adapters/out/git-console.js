@@ -379,12 +379,16 @@ export function consoleRows(entries) {
   return rows;
 }
 
-// afterClear(entries, at) → the records a console shows after its Clear All: those newer than
-// `at` (the newest record's time when it was pressed, ms), in their order. Clear All hides
-// lines on that console only and leaves the log as it is: every console and View in Console
-// read it. at null: all of them.
-export function afterClear(entries, at) {
-  return at == null ? entries : entries.filter((e) => e.at > at);
+// afterClear(entries, last) → the records a console shows after its Clear All: those after
+// `last`, the id of the last record it had read when it was pressed, in the log's order.
+// That is the order records were added (appendEntries), not their time: a record's time is
+// when its command started, so one that started earlier and ended later still shows. `last`
+// gone from the log (the oldest were dropped to keep it within LOG_BYTES, it among them):
+// all of them. last null: all of them.
+export function afterClear(entries, last) {
+  if (last == null) return entries;
+  const i = entries.findIndex((e) => e.id === last);
+  return i < 0 ? entries : entries.slice(i + 1);
 }
 
 // updateText(io, change, { tries? }) → { ok: true, text } | { ok: false, err }: writes

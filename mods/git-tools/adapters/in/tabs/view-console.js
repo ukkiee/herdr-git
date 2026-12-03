@@ -9,20 +9,22 @@
 // Console tab, a layout block (layout.mjs, props.panel). In other layouts it is a space
 // tab, one per space:
 //   herdr-app do tab.new '{"name":"Console","mod":"git-tools","props":{"view":"console"}}'
-// A tool strip on its left: Scroll to End, and Clear All, which hides the lines on this
-// copy only (git-console.js afterClear): the log stays, since every console and View in
-// Console read it.
+// A tool strip on its left: Scroll to End, and Clear All, which hides the lines read so far
+// on this copy only (git-console.js afterClear): the log stays, since every console reads it.
+// Git Console and View in Console (ui.js showConsole) bring the whole log back on the console
+// they bring forward.
 // The log is read again when a copy says it grew (the bus's "console" event), or when
 // this copy missed events.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, settings } from "herdr";
+import { theme, settings, panes } from "herdr";
 import { panelFrame, iconButton, notice, skeleton, skeletonSize, WindowedList, CONSOLE_END, omittedText, readFailure, reworded } from "../shared/ui.js";
 import { readConsole, CONSOLE_EVENT } from "../../out/app-files.js";
 import { consoleRows, afterClear } from "../../out/git-console.js";
 import { formatDay } from "../../../core/i18n/i18n.js";
 import { spawnOrUndo } from "../logic/later.js";
+import { consoleEndFor } from "../logic/git-panel.js";
 import { TOOLS_WIDTH } from "../panels/log-branches.js";
 
 const ROW_H = 20;
@@ -30,8 +32,6 @@ const ROW_H = 20;
 const pad2 = (n) => String(n).padStart(2, "0");
 const clock = (ms) => { const d = new Date(ms); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`; };
 const repoName = (root) => String(root ?? "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || String(root ?? "");
-// The newest record's time, or null: records from several copies may land out of order.
-const newestAt = (entries) => entries.reduce((m, e) => (Number.isFinite(e.at) && (m === null || e.at > m) ? e.at : m), null);
 
 export default class Console {
   init(props, cx) {
@@ -40,8 +40,8 @@ export default class Console {
     this.rows = [];
     this.loaded = false;
     this.error = null;
-    this.newest = null; // the newest record's time in the last read
-    this.clearedAt = null; // Clear All: what newest was then; only later records show
+    this.lastId = null; // the id of the log's last record in the last read
+    this.clearedAfter = null; // Clear All: what lastId was then; only records added later show
     this.load(cx);
   }
 
@@ -60,8 +60,8 @@ export default class Console {
       const follow = this.atEnd() || this.toEndNext;
       this.toEndNext = false;
       if (r.ok) {
-        this.newest = newestAt(r.entries);
-        this.rows = consoleRows(afterClear(r.entries, this.clearedAt));
+        this.lastId = r.entries.at(-1)?.id ?? null;
+        this.rows = consoleRows(afterClear(r.entries, this.clearedAfter));
         this.error = null;
       } else this.error = readFailure(this.t, { msg: { key: "console.readFailed", args: { err: r.err } } });
       this.loaded = true;
@@ -75,8 +75,19 @@ export default class Console {
     // A "changed" without a root stands for events that went unseen: one may be ours.
     if (e.type === CONSOLE_EVENT || (e.type === "changed" && !e.root)) this.load(cx);
     // Git Console or View in Console (ui.js showConsole) brought this console forward: the
-    // end, freshly read.
-    if (e.type === CONSOLE_END) { this.toEndNext = true; this.load(cx); }
+    // whole log, freshly read, at its end. Another console's is left alone.
+    if (e.type === CONSOLE_END && consoleEndFor(e, { panel: this.inPanel, tab: this.tab() })) {
+      this.clearedAfter = null;
+      this.toEndNext = true;
+      this.load(cx);
+    }
+  }
+
+  // The tab this console's pane is in, or null: the Git panel's block has none, and a tab's
+  // screen knows its pane once main.js has found it (claimTab).
+  tab() {
+    if (this.inPanel || !this.tabPane) return null;
+    return panes().find((p) => p.pane === this.tabPane)?.tab ?? null;
   }
 
   toEnd(cx) {
@@ -86,8 +97,8 @@ export default class Console {
 
   // Clear All: the lines read so far go from this copy; what is recorded later shows.
   clear(cx) {
-    if (this.newest === null) return;
-    this.clearedAt = this.newest;
+    if (this.lastId === null) return;
+    this.clearedAfter = this.lastId;
     this.rows = [];
     this.list.scrollTo(0, 0);
     cx.notify();
@@ -124,7 +135,7 @@ export default class Console {
     const t = theme(), now = new Date();
     const body = !this.loaded ? skeleton(t, undefined, this.listSize ??= skeletonSize("console-wait"))
       : this.error ? notice(this.error, t)
-      : !this.rows.length ? notice(this.t(this.clearedAt === null ? "console.empty" : "console.cleared"), t)
+      : !this.rows.length ? notice(this.t(this.clearedAfter === null ? "console.empty" : "console.cleared"), t)
       : div().flex_1().min_h(0).w_full().font_family(settings().font_family ?? "JetBrains Mono").text_size(12)
         .child(this.list.render(this.rows.length, (i) => this.drawRow(this.rows[i], i, t, now), t));
     const card = panelFrame("console", t)

@@ -530,8 +530,8 @@ exit 1
   assert.equal(inConsole(dialog), true);
 }
 
-// Clear All: only the records newer than the newest one when it was pressed show, with a
-// day row of their own; the log isn't touched. Nothing pressed: all of them.
+// Clear All: only the records added after the last one read when it was pressed show, with
+// a day row of their own; the log isn't touched. Nothing pressed: all of them.
 {
   const day = Date.UTC(2026, 0, 5, 12);
   const at = (h) => day + h * 3600_000;
@@ -541,10 +541,20 @@ exit 1
     { id: "c", at: at(2), root: "/r", command: "git pull", code: 0, output: "" },
   ];
   assert.deepEqual(afterClear(log, null), log);
-  assert.deepEqual(afterClear(log, at(1)).map((e) => e.id), ["c"]);
-  assert.deepEqual(afterClear(log, at(2)), []);
-  assert.deepEqual(consoleRows(afterClear(log, at(1))).map((r) => r.kind), ["day", "command"]);
+  assert.deepEqual(afterClear(log, "b").map((e) => e.id), ["c"]);
+  assert.deepEqual(afterClear(log, "c"), []);
+  assert.deepEqual(consoleRows(afterClear(log, "b")).map((r) => r.kind), ["day", "command"]);
   assert.equal(log.length, 3);
+  // A long push on one repository started before a commit on another and ended after it:
+  // its record is added last with the earlier time. Cleared after the commit, it still shows.
+  const late = [
+    { id: "commit", at: at(5), root: "/b", command: "git commit -m x", code: 0, output: "" },
+    { id: "push", at: at(4), root: "/a", command: "git push", code: 1, output: "rejected" },
+  ];
+  assert.deepEqual(afterClear(late, "commit").map((e) => e.id), ["push"]);
+  // The record cleared after was dropped from the front to keep the log small: what is left
+  // came after it.
+  assert.deepEqual(afterClear(log.slice(2), "b").map((e) => e.id), ["c"]);
 }
 
 console.log("ok");

@@ -236,8 +236,8 @@ the system language, restart Herdr. git's own messages are shown as git writes t
   git command git-tools ran that may change the repository and its output (the start and
   the end of a long one), under a row for each day, with passwords and tokens in URLs
   shown as `***`. An error strip has View in Console when the console has that failure.
-  Clear All empties that console only: the log stays for the others and for View in
-  Console.
+  Clear All empties that console only: the log stays for the others, and Git Console or
+  View in Console shows all of it again on the console they bring forward.
 
 ### Undo a rollback or a branch delete
 

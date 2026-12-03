@@ -277,7 +277,11 @@ export default class GitTools extends View {
   // In a timer: the shared value can't be set from inside render.
   claimTab(cx) {
     if (!isTabScreen(this.props)) return;
-    this.claiming.after(cx, 0, () => { this.tabPane = claimTab(this.props) ?? this.tabPane; });
+    this.claiming.after(cx, 0, () => {
+      this.tabPane = claimTab(this.props) ?? this.tabPane;
+      // The screen may ask which tab it is in (view-console.js).
+      this.screen.tabPane = this.tabPane;
+    });
   }
 
   async close(cx) {

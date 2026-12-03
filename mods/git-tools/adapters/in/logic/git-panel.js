@@ -58,6 +58,17 @@ export function showSteps(tree, view) {
   return [...pick, { name: "layout.show", args: { id: p.id } }];
 }
 
+// consoleEndFor(e, { panel, tab }) → whether a console-end (ui.js showConsole) is for this
+// console: the Git panel's console when it says `panel`, else the console in the space tab
+// it picked (`tab`). panel: this console is the Git panel's block; tab: the id of the tab
+// this console's pane is in, null while it isn't known (the console then takes one meant for
+// a tab, as it did before consoles were told apart).
+export function consoleEndFor(e, { panel, tab }) {
+  if (e?.panel) return Boolean(panel);
+  if (panel) return false;
+  return !e?.tab || !tab || e.tab === tab;
+}
+
 // panelTabs(tree) → { id, tabs: [{ id, view }], active } for the header's tab line: the
 // Log panel's tab, then the console's. Null when the layout has no Git panel stack.
 export function panelTabs(tree) {

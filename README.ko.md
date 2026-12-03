@@ -330,7 +330,7 @@ git update-ref -d refs/git-tools/deleted-branches
     - `git-tools.tabs`: 열린 git-tools 탭과 각 탭을 연 저장소를 적습니다.
   - 그곳의 `git-tools` 폴더에는 `console.jsonl`(Git 콘솔, 최대 512 KiB)과
     `settings.json`(프로젝트 업데이트 방법, 풀 창의 브랜치, 그래프 옵션과 옵션 표시, Branch
-    tree 설정, "다시 묻지 않음")을 둡니다.
+    tree 설정, 콘솔의 소프트 랩, "다시 묻지 않음")을 둡니다.
   - 같은 폴더에 병합 결과를 저장하거나 클립보드의 패치를 적용하는 동안 `git-tools-result.*`
     파일을 잠깐 둡니다(다른 머신의 space에서는 그 머신의 임시 폴더에 둡니다).
   - 클립보드에는 리비전 번호 복사, 경로 복사, 상대 경로 복사, 클립보드로 보내는 패치

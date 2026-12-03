@@ -354,7 +354,8 @@ the system language, restart Herdr. git's own messages are shown as git writes t
     - `git-tools.tabs`: its open tabs and the repository each was opened on.
   - In a `git-tools` folder there it keeps `console.jsonl` (the Git console, at most
     512 KiB) and `settings.json` (Update Project's method, the Pull dialog's branches,
-    graph and view options, Branch tree settings, "don't ask again").
+    graph and view options, Branch tree settings, the console's Soft-Wrap, "don't ask
+    again").
   - In the same folder it briefly keeps a `git-tools-result.*` file while a merge result
     is saved or a patch from the clipboard is applied (for a space on another machine, in
     that machine's temporary folder instead).

@@ -27,7 +27,7 @@ import { readConsole, CONSOLE_EVENT, appSetting, saveAppSetting } from "../../ou
 import { consoleRows, afterClear } from "../../out/git-console.js";
 import { formatDay } from "../../../core/i18n/i18n.js";
 import { spawnOrUndo, oneTimer } from "../logic/later.js";
-import { wrapJob, wrapSome, firstOf, place, TEXT_SIZE, PAD, INDENT, GAP } from "../logic/console-wrap.js";
+import { wrapJob, wrapTurn, pieceAt, rowOf, place, TEXT_SIZE, PAD, INDENT, GAP } from "../logic/console-wrap.js";
 import { consoleEndFor } from "../logic/git-panel.js";
 import { TOOLS_WIDTH } from "../panels/log-branches.js";
 
@@ -51,7 +51,9 @@ export default class Console {
     this.width = 0; // the list's width in layout px, 0 until drawn
     this.wrapped = null; // the last cut that finished (console-wrap.js wrapJob): what Soft-Wrap draws
     this.cutting = null; // a cut under way, of this.rows for this.width
-    this.cutter = oneTimer(); // the next part of that cut
+    this.cutter = oneTimer(); // the next turn of that cut
+    this.wrapWanted = false; // the Soft-Wrap a save under way is to leave (turnWrap)
+    this.wrapSaving = false;
     this.load(cx);
     this.loadWrap(cx);
   }
@@ -59,68 +61,95 @@ export default class Console {
   // The language changed (main.js): a failure the console worded is worded again (ui.js reworded).
   spoke() { this.error = reworded(this.error, this.t); }
 
-  // What the list draws: { shown, from }, from[k] being the index in this.rows of the row
-  // shown[k] came from (null: shown is this.rows). With Soft-Wrap on, the last cut that
-  // finished: until the next one lands (rewrap) it may be of an older read or width.
+  // What the list draws: a wrap (console-wrap.js wrapJob: shown, and for each piece the row
+  // it came from, rowOf, and where in that row's text it starts, at), or { shown: this.rows,
+  // from: null } uncut.
+  // With Soft-Wrap on, the last cut that finished, while it is of this read: until a cut for
+  // a new width lands it may be of the width before. Until a cut of a new read lands, the
+  // read's rows uncut: a cut of another read would show other lines, or none (the read
+  // before the first is empty).
   view() {
-    return this.wrap && this.wrapped ? this.wrapped : { shown: this.rows, from: null };
+    const w = this.wrapped;
+    return this.wrap && w && w.rows === this.rows ? w : { shown: this.rows, from: null };
   }
 
   // The newest line is in view: new lines keep it so. Scrolled up, the view stays put.
   atEnd() { return this.list.top >= this.list.limit(this.view().shown.length); }
 
-  // What the list draws changes (`change` does it): the row at the top stays at the top, or
-  // the end stays in view.
-  reflow(change, cx) {
-    const end = this.atEnd(), before = this.view();
-    const top = before.from ? before.from[this.list.top] ?? this.rows.length : this.list.top;
+  // What the list draws changes (`change` does it): the character at the top's start stays
+  // at the top, or the end stays in view (also when toEnd says to go there).
+  reflow(change, cx, toEnd) {
+    const end = toEnd || this.atEnd(), before = this.view(), k = this.list.top;
+    const cut = before.from && k < before.shown.length;
+    const row = cut ? rowOf(before, k) : before.from ? this.rows.length : k, offset = cut ? before.at[k] : 0;
     change();
-    const after = this.view();
-    this.list.scrollTo(end ? after.shown.length : after.from ? firstOf(after.from, top) : top, after.shown.length);
+    const after = this.view(), n = after.shown.length;
+    this.list.scrollTo(end ? n : after.from ? pieceAt(after, row, offset) : row, n);
     cx.notify();
   }
 
-  // With Soft-Wrap on, this.rows are cut for this.width a part per timer turn (console-wrap.js
-  // wrapSome): a 512 KiB log cut at once took over 100 ms in the app on a slow machine, past
-  // render's limit. The first part is cut at once, so a short log lands at once; until a long
-  // one lands, the list keeps what it drew.
+  // With Soft-Wrap on, this.rows are cut for this.width a turn at a time (console-wrap.js
+  // wrapTurn, TURN ms of parts): cut at once, a full log (512 KiB) held the app's frames for
+  // 94 to 169 ms on a slow machine, though an event or a timer may run 500 ms. A new read
+  // cuts only its new lines (the cuts before are lent), so it lands in its first turn; so
+  // does a short log. Called inside reflow, which keeps the top where it was. Nothing is cut
+  // before the first read: there is nothing to cut yet.
   rewrap(cx) {
     const w = this.wrapped;
-    if (!this.wrap || !this.width || (w && w.rows === this.rows && w.width === this.width)) { this.cutting = null; return; }
-    const job = this.cutting;
-    if (!job || job.rows !== this.rows || job.width !== this.width) this.cutting = wrapJob(this.rows, this.width);
-    this.cutMore(cx);
+    if (!this.wrap || !this.width || !this.loaded || (w && w.rows === this.rows && w.width === this.width)) { this.cutting = null; return; }
+    let job = this.cutting;
+    if (!job || job.rows !== this.rows || job.width !== this.width) job = this.cutting = wrapJob(this.rows, this.width, w, job);
+    if (wrapTurn(job)) { this.cutting = null; this.wrapped = job; }
+    else this.cutter.after(cx, 0, (cx) => this.cutOn(cx));
   }
 
-  cutMore(cx) {
+  // The next turn of the cut under way; the one that finishes it lands it.
+  cutOn(cx) {
     const job = this.cutting;
     if (!job) return;
-    if (!wrapSome(job)) { this.cutter.after(cx, 0, (cx) => this.cutMore(cx)); return; }
-    this.cutting = null;
-    this.reflow(() => { this.wrapped = job; }, cx);
+    if (!wrapTurn(job)) { this.cutter.after(cx, 0, (cx) => this.cutOn(cx)); return; }
+    this.reflow(() => { this.cutting = null; this.wrapped = job; }, cx);
   }
 
   // Soft-Wrap turned, here or by another console. Off, the cut goes with it.
   setWrap(on, cx) {
     if (on === this.wrap) return;
-    if (on) { this.wrap = true; this.rewrap(cx); cx.notify(); return; }
-    this.cutting = null;
-    this.reflow(() => { this.wrap = false; this.wrapped = null; }, cx);
+    if (on) { this.reflow(() => { this.wrap = true; this.rewrap(cx); }, cx); return; }
+    this.reflow(() => { this.wrap = false; this.wrapped = null; this.cutting = null; }, cx);
   }
 
-  // Soft-Wrap as saved (at start, and when another console turned it).
+  // The list's width in layout px changed (its size handler).
+  sized(width, cx) {
+    if (width === this.width) return;
+    if (!this.wrap) { this.width = width; return; }
+    this.reflow(() => { this.width = width; this.rewrap(cx); }, cx);
+  }
+
+  // Soft-Wrap as saved (at start, and when another console turned it). Not while this copy
+  // saves: the value read may be the one before its last press.
   loadWrap(cx) {
+    if (this.wrapSaving) return;
     cx.spawn(async (cx) => {
-      this.setWrap((await appSetting(WRAP_KEY, false)) === true, cx);
+      const on = (await appSetting(WRAP_KEY, false)) === true;
+      if (!this.wrapSaving) this.setWrap(on, cx);
     });
   }
 
   // The Soft-Wrap button: turned here at once, then saved, then the other consoles told.
+  // One save at a time: presses during a save are saved after it, the last one's value, so
+  // the setting ends as the button shows.
   turnWrap(cx) {
-    const on = !this.wrap;
-    this.setWrap(on, cx);
-    cx.spawn(async () => {
-      const r = await saveAppSetting(WRAP_KEY, on);
+    this.wrapWanted = !this.wrap;
+    this.setWrap(this.wrapWanted, cx);
+    if (this.wrapSaving) return;
+    this.wrapSaving = true;
+    spawnOrUndo(cx, () => { this.wrapSaving = false; }, async () => {
+      let r, saved;
+      do {
+        saved = this.wrapWanted;
+        r = await saveAppSetting(WRAP_KEY, saved);
+      } while (r.ok && saved !== this.wrapWanted);
+      this.wrapSaving = false;
       if (r.ok) broadcast({ type: WRAP_EVENT });
       else notify({ title: this.t("console.wrapNotSaved"), body: r.err ?? "", level: "error" }, this.t);
     });
@@ -132,18 +161,18 @@ export default class Console {
     spawnOrUndo(cx, () => { this.loading = false; }, async (cx) => {
       const r = await readConsole();
       this.loading = false;
-      const follow = this.atEnd() || this.toEndNext;
+      const toEnd = this.toEndNext;
       this.toEndNext = false;
-      if (r.ok) {
-        this.lastId = r.entries.at(-1)?.id ?? null;
-        this.rows = consoleRows(afterClear(r.entries, this.clearedAfter));
-        this.error = null;
+      this.reflow(() => {
+        if (r.ok) {
+          this.lastId = r.entries.at(-1)?.id ?? null;
+          this.rows = consoleRows(afterClear(r.entries, this.clearedAfter));
+          this.error = null;
+        } else this.error = readFailure(this.t, { msg: { key: "console.readFailed", args: { err: r.err } } });
+        this.loaded = true;
         this.rewrap(cx);
-      } else this.error = readFailure(this.t, { msg: { key: "console.readFailed", args: { err: r.err } } });
-      this.loaded = true;
-      if (follow) { const n = this.view().shown.length; this.list.scrollTo(n, n); }
+      }, cx, toEnd);
       if (this.again) { this.again = false; this.load(cx); }
-      cx.notify();
     });
   }
 
@@ -199,13 +228,17 @@ export default class Console {
         .child(div().flex_1().min_w(0).h(1).bg(t.border));
     }
     if (r.kind === "command") {
-      // A command's later pieces under Soft-Wrap keep its time and place unseen, so their
-      // text starts under its text whatever the font draws them as.
+      const tone = r.failed ? t.ansi1 : t.foreground;
+      // Under Soft-Wrap a command whose time and place leave its text too little room has
+      // them on a row of their own, and its text under them where output starts.
+      if (r.alone) return line.pl(INDENT).text_color(tone).child(div().min_w(0).truncate().child(r.text));
+      // A command's later pieces keep its time and place unseen, so their text starts under
+      // its text whatever the font draws them as.
       const more = r.more === true;
       return line.gap(GAP)
         .child(div().flex_none().text_color(t.dim).when(more, (el) => el.opacity(0)).child(clock(r.at)))
         .child(div().flex_none().text_color(t.dim).when(more, (el) => el.opacity(0)).child(place(r)))
-        .child(div().flex_1().min_w(0).truncate().text_color(r.failed ? t.ansi1 : t.foreground).child(r.text));
+        .child(div().flex_1().min_w(0).truncate().text_color(tone).child(r.text));
     }
     if (r.kind === "exit") return line.pl(INDENT).text_color(t.ansi1).child(this.t("console.exit", { code: r.code }));
     if (r.kind === "omitted") return line.pl(INDENT).text_color(t.muted).child(omittedText(r.chars, this.t));
@@ -221,8 +254,8 @@ export default class Console {
   }
 
   render(cx) {
-    // A cut whose next part found no timer goes on from a later draw.
-    if (this.cutting && !this.cutter.busy()) this.cutter.after(cx, 0, (cx) => this.cutMore(cx));
+    // A cut whose next turn found no timer goes on from a later draw.
+    if (this.cutting && !this.cutter.busy()) this.cutter.after(cx, 0, (cx) => this.cutOn(cx));
     const t = theme(), now = new Date(), rows = this.view().shown;
     const body = !this.loaded ? skeleton(t, undefined, this.listSize ??= skeletonSize("console-wait"))
       : this.error ? notice(this.error, t)
@@ -235,8 +268,7 @@ export default class Console {
         .child(v_flex().id("console-lines").flex_1().min_w(0).h_full().min_h(0)
           .on_size_change((size, cx) => {
             // Window px, as the size comes, made layout px, as console-wrap.js counts in.
-            const width = size.width / (settings()?.zoom || 1);
-            if (width !== this.width) { this.width = width; this.rewrap(cx); }
+            this.sized(size.width / (settings()?.zoom || 1), cx);
           })
           .child(body)));
     // In the Git panel the layout pads the block left and right only: the gap to the status

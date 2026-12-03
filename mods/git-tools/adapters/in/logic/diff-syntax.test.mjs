@@ -350,6 +350,33 @@ function largestDiff(lines, width) {
   assert.deepEqual(job.rows, [], "a finished paint lets go of the rows");
 }
 
+// A part reads whole rows until its budget is spent. A row costs its characters and ROW_COST
+// (16 in diff-syntax.js) at least, twice its characters and ROW_COST at most (a context row
+// read on both sides), so the rows before a part's last one cost less than the budget at
+// least, and a part that isn't the last could have spent it with its rows at most. Its own
+// budget (SLICE, no budget given) holds the same way. Either leaves a largest diff in more than
+// 30 parts: a part is a small share of it, whatever the machine (the speed below is measured).
+{
+  const ROW_COST = 16;
+  const diffs = [["code", largestDiff(SOURCE, 80)], ["long lines", largestDiff(SOURCE, LONG_LINE - 1).slice(0, 101)]];
+  for (const budget of [5000, undefined]) for (const [name, rows] of diffs) {
+    const limit = budget ?? SLICE, what = `budget ${limit}, ${name}`;
+    const job = paintJob(diffSyntax("a.js"), rows);
+    let parts = 0;
+    for (let done = false; !done;) {
+      const first = job.next;
+      done = paintSome(job, budget);
+      parts++;
+      const read = rows.slice(first, job.next);
+      const least = read.slice(0, -1).reduce((n, r) => n + r.text.length + ROW_COST, 0);
+      assert.ok(read.length > 0 && least < limit, `${what}, part ${parts}: ${read.length} rows, ${least} read before the last`);
+      const most = read.reduce((n, r) => n + 2 * r.text.length + ROW_COST, 0);
+      if (!done) assert.ok(most >= limit, `${what}, part ${parts}: stops only at its budget (${most} at most)`);
+    }
+    assert.ok(parts > 30, `${what}: ${parts} parts`);
+  }
+}
+
 // ---- layers
 
 // A painted line as its layers, each "kind text".
@@ -446,9 +473,16 @@ assert.equal(layered("a.js", 's = "😀" + x;'), null, "an emoji");
 // without the JIT on the largest diffs (code, dense data, lines just under LONG_LINE, markup),
 // as a ratio to a plain loop of 2,000,000 steps measured in the same run, so it holds on a slow
 // machine too: the app's engine took 100–120 ms for that loop and a median part of 1–3 ms on these
-// diffs (worst 3–7 ms), where node --jitless took 16–20 ms and 0.24–0.66 ms. A median part stays
-// under a twentieth of the loop: about 5 ms in the app. The measure always runs in node --jitless; without node on
-// the PATH, or with a "node" that is bun, it prints a skip line instead.
+// diffs (worst 3–7 ms), where node --jitless took 16–20 ms and 0.24–0.66 ms. A median part is
+// aimed at a twentieth of the loop, about 5 ms in the app. The loop and the paint don't keep one
+// ratio across machines (console-wrap.test.mjs's cut has measured twice as much on one as on
+// another), so it is held to a tenth. Five rounds each measure the loop and every diff's parts;
+// the fastest loop and each diff's fastest median part are compared, as other work on the
+// machine slows a round at random, the loop more often, being one long stretch. The longest
+// part isn't held, for the same reason: what bounds a part's size is its budget, checked above;
+// this catches a part that got slow many times over. The measure always runs in node
+// --jitless; without node on the PATH, or with a "node" that is bun, it prints a skip line
+// instead.
 {
   const code = `
     import { readFileSync } from "node:fs";
@@ -460,22 +494,21 @@ assert.equal(layered("a.js", 's = "😀" + x;'), null, "an emoji");
     const cases = [["code", "a.js", largestDiff(source, 80)], ["data", "a.json", largestDiff(data, 80)],
       ["long lines", "a.js", largestDiff(source.filter((l) => !l.includes("//") && !l.includes("/*")), LONG_LINE - 1).slice(0, 101)], ["markup", "a.html", largestDiff(markup, 80)]];
     const median = (xs) => xs.slice().sort((a, b) => a - b)[xs.length >> 1];
-    const t = performance.now();
-    let s = 0;
-    for (let i = 0; i < 2000000; i++) s += i;
-    const loop = performance.now() - t;
-    const out = { loop, bun: typeof Bun !== "undefined", cases: [] };
-    for (const [name, path, rows] of cases) {
-      const syntax = diffSyntax(path), parts = [];
-      let total = Infinity;
-      for (let round = 0; round < 3; round++) {
-        const job = paintJob(syntax, rows), t0 = performance.now();
+    const best = new Map();
+    let loop = Infinity;
+    for (let round = 0; round < 5; round++) {
+      const t = performance.now();
+      let s = 0;
+      for (let i = 0; i < 2000000; i++) s += i;
+      loop = Math.min(loop, performance.now() - t);
+      for (const [name, path, rows] of cases) {
+        const parts = [], job = paintJob(diffSyntax(path), rows), t0 = performance.now();
         for (let done = false; !done;) { const t1 = performance.now(); done = paintSome(job); parts.push(performance.now() - t1); }
-        total = Math.min(total, performance.now() - t0);
+        const c = { name, chars: rows.reduce((n, r) => n + r.text.length, 0), total: performance.now() - t0, median: median(parts), worst: Math.max(...parts), parts: parts.length };
+        if (!(best.get(name)?.median <= c.median)) best.set(name, c);
       }
-      out.cases.push({ name, chars: rows.reduce((n, r) => n + r.text.length, 0), total, median: median(parts), worst: Math.max(...parts), parts: parts.length / 3 });
     }
-    console.log(JSON.stringify(out));`;
+    console.log(JSON.stringify({ loop, bun: typeof Bun !== "undefined", cases: [...best.values()] }));`;
   const node = process.versions.bun ? "node" : process.execPath;
   let measured;
   try {
@@ -488,8 +521,8 @@ assert.equal(layered("a.js", 's = "😀" + x;'), null, "an emoji");
   if (result?.bun) console.log("skip: painting without the JIT needs node, and node on the PATH is bun");
   else if (result) {
     for (const c of result.cases) {
-      console.log(`painting without the JIT, ${c.name} (${c.chars} characters, ${c.parts} parts of ${SLICE}): ${c.total.toFixed(1)} ms, a part ${c.median.toFixed(2)} ms (worst ${c.worst.toFixed(2)}), the loop ${result.loop.toFixed(1)} ms`);
-      assert.ok(c.median <= result.loop / 20, `${c.name}: a part took ${c.median} ms, the loop ${result.loop} ms`);
+      console.log(`painting without the JIT, ${c.name} (${c.chars} characters, ${c.parts} parts of ${SLICE}): ${c.total.toFixed(1)} ms, a part ${c.median.toFixed(2)} ms (worst ${c.worst.toFixed(2)}), the loop ${result.loop.toFixed(1)} ms (${(20 * c.median / result.loop).toFixed(2)} of a twentieth), the fastest of 5 rounds`);
+      assert.ok(c.median <= result.loop / 10, `${c.name}: a part took ${c.median} ms, the loop ${result.loop} ms`);
     }
   }
 }

@@ -1,6 +1,6 @@
 // bun mods/git-tools/adapters/in/logic/git-panel.test.mjs
 import assert from "node:assert/strict";
-import { gitPanel, logInFront, showSteps, panelTabs, PANEL_ID } from "./git-panel.js";
+import { gitPanel, logInFront, showSteps, panelTabs, consoleEndFor, PANEL_ID } from "./git-panel.js";
 
 const block = (id, view, extra = {}) => ({ id, type: "block", content: { mod: "git-tools", props: { view, ...extra } } });
 // The layout's work area with `git` under it, as layout() gives it (hidden: false has no key).
@@ -79,6 +79,16 @@ const stack = (extra = {}) => ({
   assert.deepEqual(panelTabs(tree(moved)).tabs.map((t) => t.view), ["log", "console"]);
   assert.equal(panelTabs(tree({ id: PANEL_ID, type: "block", content: { mod: "git-tools", props: { view: "log" } } })), null);
   assert.equal(panelTabs(null), null);
+}
+
+// A console-end reaches the console it brought forward only: the Git panel's, or the one in
+// the space tab it picked. A console tab that doesn't know its tab yet takes a tab's.
+{
+  const panel = { panel: true, tab: null }, tabA = { panel: false, tab: "tA" }, tabB = { panel: false, tab: "tB" }, unknown = { panel: false, tab: null };
+  const toPanel = { type: "console-end", panel: true }, toA = { type: "console-end", tab: "tA" };
+  assert.deepEqual([panel, tabA, tabB, unknown].map((c) => consoleEndFor(toPanel, c)), [true, false, false, false]);
+  assert.deepEqual([panel, tabA, tabB, unknown].map((c) => consoleEndFor(toA, c)), [false, true, false, true]);
+  assert.deepEqual([panel, tabA].map((c) => consoleEndFor({ type: "console-end" }, c)), [false, true], "one that names neither: the tabs");
 }
 
 console.log("git-panel ok");

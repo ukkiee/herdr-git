@@ -1,0 +1,104 @@
+// bun console-view.test.mjs: the Git console screen (view-console.js) with Herdr's modules
+// stood in, as log-wait.test.mjs does: what Clear All hides, and which consoles a
+// console-end (ui.js showConsole) brings to the whole log at its end. Tasks run when a check
+// awaits them (settle); nothing is drawn.
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+if (typeof Bun === "undefined") {
+  console.log("skip: the stand-ins for Herdr's modules need bun");
+  process.exit(0);
+}
+
+const here = dirname(fileURLToPath(import.meta.url));
+const MOD = join(here, "../../..");
+
+// Anything: each property and each call gives it back, so a chain of calls never throws.
+const ANY = new Proxy(function () {}, {
+  get: (_t, k) => (k === Symbol.toPrimitive ? (hint) => (hint === "number" ? 0 : "") : k === "then" ? undefined : k === Symbol.iterator ? function* () {} : ANY),
+  apply: () => ANY,
+  construct: () => ANY,
+});
+let LOG = ""; // the console log file's text
+let PANES = []; // what herdr's panes() gives
+const FAKES = {
+  herdr: {
+    readTextFile: async () => LOG, appHome: () => "/home", panes: () => PANES,
+    settings: () => ({}), layout: () => null, shared: () => null, spaces: () => [], focused: () => null,
+  },
+};
+const imported = {};
+for (const path of readdirSync(MOD, { recursive: true }).filter((p) => p.endsWith(".js") && !p.startsWith("icons/"))) {
+  for (const m of readFileSync(join(MOD, path), "utf8").matchAll(/import \{([^}]+)\} from "(gpui-kit|gpui-base|herdr)"/g)) {
+    for (const name of m[1].split(",").map((s) => s.trim().split(/\s+as\s+/)[0]).filter(Boolean)) (imported[m[2]] ??= new Set()).add(name);
+  }
+}
+Bun.plugin({
+  setup(build) {
+    for (const [spec, names] of Object.entries(imported)) {
+      build.module(spec, () => ({ loader: "object", exports: Object.fromEntries([...names].map((n) => [n, FAKES[spec]?.[n] ?? ANY])) }));
+    }
+  },
+});
+
+const { default: Console } = await import("./view-console.js");
+const { CONSOLE_END } = await import("../shared/ui.js");
+const { translator } = await import("../../../core/i18n/i18n.js");
+
+let tasks = [];
+const cx = new Proxy({}, { get: (_t, k) => (k === "spawn" ? (fn) => { tasks.push(fn(cx)); return ANY; } : k === "notify" ? () => {} : k === "then" ? undefined : ANY) });
+async function settle() { while (tasks.length) { const now = tasks; tasks = []; await Promise.all(now); } }
+async function open(props, tabPane = null) {
+  const c = new Console();
+  c.t = translator("en"); c.lang = "en"; c.tabPane = tabPane;
+  c.init(props, cx);
+  await settle();
+  return c;
+}
+const record = (id, at, command, code = 0) => ({ id, at, root: "/r", on: null, command, code, output: code ? "rejected" : "" });
+const logOf = (...es) => es.map((e) => JSON.stringify(e) + "\n").join("");
+const commands = (c) => c.rows.filter((r) => r.kind === "command").map((r) => r.text);
+const T = Date.UTC(2026, 0, 5, 12);
+
+// Clear All hides what was read; a record added later shows even when its command started
+// before the last one cleared (a long push on another repository).
+{
+  LOG = logOf(record("a", T, "git commit -m a"));
+  const c = await open({ view: "console", panel: true });
+  assert.deepEqual(commands(c), ["git commit -m a"]);
+  c.clear(cx);
+  assert.deepEqual(commands(c), []);
+  LOG = logOf(record("a", T, "git commit -m a"), record("p", T - 5000, "git push", 1));
+  c.event({ type: "console" }, cx);
+  await settle();
+  assert.deepEqual(commands(c), ["git push"], "the push added after Clear All shows");
+}
+
+// View in Console and Git Console bring the Git panel's console forward: it shows the whole
+// log again, at its end, Clear All let go of. A console tab elsewhere stays as it was.
+{
+  LOG = logOf(record("a", T, "git push", 1));
+  const panel = await open({ view: "console", panel: true });
+  const tab = await open({ view: "console" }, "pane-t");
+  PANES = [{ pane: "pane-t", tab: "tab-t", mod: "git-tools" }];
+  panel.clear(cx); tab.clear(cx);
+  panel.event({ type: CONSOLE_END, panel: true }, cx);
+  tab.event({ type: CONSOLE_END, panel: true }, cx);
+  await settle();
+  assert.deepEqual(commands(panel), ["git push"], "the panel's console shows the failure again");
+  assert.deepEqual(commands(tab), [], "a console tab keeps its Clear All");
+  assert.equal(tab.toEndNext, false, "and isn't sent to the end");
+  // In another layout the console tab picked takes it; one in another tab doesn't.
+  const other = await open({ view: "console" }, "pane-o");
+  PANES.push({ pane: "pane-o", tab: "tab-o", mod: "git-tools" });
+  other.clear(cx);
+  for (const c of [tab, other]) c.event({ type: CONSOLE_END, tab: "tab-t" }, cx);
+  await settle();
+  assert.deepEqual(commands(tab), ["git push"], "the tab picked shows the whole log");
+  assert.deepEqual(commands(other), [], "another tab's console stays cleared");
+  PANES = [];
+}
+
+console.log("console-view: ok");

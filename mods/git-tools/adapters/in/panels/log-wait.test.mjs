@@ -63,13 +63,14 @@ const never = () => new Promise(() => {});
 let SETTINGS = {}; // what herdr's settings() gives: a test sets the zoom
 let looked = 0; // calls to herdr's spaces(): each location() reads it
 let LAYOUT = null; // what herdr's layout() gives: a check sets the Git panel
+let SPACES = []; // what herdr's spaces() gives: a check sets the shown space's folder
 const FAKES = {
   "gpui-kit": { div: element, svg: element, image: element, list: element, View: class {} },
   "gpui-base": { h_flex: element, v_flex: element, InputState: { new: inputState }, Input: { new: (state) => { const el = element(); nodes.get(el).input = state; return el; } } },
   herdr: {
     theme: () => new Proxy({}, { get: () => "#808080" }),
     props: () => ({ view: "log" }), settings: () => SETTINGS, shared: () => null,
-    spaces: () => { looked++; return []; }, panes: () => [], focused: () => null, layout: () => LAYOUT,
+    spaces: () => { looked++; return SPACES; }, panes: () => [], focused: () => null, layout: () => LAYOUT,
     exec: never, run: never, readTextFile: never, writeTextFile: never, appHome: never, home: never,
     pickFolder: never, watchFolder: never, notify: () => {}, setShared: () => {},
     openOverlay: () => {}, closeOverlay: () => {}, nextCommand: () => null,
@@ -354,14 +355,25 @@ for (const state of ["waiting", "found"]) {
   assert.deepEqual(has(draw(log), [...COLUMNS, "commit-list-wait"]), [], "and draws the columns waiting");
 }
 
+// The git-tools layout's Git panel with `active` in front.
+const gitPanel = (active) => ({ id: "root", type: "column", children: [{ id: "git-log", type: "stack", active, children: [
+  { id: "git-log-panel", type: "block", content: { mod: "git-tools", props: { view: "log" } } },
+  { id: "git-console", type: "block", content: { mod: "git-tools", props: { view: "console", panel: true } } },
+] }] });
+const looks = () => everies.filter(([ms]) => ms === 1000);
+// In front again: the look timer stops and sets the catch-up at 0, which is run.
+function toFront() {
+  LAYOUT = gitPanel("git-log-panel");
+  afters = [];
+  looks()[0]?.[1](cx);
+  afters.find(([ms]) => ms === 0)?.[1](cx);
+}
+const spaceAt = (folder) => [{ id: "s1", active: true, folder, machine: null }];
+
 // Behind the Git console a poll reads nothing and only marks the panel behind. One timer
 // then looks at the layout each second, and once the Log tab is in front it takes up what
 // came meanwhile at once, not at the next 10 s poll.
 {
-  const gitPanel = (active) => ({ id: "root", type: "column", children: [{ id: "git-log", type: "stack", active, children: [
-    { id: "git-log-panel", type: "block", content: { mod: "git-tools", props: { view: "log" } } },
-    { id: "git-console", type: "block", content: { mod: "git-tools", props: { view: "console", panel: true } } },
-  ] }] });
   LAYOUT = gitPanel("git-console");
   const log = panel({ view: "log" });
   found(log, "/b");
@@ -370,8 +382,7 @@ for (const state of ["waiting", "found"]) {
   const poll = log.poll.bind(log);
   log.poll(cx);
   log.poll(cx);
-  assert.equal(log.stale, true, "behind the console a poll marks the panel behind");
-  const looks = () => everies.filter(([ms]) => ms === 1000);
+  assert.ok(log.owed?.has("poll"), "behind the console a poll is owed");
   assert.equal(looks().length, 1, "and one timer looks for the front, however many polls");
   log.poll = (cx) => { polled++; poll(cx); };
   looks()[0][1](cx);
@@ -385,6 +396,65 @@ for (const state of ["waiting", "found"]) {
   assert.ok(took, "and the catch-up is set at once");
   took[1](cx);
   assert.equal(polled, 1, "which reads once");
+  LAYOUT = null;
+}
+
+// Every read starts at one gate. Behind the console the read a move held for DWELL ms reads
+// nothing when its timer rings; in front again it starts.
+{
+  const { dwell } = await import("../logic/later.js");
+  let clock = 0;
+  LAYOUT = gitPanel("git-log-panel");
+  SPACES = spaceAt("/b");
+  const log = panel({ view: "log" });
+  log.stay = dwell({ now: () => clock });
+  found(log, "/b");
+  SPACES = spaceAt("/c");
+  afters = []; everies = [];
+  log.refresh(cx);
+  const held = afters.find(([ms]) => ms > 0);
+  assert.ok(held, "a move holds its read");
+  LAYOUT = gitPanel("git-console");
+  clock = 1000;
+  held[1](cx);
+  assert.equal(log.finding.busy(), false, "behind the console the held read doesn't start");
+  toFront();
+  assert.equal(log.finding.busy(), true, "in front it starts");
+  LAYOUT = null; SPACES = [];
+}
+// Behind the console the VCS widget in the Log toolbar reads nothing either, whether its
+// watch wakes it or a "changed" comes; in front it reads once.
+{
+  LAYOUT = gitPanel("git-log-panel");
+  SPACES = spaceAt("/b");
+  const log = panel({ view: "log" });
+  found(log, "/b");
+  widgetOn(log, log.contextKey(), "main");
+  LAYOUT = gitPanel("git-console");
+  afters = []; everies = [];
+  let spawned = 0;
+  const spy = new Proxy({}, { get: (_t, k) => (k === "spawn" ? () => { spawned++; } : cx[k]) });
+  log.widget.refresh(spy);
+  log.event({ type: "changed", root: "/b" }, spy);
+  assert.equal(spawned, 0, "behind the console the toolbar's widget reads nothing");
+  assert.equal(looks().length, 1, "and one timer looks for the front");
+  LAYOUT = gitPanel("git-log-panel");
+  afters = [];
+  looks()[0][1](spy);
+  afters.find(([ms]) => ms === 0)?.[1](spy);
+  assert.ok(spawned >= 1, "in front the widget and the refs are read");
+  LAYOUT = null; SPACES = [];
+}
+// A poll behind the console while another copy writes on the repository still looks for the
+// front: what it owes is read once the panel is in front and the write is over.
+{
+  LAYOUT = gitPanel("git-console");
+  const log = panel({ view: "log" });
+  found(log, "/b");
+  log.locks = { holder: () => ({ key: "commit" }) };
+  afters = []; everies = [];
+  log.poll(cx);
+  assert.equal(looks().length, 1, "under a write behind the console one timer looks for the front");
   LAYOUT = null;
 }
 

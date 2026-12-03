@@ -264,11 +264,12 @@ end. A command's later rows start under its text (its time and place drawn unsee
 output's at its 26px indent. When the width changes or it is turned, the row at the top
 stays at the top, or the end stays in view. The rows are cut a part per timer turn (16,000
 characters each): until all are cut, the list keeps the rows it drew, so with a long log
-the change lands a moment later. Clear All hides the lines shown so far on that console
-only: the log file stays, so other consoles and View in Console still show them, and so
-does this console once it starts again (a layout switch, Herdr restarted). Cleared, it
-says `Cleared. Commands run from now on show here.` until a command is recorded. Its
-rows are described under Space tabs below.
+the change lands a moment later. Clear All hides the lines read so far on that console only, by the log's order (the
+records added after the last one read show, whenever their command started): the log file
+stays, so other consoles still show them, and so does this console once it starts again (a
+layout switch, Herdr restarted) or once Git Console or View in Console brings it forward,
+which shows the whole log at its end. Cleared, it says `Cleared. Commands run from now on
+show here.` until a command is recorded. Its rows are described under Space tabs below.
 
 ### Log panel
 
@@ -1080,9 +1081,11 @@ Diff popup changes nothing: they follow what had the focus under it.
 - **Reads**: on Refresh and when the folder changes; after that only when a branch, tag
   or HEAD moved: the panel watches the repository's git folder (this computer; a change
   is checked at once and again 1 s later) and checks every 10 s (one `for-each-ref`). While the panel is hidden, or behind
-  the Git console in the Git panel, it doesn't check, and a watch or another screen's change
-  only marks it behind. Then one timer looks at the layout every second, and the panel
-  catches up with one check within a second of being in front again. After a commit, checkout, branch, delete, fetch or push it reads
+  the Git console in the Git panel, it reads nothing: its checks, a watch, another screen's
+  change, a move's held read and the toolbar's VCS widget only note what it owes. Then one
+  timer looks at the layout every second, all the while it stays hidden or behind (the 10 s
+  check alone owes one), and the panel reads what it owes once within a second of being in
+  front again. After a commit, checkout, branch, delete, fetch or push it reads
   again without Refresh. While any screen writes to the repository it doesn't check; it
   catches up once the write lets go. Refresh and a move to another folder look for the
   repository again, also while a search is still going (on any space: the
@@ -1510,8 +1513,9 @@ The rules and their reasons are in `docs/design.md` (section 4); what a person s
   ran and the Files panel's own errors have none. It shows the Git panel with the console
   in front (in a layout without the Git panel it opens or picks the space's Console tab); a
   console it brings forward reads the log again and shows its end, where the failed command
-  is, even if it was scrolled up (it posts `{ type: "console-end" }`). A console cleared
-  with Clear All after that failure no longer shows it.
+  is, even if it was scrolled up (it posts `{ type: "console-end" }` naming that console:
+  `panel: true`, or the `tab` it picked; other consoles stay as they were). A console
+  cleared with Clear All shows the whole log again then, that failure included.
 - **git's words show with a URL's credentials hidden** as in the Git console: every error
   strip and a dialog's error text (`ui.js` `scrollText`), centered words (`ui.js` `notice`,
   which some screens show a read's failure in), a notification's title and body (`ui.js`
@@ -1705,7 +1709,8 @@ out adapters (`makeGit`, the locks, the bus) directly; an out adapter never impo
 screen. A file's name is unique across the folders, so the rest of this brief names files
 alone. Every `*.test.mjs` sits beside the module it tests; one that reads several
 files sits with them (`commit-move`, `commit-press`, `log-wait`, `vcs-widget-start` in `adapters/in/panels/`;
-`failure-fields`, `first-reads`, `screen-fields`, `tab-storage`, `ui-ids` in `adapters/in/shared/`).
+`console-view` in `adapters/in/tabs/`; `failure-fields`, `first-reads`, `screen-fields`, `tab-storage`, `ui-ids` in
+`adapters/in/shared/`).
 
 ```text
 mods/git-tools/
@@ -3596,7 +3601,7 @@ Each line is one check: do what it says, see what follows.
 **Offline**
 
 1. Run `bun layout.test.mjs` and `bun install.test.mjs` at the root, `bun <file>` for
-   every `*.test.mjs` in `mods/git-tools` (83 files), `bun tools/gen-icon-theme.test.mjs`
+   every `*.test.mjs` in `mods/git-tools` (84 files), `bun tools/gen-icon-theme.test.mjs`
    and `bun tools/docs.test.mjs`: each exits 0 and prints `ok` (`docs: pass` for the last; the
    icon theme's after `skip: …` unless `ICON_THEME_SOURCE` is set). `node layout.test.mjs`
    and `node install.test.mjs` pass too: the install runs on node.
@@ -4580,8 +4585,9 @@ and `b.txt` and a new file `c.txt`)
      `Log` in front; Git Console there and View in Console on a failure with `Console` in
      front, at the end. Switch to `main` and back: the tab in front and the height stay.
 278. In the console, Clear All: the lines go, `Cleared. Commands run from now on show
-     here.`; a commit's commands then show alone under a day row. Another space's console
-     and View in Console still show the older lines.
+     here.`; a commit's commands then show alone under a day row. A `Console` space tab
+     opened in another layout still shows the older lines; View in Console on an earlier
+     failure shows the whole log again, at its end, and that space tab doesn't move.
 279. Over a `git-tools` layout from before the Git panel (`git-log` a block), the Log
      panel shows and hides as before, its own Hide included, and Git Console opens a
      `Console` space tab. `node install.mjs` makes it the Git panel with the height and

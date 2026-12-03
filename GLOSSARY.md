@@ -15,7 +15,7 @@ _Avoid_: Changes 창, 변경 창, 커밋 뷰
 _Avoid_: 하단 창, 아래 패널, Log 창(Log panel과 헷갈림)
 
 **Log panel**:
-Git panel의 첫 탭으로, 브랜치와 커밋 기록을 보여 주는 패널.
+브랜치와 커밋 기록을 보여 주는 패널. Git panel이 있는 레이아웃에서는 그 첫 탭이다.
 _Avoid_: Git 창, 히스토리, 로그 뷰
 
 **Git button**:
@@ -71,7 +71,7 @@ Commit panel 머리에서 커밋 탭과 나란히 있는 탭. Stash 목록을 �
 _Avoid_: 스태시 창, 스태시 목록 창
 
 **Git console**:
-이 mod가 실행한 git 명령과 그 출력을 보여 주는 화면. git-tools layout에서는 Git panel의 탭, 다른 레이아웃에서는 space의 탭이다.
+이 mod가 실행한 git 명령과 그 출력을 보여 주는 화면. Git panel이 있는 레이아웃에서는 Git panel의 탭, 다른 레이아웃에서는 space의 탭이다.
 _Avoid_: 출력 창, 로그(Log panel과 헷갈림)
 
 **Smart dialog**:

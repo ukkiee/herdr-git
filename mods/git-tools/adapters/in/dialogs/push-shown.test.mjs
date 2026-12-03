@@ -4,6 +4,7 @@
 // real repository (git runs; Herdr's modules are stood in, as log-wait.test.mjs does) and is
 // drawn: no text, tooltip or note in it holds the password, the URL's host still shows, and
 // the plan keeps the URL as git gave it (Push compares it with the plan read before pushing).
+// A plan Push can run is drawn too, idle and while git push runs.
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -19,8 +20,11 @@ if (typeof Bun === "undefined") {
 const here = dirname(fileURLToPath(import.meta.url));
 const MOD = join(here, "../../..");
 
-// The person's own git config stays out: the test behaves the same on every machine.
+// The person's own git config stays out, and so does a repository the caller's environment
+// names (GIT_DIR, GIT_INDEX_FILE, …, as a git hook sets them): the test behaves the same on
+// every machine and writes only to its own repository.
 const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_ASKPASS: "", SSH_ASKPASS: "" };
+for (const name of execFileSync("git", ["rev-parse", "--local-env-vars"], { encoding: "utf8" }).split("\n").filter(Boolean)) delete env[name];
 // Same shape as herdr's exec: resolves with { code, stdout, stderr }, rejects when it can't start.
 const exec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject) => {
   execFile(cmd, args, { cwd, env }, (err, stdout, stderr) => {
@@ -80,6 +84,7 @@ Bun.plugin({
 
 const { default: Push } = await import("./view-push.js");
 const { translator } = await import("../../../core/i18n/i18n.js");
+const { shownText } = await import("../shared/ui.js");
 
 // The host's context: tasks run when a check settles them, timers never.
 let tasks = [];
@@ -143,6 +148,43 @@ try {
     const texts = drawn(view);
     assert.deepEqual(holds(texts, SECRET), [], "git's words in the plan's error and Push's tooltip hide the password");
     assert.ok(holds(texts, "Could not resolve host").length >= 2, texts.join(" | "));
+  }
+
+  // A plan Push can run, with the URL as its remote: the target row, the active Push button's
+  // tooltip (pushTo), the note for a branch not tracked yet (willTrack) and, while git push
+  // runs, the note under the commits (pushingTo) name it hidden. readPushPlan answers ok only
+  // for a remote's name, so the plan is made here, of the repository's own commit.
+  {
+    const [hash, parent, author, time, subject] = git(repo, "log", "-1", "--format=%H%x00%P%x00%an%x00%at%x00%s").trim().split("\0");
+    const plan = (tracked) => ({
+      ok: true, branch: "main", remote: URL, target: "main", tracked, protected: false, isNew: !tracked, upTo: null,
+      commits: [{ hash, parent: parent || null, author, time: Number(time), subject }], more: false,
+    });
+    for (const lang of ["en", "ko"]) {
+      const view = await open(repo, lang);
+      const t = translator(lang), hidden = shownText(URL, t);
+      assert.ok(!hidden.includes(SECRET) && hidden.includes("example.invalid"), hidden);
+      const sees = (texts, text) => assert.ok(texts.includes(text), `${lang}: ${text} is drawn: ${texts.join(" | ")}`);
+
+      view.takePlan(plan(true));
+      await settle();
+      assert.equal(view.blocked(), null, "Push can run");
+      let texts = drawn(view);
+      assert.deepEqual(holds(texts, SECRET), [], `${lang}: a plan Push can run hides the password`);
+      sees(texts, t("dialogs.push.pushTo", { branch: "main", remote: hidden, target: "main" }));
+
+      view.takePlan(plan(false));
+      await settle();
+      texts = drawn(view);
+      assert.deepEqual(holds(texts, SECRET), [], `${lang}: a branch to track hides the password`);
+      sees(texts, t("dialogs.push.willTrack", { branch: "main", remote: hidden, target: "main" }));
+
+      view.pushing = "push";
+      texts = drawn(view);
+      assert.deepEqual(holds(texts, SECRET), [], `${lang}: the note while git push runs hides the password`);
+      sees(texts, t("dialogs.push.pushingTo", { remote: hidden }));
+      view.pushing = null;
+    }
   }
 } finally {
   rmSync(base, { recursive: true, force: true });

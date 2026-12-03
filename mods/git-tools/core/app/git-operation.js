@@ -254,7 +254,11 @@ const REQUESTS = {
     run: continueRun,
   },
   abort: {
-    check: (before) => before.kind ? null : refuse("Nothing is in progress to abort.", { key: "ops.nothingToAbort" }),
+    // kind: the operation the person was asked about; another one in progress now is left
+    // alone, without a word (the question was about something that is gone).
+    check: (before, args) => !before.kind ? refuse("Nothing is in progress to abort.", { key: "ops.nothingToAbort" })
+      : args.kind && args.kind !== before.kind ? { ...refuse(`No ${args.kind} is in progress to abort.`, { key: "ops.nothingToAbort" }), quiet: true }
+      : null,
     run: (git, root, _args, before) => git(root, [before.kind, "--abort"], { timeout: TIMEOUT, env: NO_EDITOR }),
   },
   skip: {
@@ -532,5 +536,6 @@ export async function runOperation(git, root, { type, ...args } = {}) {
 }
 
 export const continueOperation = (git, root, args = {}) => runOperation(git, root, { ...args, type: "continue" });
-export const abortOperation = (git, root) => runOperation(git, root, { type: "abort" });
+// kind: abort only that operation (the one a question named); another one is refused quietly.
+export const abortOperation = (git, root, { kind } = {}) => runOperation(git, root, { type: "abort", ...(kind ? { kind } : {}) });
 export const skipOperation = (git, root) => runOperation(git, root, { type: "skip" });

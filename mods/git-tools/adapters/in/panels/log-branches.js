@@ -32,6 +32,7 @@ import { isFavorite, nextFavorites, refOf as fullRef, treeSettings, treeSettings
 import { appSetting, saveAppSetting } from "../../out/app-files.js";
 import { smartCheckout } from "../dialogs/view-smart.js";
 import { readOperation } from "../../../core/app/git-operation.js";
+import { writeTarget } from "../../out/lock.js";
 import { branchContext } from "../logic/log-menus.js";
 import { folderKeys } from "../../../core/domain/tree.js";
 import { oneTimer, each, spawnOrUndo } from "../logic/later.js";
@@ -394,8 +395,10 @@ export default class LogBranches {
   // Mark or unmark `b` as a favorite: shown at once, then kept in the repository's config.
   // Not a write of the repository's content, so it takes no write lock; the screens on
   // the repository read again to show it.
-  toggleFavorite(b, cx) {
-    const { host } = this, repo = host.repo, ref = this.favoriteRef(b);
+  // shown: the repository the star or the menu was drawn on. A favorite is the repository's
+  // setting, so it is set only where the panel writes now (lock.js writeTarget).
+  toggleFavorite(b, cx, shown = this.host.repo) {
+    const { host } = this, repo = writeTarget(host, shown), ref = this.favoriteRef(b);
     if (!repo || !ref) return;
     const on = !isFavorite(ref, this.prefs);
     this.prefs = nextFavorites(this.prefs, ref, on);
@@ -552,8 +555,9 @@ export default class LogBranches {
       const pick = await openMenu(host.bus, rows, { width: 300, lang: host.lang });
       if (this.menuRow === m.key) this.menuRow = null;
       this.handle.focus();
-      // A write picked runs only on the repository the menu was opened on (view-log.js run).
-      if (pick) host.run(pick, target, cx, repo);
+      // A pick acts only while the panel shows the repository the menu was opened on: a menu
+      // it opens (Tracked Branch ▸) would take up the one shown by then (view-log.js run).
+      if (pick && host.shows(repo)) host.run(pick, target, cx, repo);
       cx.notify();
     });
   }
@@ -623,7 +627,7 @@ export default class LogBranches {
       if (this.menuRow !== m.key) el = tip(el, m.branch.name);
       return el.child(div().size(ICON).flex_none()).child(uiGlyph("tag", { dark })).child(div().flex_1().min_w(0).truncate().child(m.label));
     }
-    const b = m.branch, here = m.scope === "local" && b.current;
+    const b = m.branch, here = m.scope === "local" && b.current, drawnOn = this.host.repo;
     const favorite = isFavorite(fullRef(m.scope, b.name), this.prefs);
     // The icon is the star: a favorite's, or an empty one under the pointer. A click on it
     // marks or unmarks the branch and does nothing else.
@@ -632,7 +636,7 @@ export default class LogBranches {
       : favorite ? uiGlyph("favorite", { dark }) : uiGlyph(this.hovered === m.key ? "favorite-hover" : "branch-item", { dark });
     const star = div().id(`log-branch-star-${i}`).flex_none().cursor_pointer()
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click((_e, cx) => { cx.stop_propagation(); this.toggleFavorite(this.target(m), cx); })
+      .on_click((_e, cx) => { cx.stop_propagation(); this.toggleFavorite(this.target(m), cx, drawnOn); })
       .child(glyph);
     el = el.on_hover((over, cx) => {
       const was = this.hovered;
@@ -661,7 +665,8 @@ export default class LogBranches {
   // The vertical toolbar (log-menus.js branchTools). Its buttons act on the cursor row.
   // While the column is hidden only Hide Git Branches shows, pressed, to bring it back.
   tools(t) {
-    const { host } = this, b = this.target(this.cursorRow()), tr = host.t, hidden = this.hidden();
+    // A button acts on the branch and the repository it was drawn with (view-log.js run).
+    const { host } = this, b = this.target(this.cursorRow()), tr = host.t, hidden = this.hidden(), drawnOn = host.repo;
     const ctx = { loaded: Boolean(this.data), name: b?.name, upstream: b?.upstream ?? null, favoritable: Boolean(this.favoriteRef(b)), writing: host.writeBlock(), deleteBlock: this.deleteBlock(b), repo: Boolean(host.repo) };
     const items = host.items("branchTools", ctx).filter((it) => !hidden || it.id === "branches.hide");
     const pressed = { "branches.hide": hidden, "branches.showMine": this.settings.mine };
@@ -670,7 +675,7 @@ export default class LogBranches {
       if (it.rule && !hidden) bar = bar.child(div().w(16).h(1).my(3).bg(t.border));
       const title = (it.why?.text ?? (it.why ? tr(it.why.key, it.why.args) : "")) || tr(it.key, it.args);
       bar = bar.child(toolButton(it.id, t, {
-        title, disabled: it.disabled, active: Boolean(pressed[it.id]), busy: it.work !== null && host.writingHere()?.key === it.work, onClick: (_e, cx) => host.run(it.id, b, cx),
+        title, disabled: it.disabled, active: Boolean(pressed[it.id]), busy: it.work !== null && host.writingHere()?.key === it.work, onClick: (_e, cx) => host.run(it.id, b, cx, drawnOn),
       }));
     }
     return bar;

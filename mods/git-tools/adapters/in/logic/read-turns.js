@@ -20,6 +20,8 @@
 //   busy()           the newest read hasn't ended and started less than `stuck` ms ago
 //   stuck()          the newest read hasn't ended and started `stuck` ms ago or more
 //   use(turn)        true when this answer may be shown: no newer one was shown yet
+//   usable(turn)     what use(turn) would say, without taking the answer: a read that
+//                    acts on its first part before the rest answers
 //   end(turn)        the read is over, answered or not; true when it was the newest (the
 //                    screen's "reading" ends here, and what waited for it may run)
 //   drop()           nothing going is waited for any more (another repository): no answer
@@ -56,6 +58,7 @@ export function readTurns({ stuck = STUCK, now = Date.now, most = Infinity } = {
       used = t;
       return true;
     },
+    usable: (t) => t > used && t <= turn,
     end(t) {
       going.delete(t);
       if (t !== turn || !open) return false;

@@ -131,6 +131,10 @@ export class VcsWidget {
           if (context !== this.context) return;
           if (!top.ok) { if (this.reads.use(turn)) { this.repo = null; this.heads = null; this.op = null; this.read = true; this.recalled = false; } return; }
           repo = this.repo?.root === top.root ? this.repo : { git, root: top.root, on };
+          // git names the repository recalled: the widget writes there from now on, without
+          // waiting for the rest of the read (the status can take seconds in a large tree).
+          // Another one keeps it from writing until the read answers.
+          if (repo === this.repo && this.reads.usable(turn)) this.recalled = false;
         }
         const [heads, op, prefs] = await Promise.all([readHeads(repo.git, repo.root), readOperation(repo.git, repo.root), readFavorites(repo.git, repo.root)]);
         if (context !== this.context || !this.reads.use(turn)) return;
@@ -226,9 +230,10 @@ export class VcsWidget {
   // ---- writes
 
   // The repository the widget's writes may go to now (lock.js writeTarget): the one it follows,
-  // once a read of the folder has found it. None while what shows was recalled: the folder
-  // may hold a repository of its own by now.
-  writeRepo() { return this.recalled ? null : this.repo; }
+  // once a read of the folder has found it, and while the focus is still on that folder.
+  // None while what shows was recalled (the folder may hold a repository of its own by now),
+  // nor once the focus has moved and the move isn't taken up yet (catchUp runs it in a timer).
+  writeRepo() { return !this.recalled && this.contextKey() === this.context ? this.repo : null; }
 
   // One git write under the repository's lock, as the host copy's work. Every screen on
   // the repository reads again after it, a refusal included (a hook may have moved things).
@@ -263,12 +268,14 @@ export class VcsWidget {
 
   // op: the operation to act on; the popup's in-progress items pass the one the popup
   // showed, ≫ and ■ the widget's own.
+  // ■ asks only where the widget may write (none while it shows a recalled folder), and the
+  // yes aborts only the operation it asked about: another one in progress by then is left.
   abort(cx, op = this.op) {
-    const host = this.host, kind = op?.kind, shown = this.repo;
+    const host = this.host, kind = op?.kind, shown = writeTarget(this);
     if (!kind || !shown) return;
     cx.spawn(async (cx) => {
       if (!(await askAbort(host.bus, kind, host.lang))) return;
-      this.write({ key: "ops.aborting" }, (repo) => abortOperation(repo.git, repo.root), cx, shown);
+      this.write({ key: "ops.aborting" }, (repo) => abortOperation(repo.git, repo.root, { kind }), cx, shown);
       cx.notify();
     });
   }

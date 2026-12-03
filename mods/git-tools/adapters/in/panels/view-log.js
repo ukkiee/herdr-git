@@ -182,7 +182,7 @@ const ACTIONS = {
   "branch.newWorktreeFrom": (host, b) => openNewWorktree(host, host.repo, b),
   "branches.hide": (host, _b, cx) => host.branches.toggle("hidden", cx),
   "branches.showMine": (host, _b, cx) => host.branches.toggle("mine", cx),
-  "branches.favorite": (host, b, cx) => host.branches.toggleFavorite(b, cx),
+  "branches.favorite": (host, b, cx, shown) => host.branches.toggleFavorite(b, cx, shown),
   "branches.navigateLog": (host, b, cx) => host.branches.navigate(b, cx),
   "branches.settings": (host, _b, cx) => host.branches.openSettings(cx),
 };
@@ -458,7 +458,7 @@ export default class LogView {
   // it for the folder followed (lock.js writeTarget); otherwise nothing happens.
   run(id, target, cx, shown = this.repo) {
     if (!handled(id) || (writes(id) && !writeTarget(this, shown))) return;
-    ACTIONS[id](this, target, cx);
+    ACTIONS[id](this, target, cx, shown);
   }
 
   // An item's tooltip: its reason when it is off, else its name.
@@ -513,10 +513,11 @@ export default class LogView {
   writeBlock() { return writeBlock(this, this.repo); }
 
   // The repository the panel's writes may go to now (lock.js writeTarget): the one shown, once
-  // the search has found it for the folder followed. A move to a folder remembered shows
-  // that folder's view at once, kept or recalled, but the folder may hold a repository of
-  // its own by now: none until the search answers.
-  writeRepo() { return this.confirmed ? this.repo : null; }
+  // the search has found it for the folder followed, and while the focus is still there. A
+  // move to a folder remembered shows that folder's view at once, kept or recalled, but the
+  // folder may hold a repository of its own by now: none until the search answers. Nor once
+  // the focus has moved and the move isn't taken up yet (catchUp runs refresh in a timer).
+  writeRepo() { return this.confirmed && this.contextKey() === this.context ? this.repo : null; }
 
   // This panel's own write while it runs on the shown repository (its work, whose key says
   // which button spins), else null. The panel follows the focused pane while it writes.
@@ -886,13 +887,17 @@ export default class LogView {
   // `git-tools.<name>`: refresh, log-fetch, log-restore-branch (the Restore notice's
   // button), focus (Herdr sends it when a popup over the panel closes), and the parts'
   // branches-*, details-*, log-* names (see each part).
+  // A command that writes is asked about when it comes, as a menu item picked then would
+  // be, and again when it runs: a scripted one waits for the repository's setting first.
   command(name, cx) {
-    if (WRITES.has(name)) this.whenScripted(cx, (cx) => this.route(name, cx));
-    else this.route(name, cx);
+    const shown = this.repo;
+    if (writes(COMMAND_ITEMS[name]) && !writeTarget(this, shown)) return;
+    if (WRITES.has(name)) this.whenScripted(cx, (cx) => this.route(name, cx, shown));
+    else this.route(name, cx, shown);
   }
 
-  route(name, cx) {
-    if (writes(COMMAND_ITEMS[name]) && !writeTarget(this)) return;
+  route(name, cx, shown = this.repo) {
+    if (writes(COMMAND_ITEMS[name]) && !writeTarget(this, shown)) return;
     if (name === "refresh") this.run("log.refresh", null, cx);
     else if (name === "focus") this.list.handle.focus();
     else if (name === "log-fetch") this.fetch(cx);
@@ -1012,10 +1017,11 @@ export default class LogView {
         .child(div().id("log-details").flex_none().w(c.details).h_full().min_h(0).overflow_hidden().child(this.details.render(cx))));
   }
 
-  // A Log toolbar item as a button (LOG_BUTTONS).
+  // A Log toolbar item as a button (LOG_BUTTONS). A click acts on the repository the button
+  // was drawn on (run's shown), as a menu acts on the one it was opened on.
   toolButton(it, t, spinning = false) {
-    const busy = spinning || (it.work !== null && this.writingHere()?.key === it.work);
-    return logButton(it.id, t, { title: this.itemTitle(it), disabled: it.disabled, busy, onClick: (_e, cx) => this.run(it.id, null, cx) });
+    const busy = spinning || (it.work !== null && this.writingHere()?.key === it.work), shown = this.repo;
+    return logButton(it.id, t, { title: this.itemTitle(it), disabled: it.disabled, busy, onClick: (_e, cx) => this.run(it.id, null, cx, shown) });
   }
 
   // Another folder to follow, changes that arrived while the panel was hidden, or a search

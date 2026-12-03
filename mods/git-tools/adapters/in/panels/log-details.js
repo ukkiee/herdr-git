@@ -663,6 +663,8 @@ export default class LogDetails {
     const room = Math.max(2, Math.floor((((this.height || 300) - 34) * TREE_SHARE) / ROW)) * ROW;
     // One more px for the line under it: without it the last row would not fit whole.
     const treeHeight = (n ? Math.min(n * ROW, room) : ROW * 2) + 1;
+    // The toolbar's items act on the repository they were drawn on (view-log.js run).
+    const drawnOn = host.repo;
     return v_flex().id("log-detail").size_full().min_h(0).min_w(0).text_size(12.5)
       .on_size_change((size, cx) => {
         if (size.height === this.height) return;
@@ -674,7 +676,7 @@ export default class LogDetails {
         .child(div().px(4).flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(loading ? "" : tr("log.files", { n: this.info.files.length })))
         .child(spacer())
         .children(host.items("detailsTools", { loaded: n > 0 }).map((it) => toolButton(it.id, t, {
-          title: host.itemTitle(it) || tr(it.key, it.args), disabled: it.disabled, onClick: (_e, cx) => host.run(it.id, this.cursorRow(), cx),
+          title: host.itemTitle(it) || tr(it.key, it.args), disabled: it.disabled, onClick: (_e, cx) => host.run(it.id, this.cursorRow(), cx, drawnOn),
         }))))
       .child(div().id("log-detail-tree").track_focus(this.handle).flex_none().w_full().h(treeHeight).border_b(1).border_color(t.border)
         .on_key_down((e, cx) => {

@@ -904,9 +904,10 @@ Diff popup changes nothing: they follow what had the focus under it.
   Git Console there and an error strip's View in Console with the console in front, at its
   end. In a layout without the Git panel those two open or pick the space's Console tab.
 - **`cmd-shift-v`**: the VCS Operations popup, opened by the Commit panel when it shows,
-  else by the Log panel, also with the Git console in front of it; nothing when neither the
-  Commit panel nor the Git panel shows. In it 1–9 and 0 run the numbered
-  items, ↑ ↓ and Enter pick, Esc closes.
+  else by the Log panel; nothing when neither shows. Behind the console the Log panel
+  doesn't show: with `Console` in front and no Commit panel, pick `Log` or open the
+  Commit panel first. In it 1–9 and 0 run the numbered items, ↑ ↓ and Enter pick, Esc
+  closes.
 - In the Commit list, Shift-click picks a range, Cmd-click adds or takes off one,
   Cmd-Shift-click adds a range; ← goes to the child commit and → to the parent.
 - The keys work only while the `git-tools` layout shows. F2 is Herdr's (renaming a tab)
@@ -1073,12 +1074,12 @@ Diff popup changes nothing: they follow what had the focus under it.
 - **Reads**: on Refresh and when the folder changes; after that only when a branch, tag
   or HEAD moved: the panel watches the repository's git folder (this computer; a change
   is checked at once and again 1 s later) and checks every 10 s (one `for-each-ref`). While the panel is hidden, or behind
-  the Git console in the Git panel, it reads nothing: its checks, a watch, another screen's
-  change, a move's held read and the toolbar's VCS widget only note what it owes. Then one
-  timer looks at the layout every second, all the while it stays hidden or behind (the 10 s
-  check alone owes one), and the panel reads what it owes once within a second of being in
-  front again. After a commit, checkout, branch, delete, fetch or push it reads
-  again without Refresh. While any screen writes to the repository it doesn't check; it
+  the Git console in the Git panel (the same as hidden), it doesn't check, and a watch or
+  another screen's change only marks it behind; a move to another folder is still read, as
+  while hidden. Then one timer looks at the layout every second, all the while it stays
+  hidden or behind (the 10 s check alone marks it), and the panel catches up with one check
+  within a second of being in front again. After a commit, checkout, branch, delete,
+  fetch or push it reads again without Refresh. While any screen writes to the repository it doesn't check; it
   catches up once the write lets go. Refresh and a move to another folder look for the
   repository again, also while a search is still going (on any space: the
   panel shows every space it follows): Refresh at once, a move once the folder has stayed
@@ -1697,7 +1698,7 @@ it against a temporary app home and a stand-in `herdr-app`.
 
 Section `layout:git-tools`: `cmd-k` → `mod.open:git-tools`, `cmd-shift-g` →
 `layout.toggle:git-log`, `cmd-shift-v` → `git-tools.vcs-ops` (a mod command: every shown
-copy gets it, and `takesVcsOps` in `vcs-ops.js` lets one of them act).
+copy gets it, and `takesVcsOps` in `vcs-ops.js` lets one of them open the popup).
 
 ### Mod: `mods/git-tools/`
 
@@ -2224,13 +2225,7 @@ filter or read run everywhere.
   `branch-dialog-cancel` anywhere; `branch-new-create`, `branch-new-name:<text>` and
   `branch-delete-confirm` with the guard above.
 - `vcs-ops` (`cmd-shift-v`): opens the VCS Operations popup from the copy `takesVcsOps`
-  picks: the Commit panel while it shows, else the Log panel block in front. With the Git
-  console in front the Log panel's copy is hidden and gets no command, so the Git panel's
-  tab line sends `vcs-ops-hand` with the window's active space, and the Log panel block of
-  that space (`takesHandedVcsOps`, not a Log tab) opens it (`vcsOpsHanded`). Its items run on
-  its repository, which behind the console isn't read after a move: then it reads the
-  focused folder once, the one read its gate lets through there, and opens when that answers.
-  `commit-stash`, `commit-unstash`: open the Stash and Unstash dialogs. The git
+  picks. `commit-stash`, `commit-unstash`: open the Stash and Unstash dialogs. The git
   operations have no commands that write; they run from the screens only.
 - Deleted Branches dialog: `refresh`, `deleted-branches-toggle-all`,
   `deleted-branches-cancel` anywhere; `deleted-branches-run` with the guard above.
@@ -3333,14 +3328,10 @@ in English.
   does.
 - The Log panel skips its 10 s check while hidden or behind the Git console (Herdr keeps a
   hidden copy's timers running, and a stack's child behind another keeps its copy) and
-  catches up when shown. A refresh there still takes up a move (`follow`: the repository
-  left is let go of) and waits only with the read; a read begun in front whose answer comes
-  then starts nothing more (it is owed as a poll), and a poll made in front pays one owed.
+  catches up when shown.
 - A panel moving to another repository is noticed in `render`, which can't start
   anything: the move happens in a `cx.timer.after(0, …)` of that copy. Starting the
-  read from render throws at its `cx.notify()` and leaves the Log panel loading. Until that
-  timer takes the move up, `this.repo` is the repository left, so `setBusy` refuses a
-  write on it. The
+  read from render throws at its `cx.notify()` and leaves the Log panel loading. The
   Commit panel takes up what it shows in `render` itself (the rows it kept for that
   folder, none built), so its first frame there isn't the folder left; stopping the old
   watches and reading wait for the timer.
@@ -4399,10 +4390,9 @@ commit `main` lacks)
      source is then only where the new branch starts); Create opens a new space on that
      folder.
 234. Press `cmd-shift-v` with the Commit panel showing: a `VCS Operations` popup with
-     group Git and numbered items; press a number to run one, Esc closes it. With the Files
-     panel showing and the Git panel showing `Console` in front, it opens once too; after
-     moving to a space on another repository meanwhile, its items act on that one (Push…
-     names its branch). With only the Files panel showing, nothing opens.
+     group Git and numbered items; press a number to run one, Esc closes it. With only the
+     Files panel showing, nothing opens; with `Console` in front of the Git panel and the
+     Commit panel closed, nothing opens either, and nothing opens later on its own.
 235. Pick Git Console: the Git panel shows with `Console` in front (in a layout without
      the Git panel, a `Console` space tab); it lists the git commands git-tools ran with time,
      repository, command and output, a failure with `Exit code N`; a new commit's commands
@@ -4591,8 +4581,9 @@ and `b.txt` and a new file `c.txt`)
      `Console`: the console shows at once, underlined; press `Log`: the Log panel is back
      at once as it was (no skeleton, the same commit picked and the list where it was).
 276. With `Console` in front, commit from a terminal in the repository the Log panel
-     shows and wait 15 s: the Log panel reads nothing meanwhile (no `for-each-ref` in a
-     `ps` loop); press `Log`: the new commit shows within a second, after one check.
+     shows and wait 15 s: the Log panel stops its checks meanwhile, as with the panel
+     hidden (no `for-each-ref` in a `ps` loop); press `Log`: the new commit shows within a
+     second, after one check.
 277. Hide the panel with its Hide, `cmd-shift-g` and the Git button: each hides and shows
      it whole, with the tab in front as it was. Show Git Log (`cmd-shift-v`) shows it with
      `Log` in front; Git Console there and View in Console on a failure with `Console` in

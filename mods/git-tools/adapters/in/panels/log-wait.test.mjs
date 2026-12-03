@@ -5,9 +5,10 @@
 // drawn as it is before its first search answers, after one that couldn't reach git, and
 // outside a repository; at a zoom; in a narrow column. And which moves are drawn at once,
 // what a folder left keeps, how Collapse All holds while the panel looks, how often a
-// frame reads where it is, and how a panel behind the Git console takes up what came
-// meanwhile. Nothing is read: the timers and tasks it asks for run only when a check calls
-// them.
+// frame reads where it is, how a panel behind the Git console takes up what came
+// meanwhile, and how it opens cmd-shift-v's popup handed to it there. Nothing is read but
+// the one git answer a check gives: the timers and tasks it asks for run only when a check
+// calls them.
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -64,6 +65,7 @@ let SETTINGS = {}; // what herdr's settings() gives: a test sets the zoom
 let looked = 0; // calls to herdr's spaces(): each location() reads it
 let LAYOUT = null; // what herdr's layout() gives: a check sets the Git panel
 let SPACES = []; // what herdr's spaces() gives: a check sets the shown space's folder
+let EXEC = never; // what herdr's exec does: a check answers git
 const FAKES = {
   "gpui-kit": { div: element, svg: element, image: element, list: element, View: class {} },
   "gpui-base": { h_flex: element, v_flex: element, InputState: { new: inputState }, Input: { new: (state) => { const el = element(); nodes.get(el).input = state; return el; } } },
@@ -71,7 +73,7 @@ const FAKES = {
     theme: () => new Proxy({}, { get: () => "#808080" }),
     props: () => ({ view: "log" }), settings: () => SETTINGS, shared: () => null,
     spaces: () => { looked++; return SPACES; }, panes: () => [], focused: () => null, layout: () => LAYOUT,
-    exec: never, run: never, readTextFile: never, writeTextFile: never, appHome: never, home: never,
+    exec: (...args) => EXEC(...args), run: never, readTextFile: never, writeTextFile: never, appHome: never, home: never,
     pickFolder: never, watchFolder: never, notify: () => {}, setShared: () => {},
     openOverlay: () => {}, closeOverlay: () => {}, nextCommand: () => null,
   },
@@ -456,6 +458,53 @@ const spaceAt = (folder) => [{ id: "s1", active: true, folder, machine: null }];
   log.poll(cx);
   assert.equal(looks().length, 1, "under a write behind the console one timer looks for the front");
   LAYOUT = null;
+}
+
+// cmd-shift-v behind the console, handed on by the tab line (vcsOpsHanded): on the focused
+// folder's repository the popup opens at once. After a move behind the console its items
+// would run on the folder left, so the panel reads the new one first, the one read that
+// passes the gate there, and opens only once that read answers. Without a folder it opens.
+{
+  const { dwell } = await import("../logic/later.js");
+  let clock = 0, opened = 0;
+  const open = () => { opened++; };
+  LAYOUT = gitPanel("git-console");
+  SPACES = spaceAt("/b");
+  const log = panel({ view: "log" });
+  log.stay = dwell({ now: () => clock });
+  found(log, "/b");
+  log.vcsOpsHanded(cx, open);
+  assert.equal(opened, 1, "on the focused folder's repository: at once");
+  assert.equal(log.handedOps, null);
+  SPACES = spaceAt("/c");
+  afters = []; everies = [];
+  log.vcsOpsHanded(cx, open);
+  assert.equal(opened, 1, "after a move: not on the folder left");
+  assert.equal(log.repo, null, "whose repository is let go of");
+  const held = afters.find(([ms]) => ms > 0);
+  assert.ok(held, "the move's read is held as any is");
+  clock = 1000;
+  // The read runs here: git answers that /c is a repository.
+  let answer = null;
+  EXEC = (_cmd, args) => (args.includes("--show-toplevel") ? new Promise((go) => { answer = () => go({ code: 0, stdout: "/c\n", stderr: "" }); }) : never());
+  const runs = new Proxy({}, { get: (_t, k) => (k === "spawn" ? (fn) => { fn(runs); } : cx[k]) });
+  held[1](runs);
+  assert.equal(log.finding.busy(), true, "then starts behind the console");
+  assert.equal(log.handedOps, open, "and the popup waits for it");
+  await new Promise((go) => setTimeout(go, 0));
+  assert.equal(opened, 1, "not before git answers");
+  answer();
+  await new Promise((go) => setTimeout(go, 0));
+  assert.equal(opened, 2, "once the read answers, the popup opens");
+  assert.equal(log.repo?.root, "/c", "on the focused folder's repository");
+  EXEC = never;
+  SPACES = [{ id: "s1", active: true, folder: null, machine: null }];
+  log.vcsOpsHanded(cx, open);
+  assert.equal(opened, 3, "no folder: nothing to read, it opens");
+  assert.equal(log.handedOps, null);
+  log.poll(cx);
+  assert.ok(log.owed.has("poll"), "and the gate holds again behind the console");
+  LAYOUT = null; SPACES = [];
 }
 
 console.log("log-wait: ok");

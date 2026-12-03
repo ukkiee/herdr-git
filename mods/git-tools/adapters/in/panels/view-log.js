@@ -240,6 +240,7 @@ export default class LogView {
     this.polls = readTurns(); // the poll's look at the refs
     this.catching = oneTimer(); // render's catchUp, one timer at a time
     this.owed = new Set(); // the reads the panel didn't start while not in front (readsNow)
+    this.handedOps = null; // cmd-shift-v handed on behind the console: opens the popup once read (vcsOpsHanded)
     this.stay = dwell(); // a folder moved to is read once it has stayed DWELL ms (refresh)
     this.watching = null; this.watcher = null; // the git folder's watch: its record and handle (watch)
     this.reloadAt = 0; // when the branches and the list were last asked for (reload)
@@ -313,14 +314,25 @@ export default class LogView {
   // it: refresh (and with it the read a move held for DWELL ms), poll, firstLook, and the
   // VCS widget in the toolbar (its host hook, view-vcs-widget.js), whose watch wakes it
   // without the panel. A Log tab always reads; the panel only while it shows in front of the
-  // Git console. Otherwise nothing is read and `what` ("refresh" | "poll" | "firstLook" |
-  // "widget") is owed: once the panel is in front again it is read once (payOwed, from
-  // lookForFront's timer or render's catchUp).
+  // Git console, and a refresh behind it while cmd-shift-v waits for it (vcsOpsHanded).
+  // Otherwise nothing is read and `what` ("refresh" | "poll" | "firstLook" | "widget") is
+  // owed: once the panel is in front again it is read once (payOwed, from lookForFront's
+  // timer or render's catchUp).
   readsNow(cx, what) {
-    if (this.shown()) return true;
+    if (this.shown() || (what === "refresh" && this.handedOps)) return true;
     this.owed.add(what);
     this.lookForFront(cx);
     return false;
+  }
+
+  // cmd-shift-v with the Git console in front: the tab line hands the popup to this panel
+  // (vcs-ops.js takesVcsOps). Its items run on this.repo, which behind the console isn't read
+  // for a folder the focus moved to: then that read is made now, the one refresh readsNow
+  // lets through, and the popup opens once it answers. open: view-vcs-ops.js openHandedVcsOps.
+  vcsOpsHanded(cx, open) {
+    if (this.contextKey() === this.context && this.read && !this.finding.busy()) { open(this, cx); return; }
+    this.handedOps = open;
+    this.refresh(cx);
   }
 
   // What the panel owes, read once: a refresh covers the rest, and a poll reads the widget too.
@@ -661,6 +673,7 @@ export default class LogView {
       if (this.recall(moveRecent(this.seen, left, kept, context, SEEN)) || !inside) this.redraw(cx);
       if (left !== undefined) this.stay.moved();
     }
+    if (!folder && this.handedOps) { const open = this.handedOps; this.handedOps = null; open(this, cx); }
     if (!folder || this.stay.hold(cx, (cx) => this.refresh(cx))) return;
     const turn = this.finding.start();
     let used = false;
@@ -689,6 +702,7 @@ export default class LogView {
       } finally {
         const newest = this.finding.end(turn);
         if (newest || used) this.read = true;
+        if (used && this.handedOps) { const open = this.handedOps; this.handedOps = null; open(this, cx); }
         this.redraw(cx);
       }
     });

@@ -904,7 +904,8 @@ Diff popup changes nothing: they follow what had the focus under it.
   Git Console there and an error strip's View in Console with the console in front, at its
   end. In a layout without the Git panel those two open or pick the space's Console tab.
 - **`cmd-shift-v`**: the VCS Operations popup, opened by the Commit panel when it shows,
-  else by the Log panel; nothing when neither shows. In it 1–9 and 0 run the numbered
+  else by the Log panel, also with the Git console in front of it; nothing when neither the
+  Commit panel nor the Git panel shows. In it 1–9 and 0 run the numbered
   items, ↑ ↓ and Enter pick, Esc closes.
 - In the Commit list, Shift-click picks a range, Cmd-click adds or takes off one,
   Cmd-Shift-click adds a range; ← goes to the child commit and → to the parent.
@@ -1693,7 +1694,7 @@ it against a temporary app home and a stand-in `herdr-app`.
 
 Section `layout:git-tools`: `cmd-k` → `mod.open:git-tools`, `cmd-shift-g` →
 `layout.toggle:git-log`, `cmd-shift-v` → `git-tools.vcs-ops` (a mod command: every shown
-copy gets it, and `takesVcsOps` in `vcs-ops.js` lets one of them open the popup).
+copy gets it, and `takesVcsOps` in `vcs-ops.js` lets one of them act).
 
 ### Mod: `mods/git-tools/`
 
@@ -2220,7 +2221,12 @@ filter or read run everywhere.
   `branch-dialog-cancel` anywhere; `branch-new-create`, `branch-new-name:<text>` and
   `branch-delete-confirm` with the guard above.
 - `vcs-ops` (`cmd-shift-v`): opens the VCS Operations popup from the copy `takesVcsOps`
-  picks. `commit-stash`, `commit-unstash`: open the Stash and Unstash dialogs. The git
+  picks: the Commit panel while it shows, else the Log panel block in front. With the Git
+  console in front the Log panel's copy is hidden and gets no command, so the Git panel's
+  tab line sends `vcs-ops-hand` with the window's active space, and the Log panel block of
+  that space (`takesHandedVcsOps`, not a Log tab) opens it (`vcsOpsHanded`). Its items run on
+  its repository, which behind the console isn't read after a move: then it reads the
+  focused folder once, the one read its gate lets through there, and opens when that answers. `commit-stash`, `commit-unstash`: open the Stash and Unstash dialogs. The git
   operations have no commands that write; they run from the screens only.
 - Deleted Branches dialog: `refresh`, `deleted-branches-toggle-all`,
   `deleted-branches-cancel` anywhere; `deleted-branches-run` with the guard above.
@@ -4385,8 +4391,10 @@ commit `main` lacks)
      source is then only where the new branch starts); Create opens a new space on that
      folder.
 234. Press `cmd-shift-v` with the Commit panel showing: a `VCS Operations` popup with
-     group Git and numbered items; press a number to run one, Esc closes it. With only the
-     Files panel showing, nothing opens.
+     group Git and numbered items; press a number to run one, Esc closes it. With the Files
+     panel showing and the Git panel showing `Console` in front, it opens once too; after
+     moving to a space on another repository meanwhile, its items act on that one (Push…
+     names its branch). With only the Files panel showing, nothing opens.
 235. Pick Git Console: the Git panel shows with `Console` in front (in a layout without
      the Git panel, a `Console` space tab); it lists the git commands git-tools ran with time,
      repository, command and output, a failure with `Exit code N`; a new commit's commands

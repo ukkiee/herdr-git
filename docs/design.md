@@ -1221,7 +1221,13 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   탭이다. Git Console과 "콘솔에서 보기"는 `ui.js` `showConsole` 하나로 간다: `git-panel.js` `showSteps`가
   자리가 있다고 하면 콘솔 자식을 고르고(`layout.select`) stack을 보인 뒤(`layout.show`) `console-end`를
   보내고, 없으면 탭을 고르거나 연다. 고르기를 먼저 하는 것은 숨은 부모를 보이며 자식을 고르는 앱 명령이
-  하나로 없어서다(Commit panel을 여는 `cmd-k`와 같다).
+  하나로 없어서다(Commit panel을 여는 `cmd-k`와 같다). Herdr의 `select`는 stack의 `active`만 옮기므로,
+  고른 자식이 스스로 숨어 있으면 그 자식도 보인다(`pickSteps`). 탭 줄도 같은 함수로 고른다.
+- **Log panel이 연 대화상자는 묻기 전에 Log panel을 앞에 낸다** (`ui.js` `askOwner`). 사본은 그릴 때 요청을
+  받는데(`main.js` render의 `pump`), 콘솔 뒤의 Log panel은 그려지지 않는다. 대화상자의 "콘솔에서 보기"가
+  콘솔을 앞에 낸 뒤 다시 누르면 요청이 3초 뒤 만료됐다. 그래서 Git panel의 Log panel 사본은 버스 id가
+  `log-panel-`로 시작하고(`subscribe`), 그 사본이 연 대화상자는 Log panel이 앞이 아니면 `showSteps(…, "log")`를
+  먼저 부른다. 이어서 올리는 요청이 공유 값을 바꿔 창 전체를 다시 그리므로, 앞에 온 사본이 그때 요청을 받는다.
 - **모두 지우기는 화면에서만.** 기록 파일은 모든 콘솔이 함께 보므로 지우지 않는다. 누른 사본은 그때 읽은
   마지막 기록의 id를 기억하고, 파일에서 그 뒤에 쌓인 기록만 보인다(`git-console.js` `afterClear`). 시각으로
   가르지 않는 것은 기록의 시각이 명령을 시작한 때여서다: 다른 저장소에서 먼저 시작해 나중에 끝난 push는
@@ -1231,11 +1237,12 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   `console-end`는 앞에 낸 콘솔만 가리킨다(`git-panel.js` `consoleEndFor`): 보낸 창의 Git panel 콘솔, 또는 고른
   space 탭의 콘솔(탭 화면은 main.js가 찾은 자기 pane으로 탭을 안다). 다른 콘솔은 보던 자리 그대로다.
   사건은 모든 창의 사본에 가므로, Git panel 콘솔은 사건에 실린 창의 활성 space가 자기 창의 것일 때만 받는다
-  (`commit-focus`와 같다). 자기 탭을 아직 모르는 콘솔도 그대로다: 고른 탭인지 알 수 없으니, 받으면 다른
-  콘솔의 모두 지우기를 푼다. 그래서 Git panel이 없는 레이아웃의 콘솔 탭도 `newTab`으로 열어 claim을 단다:
-  Herdr가 pane을 주지 않아도 재시작 뒤 그 claim으로 자기 pane, 곧 자기 탭을 찾는다. 예전 판이 claim 없이 연
-  탭은 재시작 뒤 자기 탭을 모를 수 있어, 그런 콘솔은 모두 지우기를 끄고 툴팁으로 탭을 닫고 Git 콘솔로 다시
-  열라고 한다(`clearable`): 지우면 "콘솔에서 보기"가 실패를 다시 보일 길이 없다.
+  (`commit-focus`와 같다). 자기 탭을 아직 모르는 콘솔은 고른 탭인지 알 수 없다: 탭의 `console-end`를 받으면
+  끝으로만 가고(`"end"`) 모두 지우기는 풀지 않는다. 풀면 다른 콘솔의 모두 지우기까지 풀린다. 그래서 Git
+  panel이 없는 레이아웃의 콘솔 탭도 `newTab`으로 열어 claim을 단다: Herdr가 pane을 주지 않아도 재시작 뒤 그
+  claim으로 자기 pane, 곧 자기 탭을 찾는다. 예전 판이 claim 없이 연 탭은 재시작 뒤 자기 pane을 모를 수 있어,
+  그런 콘솔은 모두 지우기를 끄고 툴팁으로 탭을 닫고 Git 콘솔로 다시 열라고 한다(`clearable`, `tabPane`으로
+  본다): 지우면 "콘솔에서 보기"가 실패를 다시 보일 길이 없다.
 
 ### VCS widget과 VCS Operations popup
 

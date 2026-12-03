@@ -170,7 +170,7 @@ export default class GitTools extends View {
     this.turning = oneTimer();
     this.claiming = oneTimer();
     // Made here, per copy: the modules may be shared by every copy (ui.js).
-    this.events = subscribe();
+    this.events = subscribe(p.view === "log" && !isTabScreen(p));
     this.locks = lockSide(this.events.id);
     this.screen = new (VIEWS[p.view] ?? (p.view === undefined && p.overlay ? OpenCommitPanel : Unknown))();
     this.screen.bus = this.events;

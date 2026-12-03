@@ -190,7 +190,10 @@ const slot = { read: () => shared(BUS), write: (value) => setShared(BUS, value) 
 // main.js calls this once per copy, in init: the copy's side of the bus (bus.js
 // `makeCopy`: next, stop, pump, and what openMenu and answerMenu use). Its events go to
 // the screen's `event(e, cx)`.
-export const subscribe = () => makeCopy(slot);
+// logPanel: the copy is the Git panel's Log panel (main.js), told by its id's start
+// (LOG_PANEL), so a dialog it opened can bring it forward (askOwner).
+export const LOG_PANEL = "log-panel-";
+export const subscribe = (logPanel = false) => makeCopy(slot, logPanel ? { id: `${LOG_PANEL}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` } : {});
 
 // event: { type, ...fields }: plain JSON and small (the value is saved with the person's
 // shared state). Known type: "changed" { root, by? } (a git write finished: screens
@@ -409,6 +412,10 @@ export function askOwner(screen, action, args, who, cx, done) {
   const notTaken = tr("ui.notTaken", { who: panel });
   const gone = tr("ui.lostWhileRunning", { who: panel });
   if (!screen.owner) { done({ ok: false, err: notTaken, unheard: true }, cx); return; }
+  // A copy takes requests as it draws (main.js render), and the Log panel behind the Git
+  // console isn't drawn: a dialog it opened (whose View in Console brought the console
+  // forward) brings it to the front first. The request posted next redraws the window.
+  if (String(screen.owner).startsWith(LOG_PANEL) && logInFrontOf(layout()) === false) for (const s of showSteps(layout(), "log") ?? []) run(s.name, s.args);
   const { key, reply } = screen.bus.request(screen.owner, action, args, ASK_WITHIN);
   let gaveUp = false;
   // The host refused the timer or the task below (past its limit of outstanding tasks): the

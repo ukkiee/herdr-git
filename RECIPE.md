@@ -824,7 +824,9 @@ dialog's own (`openDialog` in its file).
   `added`, `modified`, `deleted`, `renamed from <name>`, Cancel and OK. From the clipboard
   the clipboard's patch shows at once; text that isn't a patch shows why and OK is off.
 - **Git Remotes** (560×360): a table Name │ URL, a toolbar Add (+), Remove (bin), Edit
-  (gear) and OK; double-clicking a row edits it. Add opens an empty Define Remote.
+  (gear) and OK; double-clicking a row edits it. Add opens an empty Define Remote. A URL
+  shows with its credentials hidden, as in the Git console; Define Remote's URL box holds it
+  whole.
 - **Progress bar**: while a git write runs on the repository, the bottom of the Commit
   panel (Stash tab too) and of the Log panel shows the write's name over a bar sliding
   back and forth; its tooltip is the whole sentence.
@@ -1580,7 +1582,8 @@ The rules and their reasons are in `docs/design.md` (section 4); what a person s
   a URL instead of a remote's name) and the plan's error once, when the plan comes in, and
   draws those in the target line, the error, the Push and ▾ tooltips and the footer note;
   the plan itself keeps git's values, for Push to compare with the plan it reads again.
-  A failure is made ready once, when it comes in, and kept
+  Git Remotes hides each remote's URL once, when it reads them; Define Remote's URL box
+  keeps it whole, as that box is what it writes back. A failure is made ready once, when it comes in, and kept
   with the strip (`ui.js` `failure`, `shared-text.js` `prepared`): hidden and within
   100,000 characters (`SHOWN_CHARS`). A longer one keeps its start and its end with a line
   counting what went between; the Git console keeps only the output's start and end too
@@ -1803,7 +1806,7 @@ out adapters (`makeGit`, the locks, the bus) directly; an out adapter never impo
 screen. A file's name is unique across the folders, so the rest of this brief names files
 alone. Every `*.test.mjs` sits beside the module it tests; one that reads several
 files sits with them (`commit-move`, `commit-press`, `log-wait`, `vcs-widget-start` in `adapters/in/panels/`;
-`console-view` in `adapters/in/tabs/`; `push-shown` in `adapters/in/dialogs/`; `failure-fields`, `first-reads`, `screen-fields`, `tab-storage`, `ui-ids` in
+`console-view` in `adapters/in/tabs/`; `push-shown`, `remotes-shown` in `adapters/in/dialogs/`; `failure-fields`, `first-reads`, `screen-fields`, `tab-storage`, `ui-ids` in
 `adapters/in/shared/`).
 
 ```text
@@ -3723,7 +3726,7 @@ Each line is one check: do what it says, see what follows.
 **Offline**
 
 1. Run `bun layout.test.mjs` and `bun install.test.mjs` at the root, `bun <file>` for
-   every `*.test.mjs` in `mods/git-tools` (86 files), `bun tools/gen-icon-theme.test.mjs`
+   every `*.test.mjs` in `mods/git-tools` (87 files), `bun tools/gen-icon-theme.test.mjs`
    and `bun tools/docs.test.mjs`: each exits 0 and prints `ok` (`docs: pass` for the last; the
    icon theme's after `skip: …` unless `ICON_THEME_SOURCE` is set). `node layout.test.mjs`
    and `node install.test.mjs` pass too: the install runs on node.
@@ -4586,7 +4589,10 @@ and `b.txt` and a new file `c.txt`)
      with a 3-way merge. Its files are staged.` One that conflicts: the Conflicts dialog
      opens with the file.
 250. `cmd-shift-v` → Manage Remotes…: `Git Remotes` lists Name │ URL with `origin`; the
-     toolbar has + (Add), the bin (Remove) and the gear (Edit), and OK.
+     toolbar has + (Add), the bin (Remove) and the gear (Edit), and OK. A remote whose URL
+     is `https://person:secret@host/r.git` or `https://host/r.git?private_token=secret`
+     shows as `https://***@host/r.git` or `…?private_token=***`; Edit on it shows the URL
+     whole in its URL box.
 251. Press +: an empty `Define Remote` with the name box focused; enter `second` and a URL
      with Fetch from the remote checked: `second` is in the table and its remote branches
      are in the Branch tree. The same name again shows git's words; with the name or URL

@@ -215,7 +215,7 @@ mods/git-tools/
 - **테스트는 모듈 옆에 있다.** `x.test.mjs`는 `x.js`와 같은 폴더다. 여러 파일을 보는 테스트는 그것이 보는
   쪽에 둔다: 패널 소스를 읽거나 돌리는 `commit-move.test.mjs`·`commit-press.test.mjs`·`vcs-widget-start.test.mjs`와
   Log panel을 그려 보는 `log-wait.test.mjs`는 `adapters/in/panels`, Git console을 돌려 보는 `console-view.test.mjs`는
-  `adapters/in/tabs`, Push dialog를 그려 보는 `push-shown.test.mjs`는 `adapters/in/dialogs`,
+  `adapters/in/tabs`, Push dialog와 Git Remotes를 그려 보는 `push-shown.test.mjs`·`remotes-shown.test.mjs`는 `adapters/in/dialogs`,
   화면 전체를 훑는 `failure-fields.test.mjs`·`first-reads.test.mjs`·`screen-fields.test.mjs`·`tab-storage.test.mjs`·`ui-ids.test.mjs`는
   `adapters/in/shared`, `git-operation-*.test.mjs`·`git-rewrite-fixup.test.mjs`는 `core/app`. 설치는
   테스트를 복사하지 않는다(아래 "설치와 레이아웃").
@@ -285,7 +285,7 @@ mods/git-tools/
   정해진 몇 장면만 본다: `log-wait.test.mjs`는 Log panel이 그린 요소와 옮김의 다시 그리기, 뒤에 있을 때의 읽기, Branches…가 연 팝업의 진행 중 항목을,
   `vcs-widget-start.test.mjs`는 앱을 켤 때 VCS widget이 다시 그리기를 청하는지를, `console-view.test.mjs`는
   Git console의 모두 지우기와 `console-end`를 받는 콘솔을, `push-shown.test.mjs`는 Push dialog가 계획의 URL
-  자격 증명을 가려 그리는지를).
+  자격 증명을 가려 그리는지를, `remotes-shown.test.mjs`는 Git Remotes가 원격의 URL 자격 증명을 가려 그리는지를).
 
 ### 사본과 상태
 
@@ -1050,7 +1050,9 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   제거는 그 원격 추적 브랜치도 git이 지운다. 태그 푸시는 `push <원격> refs/tags/T:refs/tags/T`다.
 - **Git Remotes dialog**(VCS Operations popup의 원격 관리…)는 원격을 이름 │ URL 표로 읽는다. 툴바의 추가는
   빈 원격 정의 창(추가 모드), 편집과 더블클릭은 그 원격의 원격 정의 창, 제거는 제거 확인을 연다. 쓰기는
-  모두 창을 연 패널이 하고(`remote-add` 등), 끝나면 표를 다시 읽는다.
+  모두 창을 연 패널이 하고(`remote-add` 등), 끝나면 표를 다시 읽는다. 표의 URL은 읽을 때 한 번 콘솔처럼
+  자격 증명을 가려 두고(`shown`) 그것을 그린다. 원격 정의 창은 URL을 따로 읽어 칸에 원문으로 둔다: 칸의 값이
+  그대로 다시 쓰이기 때문이다.
 - Branch tree의 추적된 브랜치와 태그 푸시의 하위 메뉴는 두 번째 메뉴로 연다. mod가 그리는 팝업
   메뉴(`view-menu.js`)에 하위 메뉴가 없기 때문이다.
 - **VCS widget 팝업의 브랜치 메뉴는 팝업이 그린다.** 브랜치 줄(›)을 누르거나 우클릭, Enter, →로 팝업을
@@ -1229,7 +1231,8 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   읽기 실패)은 받을 때 준비한 값의 `shown`을 그린다. Push dialog는 계획의 원격(추적 브랜치의 원격은 이름 대신
   URL일 수 있다)과 계획 오류(git의 글일 수 있다)를 계획을 받을 때 한 번 가려 두고(`planShown`), 대상 줄, 계획
   오류, Push·▾ 툴팁, 아래 안내 줄에 그것을 그린다. 계획 자체는 git이 준 그대로 두어 Push 직전에 다시 읽은
-  계획과 견준다. 가린 글을 다시 가려도 같으므로, 공유 값으로 온 글은 온 그대로 보인다.
+  계획과 견준다. Git Remotes도 원격의 URL을 읽을 때 한 번 가려 두고 그린다(원격 정의 창의 URL 칸은 원문).
+  가린 글을 다시 가려도 같으므로, 공유 값으로 온 글은 온 그대로 보인다.
 - **받을 때 준비**: 실패의 글은 받는 자리에서 한 번, 보일 값으로 만든다(`ui.js` `failure`·`failureOf`,
   `shared-text.js` `prepared`: `{ text, shown, inConsole }`). 받는 자리는 실행기의 답을 받은 작업,
   `askOwner`의 답, `push-failed`, 대화상자를 대신 실행한 패널의 `writeFailed`다. `shown`은 가리고
@@ -1945,6 +1948,11 @@ Herdr는 mod를 QuickJS로 돌린다. JIT가 없고, 한 호출이 너무 오래
   켜진 Push 툴팁(`pushTo`)과 아래 안내(`willTrack`, `pushingTo`)가 가린 URL로 그려지는지, 계획은 URL을 받은
   그대로 두는지 본다. git은 호출자의 git 설정을 빼고 돌린다. 잡는 실패: 대상 줄·계획
   오류·버튼 툴팁·안내 줄 가운데 한 곳이 원문을 그림, 가리려고 계획 값을 바꿔 Push 직전의 견주기가 어긋남.
+- **가짜 Herdr 모듈로 그려 보는 Git Remotes.** `remotes-shown.test.mjs`는 같은 방식으로, 원격 셋(사용자 부분에
+  비밀번호 든 https, 비밀번호 든 ssh, 쿼리에 토큰 든 https)을 둔 임시 저장소에서 Git Remotes를 읽고(영어·한국어)
+  그린다. 그린 글 어디에도 비밀이 없고 각 URL이 콘솔처럼 가린 꼴(ssh는 로그인 이름이 남음)로 한 번씩 보이는지,
+  원격마다 연 원격 정의 창의 URL 칸이 원문인지 본다. 잡는 실패: 표가 원문을 그림, 가리려고 칸의 값까지 바꿔 편집이
+  가린 URL을 다시 씀.
 - **앱에서 눈으로만 볼 수 있는 것.** 그려진 모양과 색, 클릭·키·창의 동작, 창과 패널 사이의 요청,
   원격 space, 큰 저장소의 체감 속도, 한국어 문장이 자연스러운지. 이것들에는 자동 테스트가 없어서
   바꿀 때마다 사람이 다시 본다. 확인 절차는 RECIPE의 "Done when"에 있다.
@@ -1964,7 +1972,7 @@ import하는 `*.test.mjs`마다 첫 import가 이 파일인지 본다.
 `docs.test.mjs`·`test-env.test.mjs`)를 이 스크립트를 돌린 런타임으로 하나씩 돌려 모두 exit 0이고, `herdr-app check
 mods/git-tools`가 통과한다(그 명령이 없으면 skip으로 적는다). `bun run check`는 그 앞에 린트
 (`bun run lint`)를 돌린다. 테스트는 node 내장 모듈(`node:assert/strict` 등)만 쓰므로 bun과 node 어느
-쪽으로도 돈다. `log-wait.test.mjs`, `console-view.test.mjs`, `push-shown.test.mjs`만 bun의 모듈 플러그인을 써서 node에서는 `skip: …`을 찍고 건너뛴다. CI는 린트와 전체 검사를 bun으로 돌린 뒤, 설치 쪽 테스트(`layout.test.mjs`,
+쪽으로도 돈다. `log-wait.test.mjs`, `console-view.test.mjs`, `push-shown.test.mjs`, `remotes-shown.test.mjs`만 bun의 모듈 플러그인을 써서 node에서는 `skip: …`을 찍고 건너뛴다. CI는 린트와 전체 검사를 bun으로 돌린 뒤, 설치 쪽 테스트(`layout.test.mjs`,
 `install.test.mjs`)를 node로 한 번 더 돌린다. 사용자는 bun 없이 node로 설치하기 때문이다.
 
 **느린 엔진의 예산:** `icon-theme.test.mjs`가 테스트를 돌린 런타임과 상관없이 JIT를 끈 node

@@ -1,6 +1,7 @@
 // Git Remotes dialog (view "remotes"): the VCS Operations popup's Manage Remotes…. A table
 // of the remotes, Name │ URL, a toolbar Add / Remove / Edit, and OK, which only closes:
-// every change is written when it is made.
+// every change is written when it is made. A URL shows as the Git console shows it, its
+// credentials hidden; Edit's dialog reads it whole, as git has it.
 //
 // Edit opens the Define Remote dialog and Remove its question (view-remote.js), both
 // owned by the panel that opened this one (props.owner), which runs their writes. The
@@ -15,7 +16,7 @@ import { exec, theme } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { readRemotes, readRemote } from "../../../core/app/git-refs.js";
 import { openRemoteAdd, openRemoteEdit, openRemoteRemove } from "./view-remote.js";
-import { openDialog, dialogFrame, button, iconButton, row, notice, skeleton, skeletonSize, errorStrip, close, WindowedList, writeBlock, failureOf } from "../shared/ui.js";
+import { openDialog, dialogFrame, button, iconButton, row, notice, skeleton, skeletonSize, errorStrip, close, WindowedList, writeBlock, failureOf, shownText } from "../shared/ui.js";
 
 // openRemotes(panel, repo): Manage Remotes… in the panel's copy.
 export function openRemotes(panel, repo) {
@@ -41,7 +42,7 @@ export default class RemotesView {
     this.load(cx);
   }
 
-  // The remotes and their URLs, by name.
+  // The remotes and their URLs as the table shows them (shown), by name.
   load(cx) {
     const seq = ++this.seq;
     cx.spawn(async (cx) => {
@@ -51,7 +52,7 @@ export default class RemotesView {
       if (names.ok) {
         remotes = await Promise.all(names.remotes.map(async (name) => {
           const r = await readRemote(git, this.root, name);
-          return { name, url: r.ok ? r.url : "" };
+          return { name, shown: r.ok ? shownText(r.url, this.t) : "" };
         }));
       } else error = failureOf(this.t, names, "ui.gitFailed");
       if (seq !== this.seq) return;
@@ -105,7 +106,7 @@ export default class RemotesView {
         cx.notify();
       })
       .child(div().w(NAME_WIDTH).flex_none().truncate().child(r.name))
-      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(r.url));
+      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(r.shown));
   }
 
   render() {

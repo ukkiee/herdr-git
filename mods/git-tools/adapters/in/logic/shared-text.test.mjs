@@ -272,6 +272,9 @@ for (const before of ["_", "1", "\x1b7", "\x9b31m", "\x1b[31m"]) {
       assert.deepEqual(ends, coldEnds, `${name} ${max}`);
       assert.equal(ends.omitted, chars(text.slice(ends.head.length, text.length - ends.tail.length)), `${name} ${max}`);
     }
+    // A failure with no msg is answered as shareText cuts it: a failed push's event tells the
+    // answer's words as they went (view-push.js failedAt).
+    assert.equal(shareAnswer(text, undefined, gap).err, shareText(text, gap), name);
     shareText(other, gap);
     const answer = shareAnswer(text, { key: "ui.gitFailed", args: { err: text } }, gap);
     shareText(text, gap);
@@ -316,6 +319,19 @@ for (const before of ["_", "1", "\x1b7", "\x9b31m", "\x1b[31m"]) {
   assert.ok(counted(() => shareText(last, mark(en))) < last.length / 4);
   await Promise.resolve();
   assert.ok(counted(() => shareText(last, mark(en))) > last.length);
+  await Promise.resolve();
+  // A text cut once (a read's failure, the console's record) reads its gap once and the start and
+  // end it keeps, as when nothing else cuts it: no count of the whole for a second cut that never
+  // comes.
+  const log = Array.from({ length: 3400 }, (_, i) => `remote: step ${i} of the slow suite, still running\n`).join("");
+  assert.ok(counted(() => shownText(log, mark(en))) < 1.25 * log.length);
+  await Promise.resolve();
+  // The strip of a write whose screen moved to another repository has the folder's name before
+  // git's words (ui.js fromRepo). Cut after the answer in the same run, it counts only what lies
+  // between its ends and the answer's, not the whole again.
+  const text = texts.qsecret;
+  counted(() => shareAnswer(text, undefined, mark(en)));
+  assert.ok(counted(() => prepared(`repo: ${text}`, false, mark(en))) < 0.7 * text.length);
 }
 
 console.log("shared-text: ok");

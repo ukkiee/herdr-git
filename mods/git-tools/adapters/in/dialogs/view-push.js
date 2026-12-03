@@ -89,18 +89,23 @@ export function servePush(panel, e, cx) {
       };
     }
     return remoteFailure(t, await push(git, repo.root, { force: force === true, ...source }), "push");
-  }, cx, (repo, r) => { if (!r.moved) failedAt(panel, repo, r); });
+  }, cx, (repo, r, answered) => { if (!r.moved) failedAt(panel, repo, r, answered); });
 }
 
 // failedAt(panel, repo, r): a failed push also goes to every Commit panel on the
 // repository (view-commit.js, "push-failed"): the dialog may have closed, and the copy
 // that ran the push may be the Log panel or the VCS widget, which show it elsewhere or
 // only for a moment. `from` keeps the running copy from showing it twice. inConsole: the
-// console has the failure, told here by git's whole words; the text goes hidden and cut. Run
-// right after the dialog's answer (serveRequest's failed), so its cut shares the answer's count.
-function failedAt(panel, repo, r) {
-  const said = sentence(panel.t, r.msg, r.err) || panel.t("ui.gitFailed");
-  broadcast({ type: "push-failed", root: repo.root, on: repo.on ?? null, from: panel.bus.id, text: clip(said, panel.t), inConsole: inConsole(said) });
+// console has the failure, told here by git's whole words; the text goes hidden and cut.
+// answered: the dialog's answer, sent right before (serveRequest's failed) by this panel in its
+// own language. With no msg its err is these words cut as clip cuts them (remoteFailure leaves
+// none), so it goes as it is with its inConsole: cutting a long line again reads it back to its
+// start once more.
+function failedAt(panel, repo, r, answered) {
+  const reuse = answered && !answered.msg && typeof answered.err === "string";
+  const said = reuse ? null : sentence(panel.t, r.msg, r.err) || panel.t("ui.gitFailed");
+  const text = reuse ? answered.err : clip(said, panel.t), has = reuse ? answered.inConsole === true : inConsole(said);
+  broadcast({ type: "push-failed", root: repo.root, on: repo.on ?? null, from: panel.bus.id, text, inConsole: has });
 }
 
 // { one, other } in English: `n` picks.

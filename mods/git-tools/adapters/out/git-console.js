@@ -42,24 +42,29 @@ function charsBetween(s, from, to) {
 }
 
 // The characters of the gap a cut leaves (keepEnds), for a text cut to several limits: one
-// failure goes to a dialog's answer, a failed push's event and an error strip one after another
-// (4,000, 4,000 and 100,000 units, ui.js serveRequest), and counting a long gap again for each
-// reads megabytes again. A gap of SLICE units or more is the whole text's count less what lies
-// before and after it, the whole counted once for the text cut last. That count lasts the run of
-// code that made it and is let go when the run ends (a microtask), so no long text stays in the
+// failure goes to a dialog's answer and an error strip one after another (4,000 and 100,000
+// units, ui.js serveRequest), and counting a long gap again for each reads megabytes again. The
+// first cut of a text counts its gap, as any cut does; a later cut of the same text, or of it
+// with words before it (a strip's "repo: " when its screen moved to another repository, ui.js
+// fromRepo), counts only what lies between its ends and the first's. That count lasts the run
+// of code that made it and is let go when the run ends (a microtask): no long text stays in the
 // heap all mods share after the step that cut it. A pair of halves split at either end is
 // counted directly, as charsBetween counts it.
-const NOTHING = { text: "", chars: 0 };
-let whole = NOTHING;
-const forget = () => { whole = NOTHING; };
+let counted = null;
+const forget = () => { counted = null; };
 const splitAt = (s, i) => firstHalf(s.charCodeAt(i - 1)) && secondHalf(s.charCodeAt(i));
+const signed = (s, from, to) => (from <= to ? charsBetween(s, from, to) : -charsBetween(s, to, from));
 function gapChars(s, from, to) {
   if (to - from < SLICE || splitAt(s, from) || splitAt(s, to)) return charsBetween(s, from, to);
-  if (whole.text !== s) {
-    whole = { text: s, chars: charsBetween(s, 0, s.length) };
-    Promise.resolve().then(forget);
+  // How many units come before the counted text in s: s is it, or it with words before it.
+  const before = counted && s.length >= counted.text.length && s.endsWith(counted.text) ? s.length - counted.text.length : -1;
+  if (before >= 0 && from >= before) {
+    const { text, from: f, to: t, chars } = counted;
+    return chars + signed(text, from - before, f) + signed(text, t, to - before);
   }
-  return whole.chars - charsBetween(s, 0, from) - charsBetween(s, to, s.length);
+  if (!counted) Promise.resolve().then(forget);
+  counted = { text: s, from, to, chars: charsBetween(s, from, to) };
+  return counted.chars;
 }
 
 // keepEnds(text, max) → { head, tail, omitted }: a text over `max` UTF-16 units (String

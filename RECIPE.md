@@ -1679,7 +1679,14 @@ nothing over. `layout.test.mjs` checks that file's shape, and where the app home
    if Herdr says `layouts/git-tools.json was not applied: <why>` among `herdr-app status`'s
    errors or in the app home's `layout.error` (`layoutRefusal`). Herdr loads the layout
    during the switch and writes that line there when it can't; a line about another layout
-   doesn't stop it.
+   doesn't stop it. Neither does a reason made only of Herdr's look problems (`lookProblem`:
+   `theme "…" is not one of …`, `themes/….json: …`, `colors.…: "…" is not #rrggbb or #rrggbbaa`,
+   `minimum_contrast … is outside 1..21`, `font_weight… … is outside 100..900`,
+   `font_size … is outside 6..72`, joined by `; `): Herdr writes those, in the same form,
+   after the layout applied. The install prints `Herdr says a look setting is wrong (in its
+   settings.json or a theme, not from this install):`, the reason and `Fix it there. Until then
+   that note would also hide a refusal of this layout: if the Git panel doesn't show, run this
+   again once it's fixed.` on stderr, and goes on.
 8. Adds the keys of `keys.json` to the app home's `keys.json` (`addKeys`, which merges
    with the pure `mergeKeys`): a key already bound in the same section, `global` or
    `terminal` is left alone and reported. When it adds any, it writes

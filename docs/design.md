@@ -544,6 +544,11 @@ Herdr의 내장 `main` 레이아웃은 구조 변경을 받지 않는다. 그래
   답하므로, `install.mjs`는 전환 뒤 `herdr-app status`의 `errors`와 앱 홈의
   `layout.error`에서 `layouts/git-tools.json was not applied: …`를 찾는다(`layoutRefusal`). 다른
   레이아웃의 줄은 전부터 있던 것이라 보지 않는다. 그 꼴과 자리는 Herdr 0.1.4부터 같다([플랫폼](herdr-mod-platform.md)).
+  같은 꼴로 적히는 look 문제(사람의 설정이나 테마가 잘못됨)는 레이아웃이 적용된 뒤의 일이라 경고로 보이고
+  설치는 키 추가까지 이어 간다(`lookProblem`). 줄의 모든 부분이 Herdr의 look 문제 여섯 꼴 중 하나일 때만 look으로
+  보고, 모르는 꼴은 거절로 본다. 반대로 틀리면 적용되지 않은 레이아웃을 됐다고 말하기 때문이다. serde의
+  `at line N column M` 꼬리로는 가를 수 없다: 깨진 테마 파일의 줄에도 붙는다. look 줄은 같은 전환의 거절을
+  덮어쓰므로, 경고는 Git panel이 안 보이면 고친 뒤 다시 돌리라고 말한다.
 - `git-tools` 레이아웃은 복제본이라 Herdr의 `main` 변경을 따라가지 않는다. Herdr를 업데이트한 뒤에는
   `node install.mjs`를 다시 돌린다.
 - `cmd-k`는 mod 명령이 아니다. 숨은 사본은 명령을 받지 못하고, 숨은 부모를 보이며 stack의 자식을

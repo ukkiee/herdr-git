@@ -54,9 +54,11 @@ Herdr의 레이아웃 갤러리에서 받으면 이 저장소의 `layouts/git-to
   `layout:git-tools` 그대로입니다.
 - **다시 받아도 가진 것을 바꾸지 않습니다.** Herdr는 내 `git-tools` 레이아웃과 mod를 두고 새것을
   `git-tools-2` 같은 다른 이름으로 옆에 둡니다. 새 mod는 그 이름으로 동작하고, Git 콘솔과 설정을
-  따로 둡니다. 두 mod는 한 저장소에 번갈아 쓰고, 서로의 탭과 바뀐 내용을 따라갑니다. Git panel 전에 받은 것은 Log panel만 있고 Git 콘솔은 space 탭으로
-  열립니다. Git panel을 쓰려면 `node install.mjs`를 실행하거나, 내 `layouts/git-tools.json`과
-  `mods/git-tools/`를 이 저장소의 것으로 바꾸세요.
+  따로 둡니다. 두 mod는 한 저장소에 번갈아 쓰고 서로 바뀐 내용을 다시 읽습니다. 서로의 탭을
+  따라가는 것은 둘 다 이 판 이상일 때뿐이라, 옛 판 `git-tools`의 패널은 `git-tools-2` 탭에 포커스가
+  있어도 space 폴더에 씁니다. 그러니 먼저 있던 `git-tools`를 같은 판으로 맞추거나 지우세요:
+  `node install.mjs`를 실행하거나, 내 `layouts/git-tools.json`과 `mods/git-tools/`를 이 저장소의
+  것으로 바꾸면 됩니다. Git panel 전에 받은 것은 Log panel만 있고 Git 콘솔도 space 탭으로 열립니다.
 - **링크로 둔 mod 폴더는 링크와 이름이 같아야 합니다.** mod는 파일이 실제로 있는 곳에서 자기
   이름을 읽습니다. 그래서 `mods/git-tools`가 다른 이름의 폴더(`~/dotfiles/herdr-git`)로 가는
   링크면 대화상자·메뉴·Git panel이 깨집니다. 링크가 가리키는 폴더도 링크와 같은 이름으로 두세요.

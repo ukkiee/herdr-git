@@ -58,10 +58,12 @@ and `mods/git-tools/` into the app home. `install.mjs` doesn't run, so:
 - **Adding it again doesn't replace what you have.** Herdr keeps your `git-tools` layout
   and mod and puts the new ones beside them under other names, such as `git-tools-2`. The
   new mod works under its new name, with its own Git console and settings; the two take
-  turns writing to a repository and follow each other's tabs and changes. A copy from before the Git
-  panel keeps the Log panel alone, with the Git console as a space tab; to get the Git
-  panel, run `node install.mjs`, or replace your `layouts/git-tools.json` and
-  `mods/git-tools/` with this repository's.
+  turns writing to a repository and read each other's changes. Their panels follow each
+  other's tabs only when both are this version or later: an older `git-tools` panel writes
+  to the space's folder even while a `git-tools-2` tab has the focus. So bring the
+  `git-tools` you had to the same version, or remove it: run `node install.mjs`, or replace
+  your `layouts/git-tools.json` and `mods/git-tools/` with this repository's. A copy from
+  before the Git panel also keeps the Log panel alone, with the Git console as a space tab.
 - **A linked mod folder needs the same name as its link.** The mod reads its name from
   where its files really are, so a `mods/git-tools` that links to a folder of another name
   (`~/dotfiles/herdr-git`) breaks its dialogs, menus and Git panel. Name the folder it links

@@ -131,9 +131,13 @@ function fakeApp(root) {
     // A tab another installed copy opened stands for its repository here too: the entry names
     // its mod, or names none for "git-tools". Another mod's pane with an entry doesn't.
     const space = { id: "s", folder: "/r/space" };
-    const more = [...panes, { pane: "p3", mod: "git-tools-3", tab: "t3" }, { pane: "p4", mod: "files", tab: "t4" }];
-    const all = { ...tabs, p3: { root: "/r/three", on: null, mod: "git-tools-3" }, p4: { root: "/r/four", on: null, mod: "git-tools-3" } };
-    for (const [pane, folder] of [["p2", "/r/two"], ["p3", "/r/three"], ["p4", "/r/space"]]) {
+    // The entry's mod decides, not the shape of the name: a copy named "my-git" counts, and
+    // a "git-tools-3" pane with an entry of "git-tools-5" doesn't.
+    const more = [...panes, { pane: "p3", mod: "git-tools-3", tab: "t3" }, { pane: "p4", mod: "files", tab: "t4" },
+      { pane: "p5", mod: "my-git", tab: "t5" }, { pane: "p6", mod: "git-tools-3", tab: "t6" }];
+    const all = { ...tabs, p3: { root: "/r/three", on: null, mod: "git-tools-3" }, p4: { root: "/r/four", on: null, mod: "git-tools-3" },
+      p5: { root: "/r/five", on: null, mod: "my-git" }, p6: { root: "/r/six", on: null, mod: "git-tools-5" } };
+    for (const [pane, folder] of [["p2", "/r/two"], ["p3", "/r/three"], ["p4", "/r/space"], ["p5", "/r/five"], ["p6", "/r/space"]]) {
       assert.equal(whereFocused({ space, focused: { pane }, panes: more, tabs: all }).folder, folder, pane);
     }
     // This copy's entries carry its name, and keep the others'.

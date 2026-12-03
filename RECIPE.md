@@ -369,6 +369,8 @@ shows.
   and Hide (`x`; not in the Git panel, whose tab line has it). The buttons keep their width in a narrow column, and the search box its
   least (96px): the VCS widget, where the toolbar has it, takes at most 260px of what
   those leave, and the filter row keeps 420px of the rest, all of it when that is less.
+  The filter buttons that don't fit in the filter row fold behind ⋯ (below): the room they
+  count on is what the widget's words leave (`ui-size.js` `widgetWidth`), not its 260px.
 - **Progress bar**, at the Log panel's bottom while a write runs on this repository: the
   write's label, the panel's own (`Fetching…`, `Checking out…`, `Creating branch…`,
   `Deleting…`) or another screen's (`Committing…`, `Pushing…`), over a bar sliding back
@@ -412,7 +414,8 @@ shows.
 
 **Filter row** (inside the Commit list's toolbar):
 
-- Search box: 24px tall, 96 to 300px wide, 5px corners, `input` border (`accent` while
+- Search box: 24px tall, 96 to 300px wide (less with every filter button folded: ⋯
+  below), 5px corners, `input` border (`accent` while
   typing), `search` icon, placeholder `Text or hash`, and two 20px toggles inside it:
   Regex (`regex`) and Match Case (`case-sensitive`), lit when on.
 - Four filter buttons, 24px, 12px text: **Branch**, **User**, **Date**, **Path**. Unset:
@@ -420,6 +423,23 @@ shows.
   `muted` and the value (cut at 150px; below 760px of list width only the value, cut at
   84px), a tooltip with the whole value, and an 18px `x` beside it that clears it.
 - `filter-x` (Clear all filters) at the end while any filter or the branch limit is set.
+- **⋯** (`more`, 24px), when the four buttons don't fit beside a 160px search box (and
+  Clear all filters, when it shows): they fold from the last behind it, and it sits where
+  the first folded one would. With all four folded, the search box's input keeps 40px
+  (about six Latin letters or three Hangul syllables): in a row with less, its two toggles
+  move behind ⋯ too, then Clear all filters. Less still (a Commit list under about 280px in
+  a Log tab), the input gets less, cut at the search box's edge, and ⋯ stays whole.
+  Tooltip `More filters`, then each folded filter in force as `Label: value` and each
+  folded toggle that is on by its name, a line each. `selected` background while its
+  popup is open or one of those is on. Its popup opens under it (5px padding, 4px gaps,
+  8px corners, `border`, `popover`, a shadow) and holds what folded in that order, drawn
+  as in the toolbar, in rows no wider than the window less 8px each side. A folded button
+  opens its own popup under it with ⋯'s still open. A press elsewhere in ⋯'s popup (another
+  button, an `x`, a toggle) closes only that one; its `x` clears its filter. A value
+  picked in a folded Branch, Date or Path popup closes both; User's stays open for more,
+  as in the toolbar. A press outside both closes both; Esc closes the folded button's
+  popup, then ⋯'s. The widths are estimated from the words (`ui-size.js` `chipWidth`),
+  erring wide, as a menu's are.
 - Each button opens a popup under it: 260px wide, 5px padding, 8px corners, `border`,
   `popover`, a shadow, 12.5px text, 26px items. Each item starts with a 14px check slot
   (as a popup menu's) that shows the Commit panel checkbox's tick (11px, no box, in the
@@ -2226,7 +2246,7 @@ repositories):
 | `git-compare.js`, `git-revision.js`, `git-worktree.js` | comparisons, patches, Get from, Show Changes to Parents (`parentDiffs`); a revision's files, history, child commits; new worktrees and Checkout Tag or Revision |
 | `git-patch.js` | `readPatchFiles(text)` (pure: a patch's files, statuses and names as `git apply -p1` takes them), `applyPatch(git, root, { file, paths })` (checked files only, always named with `--include`, in parts when there are many; a 3-way retry; conflicts from `ls-files -u`), `READ_LIMIT`, `readMayBeCut(text)` (the 1 MiB read limit in UTF-8 bytes), `homePath(typed, home)` (a leading `~` or `~/` as that machine's home), `changesCommit(git, root, { paths, message })` (a commit of the checked local changes on HEAD, no ref) |
 | `git-console.js`, `log-menus.js`, `log-select.js`, `log-options.js`, `branch-order.js`, `vcs-ops.js`, `ui-icons.js` | console records, with a URL's credentials hidden (`hideCredentials`, found from each "://", its @ looked for in its user part only and its scheme read back once), and a text cut to its two ends (`cutMiddle`, `keepEnds`, and `hideEnds`, which cuts first and hides what it keeps, what a cut leaves of a URL's user part too, and counts the gap in git's characters); the Log panel's menus; picking commits; graph and view options; branch order and favorites (the widget popup's favorites first) and the Branch tree's rows (`treeRows`, a tag's row made when asked for); the VCS Operations popup's items and the widget its Branches… opens with (the Log panel's own only on the same repository and machine); UI icons |
-| `ui-size.js`, `focus-repo.js` | `textWidth`, `menuWidth`, `menuChecks`, `menuStates`, `MENU_TEXT`, `HINT_TEXT`, `MENU_GAP`, `MENU_CHECK`, `belowSpot`, `pressSpot`, `sideOf`, `dialogFills`, `dialogRoom`, `ERROR_BOX`, `ERROR_ROOM`, `widgetBlockWidth`; `whereFocused`, `layoutLoading({ space, machines })` (whether a missing folder is only Herdr still reading a layout: the active space's machine `loading`, or with no active space any machine `loading` or none listed), `newPanes`, `rememberTab`, `noteOpened(record, { before, after, props })` → `{ added, record }` (the new panes' ids, and the record with the pane noted under `props.claim` when they hold exactly one), `isTabScreen`, `registerTab` (→ `{ pane, record }`, `record` null when nothing changes), `paneRename(added, name)` → `{ pane, name }` for `pane.rename` when the new panes' ids hold exactly one and the name isn't empty, else null, `ownPaneRename(props, pane, panes, tabs)` → the same for a screen naming the pane it found, only while `panes()` lists that pane with no name: a Diff kept beside (`props.beside`) after its file, any other after its tab when the tab is named, else null |
+| `ui-size.js`, `focus-repo.js` | `textWidth`, `menuWidth`, `menuChecks`, `menuStates`, `MENU_TEXT`, `HINT_TEXT`, `MENU_GAP`, `MENU_CHECK`, `CHIP`, `chipWidth(label, value, narrow)` (a Log filter button's estimated px, its `x` included), `foldFilters(room, { keep, least, chips, gap, more, tail, box })` → `{ shown, least, toggles, tail }` (how many filter buttons stay in the row, the search box's least width there, and whether its toggles and Clear all filters stay in the row), `WIDGET`, `widgetWidth({ name, behind, ahead, progress })` (the VCS widget's estimated px), `belowSpot`, `pressSpot`, `sideOf`, `dialogFills`, `dialogRoom`, `ERROR_BOX`, `ERROR_ROOM`, `widgetBlockWidth`; `whereFocused`, `layoutLoading({ space, machines })` (whether a missing folder is only Herdr still reading a layout: the active space's machine `loading`, or with no active space any machine `loading` or none listed), `newPanes`, `rememberTab`, `noteOpened(record, { before, after, props })` → `{ added, record }` (the new panes' ids, and the record with the pane noted under `props.claim` when they hold exactly one), `isTabScreen`, `registerTab` (→ `{ pane, record }`, `record` null when nothing changes), `paneRename(added, name)` → `{ pane, name }` for `pane.rename` when the new panes' ids hold exactly one and the name isn't empty, else null, `ownPaneRename(props, pane, panes, tabs)` → the same for a screen naming the pane it found, only while `panes()` lists that pane with no name: a Diff kept beside (`props.beside`) after its file, any other after its tab when the tab is named, else null |
 | `console-wrap.js` | `wrapJob(rows, width, ...earlier)` (the console's rows cut a part at a time: `shown`, each command and output cut into pieces that fit a list `width` layout px wide, a command's later pieces with `more: true` and, under its time and place on a row of their own, `alone: true`, a row that fits the same object; `from` and `shift`, the row each piece came from as `from - shift`; `at`, where in that row's text it starts, -1 for a command's own row of time and place; `done`; given an earlier wrap of the same width whose rows these still have, the log read again, it takes the pieces cut of them), `wrapSome(job, budget)` (one part: rows cut until about `budget`, `SLICE` by default, was spent, the characters cut and `ROW_COST` for each row shown), `wrapTurn(job, now)` (parts until `TURN` ms passed, one at least), `wrapRows(rows, width)` → `{ rows, from, at, shift }` (all at once), `cutText(text, cols)` → `{ starts, ends }` or null when it fits, `wrapText(text, cols)` (after the last space that fits, else where the columns run out, never inside a drawn character: a surrogate pair, a mark (Unicode category M), a Hangul jamo written apart, a joined emoji, a flag), `lastSpace(s, from, end)`, `textColumns(text)` (a wide character two), `commandColumns(row, width)` (null when the time and place leave fewer than 8), `outputColumns(width)`, `rowOf(wrap, k)`, `firstOf(wrap, row)`, `pieceAt(wrap, row, offset)` (the piece holding that character of the row, to keep it at the top), `recordAt(rows, i)` → `[id, n]` (the command at or before a row and how far after it) and `rowAtRecord(rows, [id, n])` (that row again in another read, -1 with its record gone), `place(row)` (a command's `[repository (machine)]`), and the row's layout `TEXT_SIZE`, `COLUMN`, `PAD`, `INDENT`, `GAP` that `view-console.js` draws with |
 | `git-panel.js` | `gitPanel(tree)` → `{ id, stack, hidden, log, console, active }` or null (the Git panel in Herdr's `layout()`: the stack `git-log` with its children found by the screen they show, or an older layout's Log panel block; `active` is the child Herdr shows: the stack's `active` while that child is there and not hidden, else its first child not hidden), `logInFront(tree)` (whether the Log panel shows: false behind the console, null with no Log panel), `pickSteps(tree, view)` → the `layout.select` that brings `"log"` or `"console"` to the front of the stack, and `layout.show` of that child when it is hidden itself (`[]` for an older layout's block, null with no place for it; the tab line picks with it), `showSteps(tree, view)` → `pickSteps` and then `layout.show` of the panel, or null when the layout has no place for it (the console opens as a space tab), `consoleEndFor(e, { panel, tab, space })` → `"own"` for the console a `console-end` brought forward, `"end"` for a space tab's console that doesn't know its tab (to its end only), else null, `panelTabs(tree)` → `{ id, tabs, active }` for the tab line |
 | `log-frame.js` | `logFrame({ repo, notRepo, read })` → `{ columns, waiting, empty }` (what the Log panel draws while it looks for the folder's repository: `columns`, the three columns, unless the folder is outside any repository; `waiting`, no repository yet, so the filter rows are faded and Fetch and Go to Hash off; `empty`, the search ended without a repository, so no skeleton), `inRepo({ folder, on }, repo)` (the folder is the repository's root or below it, on the same machine: a move the Log panel doesn't draw at once; Windows paths compared with `/` for `\` and in one case) |
@@ -2719,6 +2739,7 @@ in English.
 | `log.path` | `Path` | `경로` |
 | `log.clearFilter` | `Clear the {label} filter` | `{label} 필터 지우기` |
 | `log.clearAllFilters` | `Clear all filters` | `모든 필터 지우기` |
+| `log.moreFilters` | `More filters` | `필터 더 보기` |
 | `log.commitNotFound` | `Commit {text} not found.` | `커밋 {text}을(를) 찾을 수 없습니다.` |
 | `log.commitFiltered` | `Commit {text} doesn't match the filters in use.` | `커밋 {text}이(가) 사용 중인 필터와 일치하지 않습니다.` |
 | `log.commitNowhere` | `Commit {text} is not on any branch or tag.` | `커밋 {text}이(가) 어느 브랜치나 태그에도 없습니다.` |
@@ -4706,3 +4727,17 @@ and `b.txt` and a new file `c.txt`)
      restart it is still on. Off, each line is one row again. With a full log (512 KiB,
      a quarter of its lines Hangul), turning it and narrowing the panel land within a second,
      and no "This view could not be re-rendered" strip shows.
+281. In a Log tab in a pane beside a shell, narrow the Commit list to about 400px, in
+     English and in Korean: the filter row holds the search box and ⋯, nothing cut. Widen
+     it step by step: Branch, User, Date and Path come back into the row in that order,
+     and ⋯ goes once all four fit. At about 300px with a Path filter set, the search box
+     shows a few letters of its placeholder, its toggles are in ⋯'s popup and nothing is
+     drawn over ⋯ or Clear all filters; at about 280px Clear all filters is in ⋯'s popup too.
+     Press ⋯, then Date in its popup: Date's popup opens under it with ⋯'s still open.
+     Press in its first date box and type: the letters land there and both stay open. Pick
+     `Last 7 days`: both close, ⋯ is lit and its tooltip says `Date: Last 7 days`. Open ⋯
+     and Date again and press Date's `x`: the filter clears, Date's popup closes and ⋯'s
+     stays open. Open Date again and press outside both: both close. Narrow the Herdr
+     window until ⋯'s popup can't hold its buttons, values set, in one row: they wrap, every
+     `x` in reach. Where the Log panel's toolbar has the VCS widget, on `main`, the four
+     stay in a Commit list about 780px wide.

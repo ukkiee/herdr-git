@@ -38,7 +38,7 @@ import { moveRecent } from "../logic/recent.js";
 import { readGitDir, stateChanged } from "../../../core/app/git-log.js";
 import { readOperation, continueOperation, abortOperation, skipOperation, operationName } from "../../../core/app/git-operation.js";
 import { checkout, deleteBranch, readFavorites } from "../../../core/app/git-branch.js";
-import { pressSpot, widgetBlockWidth } from "../logic/ui-size.js";
+import { pressSpot, widgetBlockWidth, widgetWidth } from "../logic/ui-size.js";
 import { openConflicts, openConflictsIfStopped } from "../dialogs/view-conflicts.js";
 import { sameRepo } from "../../out/lock.js";
 import { location, watchSettled, uiGlyph, iconButton, darkLook, skeleton, broadcast, openCommitPanel, openMenu, takeWrite, releaseWrite, writeBlock, readBlocked, sentence, notify } from "../shared/ui.js";
@@ -364,6 +364,16 @@ export class VcsWidget {
   }
 
   // ---- drawing
+
+  // About how many px the widget takes (ui-size.js widgetWidth), for a toolbar sharing its row
+  // out without drawing it first; 0 when it shows nothing.
+  faceWidth() {
+    const face = widgetFace(this.heads, this.op);
+    if (!face) return 0;
+    if (face.kind === "progress") return widgetWidth({ name: this.host.t(face.name.key, face.name.args), progress: true });
+    const counts = face.kind === "branch" ? { behind: face.behind, ahead: face.ahead } : {};
+    return widgetWidth({ name: face.name, ...counts });
+  }
 
   // The widget itself: the button that opens the popup, and ≫ ■ while an operation is
   // in progress. `background`: what it sits on, for the icons' light or dark look.

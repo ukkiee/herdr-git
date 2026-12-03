@@ -854,6 +854,10 @@ export default class LogView {
     }
     // Not beside a search still going: on a slow machine the checks would pile them up.
     if (lost) { this.stale = false; if (!this.finding.busy()) this.refresh(cx); return; }
+    // A search that answers while the focus is away for a moment is dropped (refresh), and the
+    // focus can come back before the panel takes the move up: the repository shown is then
+    // never confirmed and every write stays refused. Look for it again, as a check only.
+    if (repo && !this.confirmed && !this.finding.busy()) { this.stale = false; this.checkOnly = true; this.refresh(cx); return; }
     if (!repo) { this.stale = false; return; }
     if (this.polls.busy()) { this.again = true; return; }
     const turn = this.polls.start();

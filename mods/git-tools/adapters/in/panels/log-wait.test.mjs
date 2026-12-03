@@ -35,7 +35,7 @@ const ANY = new Proxy(function () {}, {
 
 // Each element keeps what the checks read: the ids it is given, its min_w and max_w, its
 // size handler, whether it takes a click (and its handler, which a check can call) or a left
-// press (a cover stopping presses takes one), its texts, the input state it draws as an Input, and the elements put in it. A
+// press (a cover stopping presses takes one), its press handlers by button, its texts, the input state it draws as an Input, and the elements put in it. A
 // Popover's trigger is put in it; its content is kept apart, as the app draws it only open.
 const nodes = new WeakMap();
 function element() {
@@ -50,7 +50,7 @@ function element() {
       if (k === "max_w") return (w) => { node.max = w; return self; };
       if (k === "on_size_change") return (fn) => { node.size = fn; return self; };
       if (k === "on_click") return (fn) => { node.click = true; node.onClick = fn; return self; };
-      if (k === "on_mouse_down") return (button) => { if (button === "left") node.press = true; return self; };
+      if (k === "on_mouse_down") return (button, fn) => { if (button === "left") node.press = true; (node.downs ??= {})[button] = fn; return self; };
       if (k === "child" || k === "trigger") return (c) => { put(c); return self; };
       if (k === "content") return (c) => { if (nodes.has(c)) node.content.push(nodes.get(c)); return self; };
       if (k === "open") return (on) => { node.open = on; return self; };
@@ -1037,6 +1037,61 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
       assert.deepEqual(roots, ["/a", "/a"], "back on /a before the move was taken up: Fetch and Skip write there");
     }
 
+    // The VCS widget's ≫ and ■ drawn on /a, pressed once the widget has moved to /b and read a
+    // rebase there, before the next frame: ≫ writes nothing and opens no Conflicts dialog, ■
+    // asks nothing. Drawn and pressed on /a, they act there.
+    {
+      const OP = { ok: true, kind: "rebase", canSkip: true, conflicts: [] };
+      for (const op of [OP, { ...OP, conflicts: ["a.txt"] }]) {
+        for (const moved of [true, false]) {
+          const log = panelOn(), roots = locks(log), w = log.widget;
+          const on = (folder) => { log.fixed = { folder, on: null }; widgetOn(log, log.contextKey(), "main"); w.read = true; w.recalled = false; w.op = op; };
+          on("/a");
+          const clicks = new Map();
+          const walk = (node) => { if (node.onClick) for (const id of node.ids) clicks.set(id.split("~")[0], node.onClick); node.kids.forEach(walk); node.content.forEach(walk); };
+          walk(nodes.get(w.render(cx)));
+          assert.ok(clicks.has("vcs-widget-next") && clicks.has("vcs-widget-stop"), `the widget draws ≫ and ■ (${[...clicks.keys()].join(" ")})`);
+          if (moved) on("/b");
+          opened.length = 0;
+          clicks.get("vcs-widget-next")({}, run);
+          clicks.get("vcs-widget-stop")({}, run);
+          tasks = []; // a question asked would wait here for an answer
+          const acted = [...roots, ...opened.map((o) => `${o.props?.view ?? ""} ${o.props?.root ?? o.props?.mode ?? ""}`.trim())];
+          const what = `≫ ${op.conflicts.length ? "(a file in conflict) " : ""}and ■ drawn on /a`;
+          if (moved) assert.deepEqual(acted, [], `${what}, pressed once the widget follows /b: nothing, on /b or /a`);
+          else assert.ok(acted.length === 2 && !acted.some((a) => a.includes("/b")), `${what}, pressed there: they act on /a (${acted.join(", ")})`);
+        }
+      }
+    }
+
+    // The search back on /repo/sub answers while the focus is away on /b for a moment, and the
+    // focus comes back before the panel takes the move up: the answer is dropped and the view
+    // stays unconfirmed. The next poll looks for the repository again: Fetch then fetches.
+    {
+      const { log, roots } = backOn("/b");
+      log.stay = { moved() {}, hold: () => false, late: () => false };
+      const root = (args) => args.includes("--show-toplevel");
+      let answer = null;
+      EXEC = (_cmd, args) => (root(args) ? new Promise((go) => { answer = () => go({ code: 0, stdout: "/repo\n", stderr: "" }); }) : never());
+      const searching = [];
+      const search = new Proxy({}, { get: (_t, k) => (k === "spawn" ? (fn) => { searching.push(fn(search)); } : cx[k]) });
+      log.refresh(search);
+      for (let i = 0; i < 100 && !answer; i++) await new Promise((go) => setTimeout(go, 0));
+      log.fixed = { folder: "/b", on: null };
+      answer();
+      await searching.shift();
+      log.fixed = { folder: "/repo/sub", on: null };
+      assert.equal(log.writeRepo(), null, "the answer that came while the focus was on /b is dropped: nothing confirmed yet");
+      EXEC = (_cmd, args) => (root(args) ? Promise.resolve({ code: 0, stdout: "/repo\n", stderr: "" }) : never());
+      log.poll(search);
+      await Promise.race([Promise.allSettled(searching), new Promise((go) => setTimeout(go, 300))]);
+      EXEC = never;
+      assert.equal(log.writeRepo()?.root, "/repo", "the next poll looks for the repository again: the panel writes to it");
+      log.run("log.fetch", null, run);
+      tasks = [];
+      assert.deepEqual(roots, ["/repo"], "found again by the poll: Fetch fetches /repo");
+    }
+
     // The toolbars drawn on /repo, a button clicked once the search has found /repo/sub on its
     // own: the Branch tree's New Branch, Delete, Fetch and Favorite, the Log's Fetch and the
     // commit details' Revert Selected Changes do nothing, on /repo/sub or /repo. The same click
@@ -1122,6 +1177,15 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
       }
     }
 
+    // The VCS Operations popup opened on the Commit panel's /a, Rollback picked once the panel
+    // shows /b: no Rollback dialog opens. Picked on /a, it opens there.
+    for (const moved of [true, false]) {
+      const asked = [];
+      const commit = { repo: { root: moved ? "/b" : "/a", on: null }, writeBlock: () => null, rollback: (files) => asked.push(files ?? "all") };
+      VCS_ACTIONS.rollback.run(commit, run, { kind: "commit", shown: { root: "/a", on: null } });
+      assert.deepEqual(asked, moved ? [] : ["all"], moved ? "Rollback picked from the popup opened on /a once the Commit panel shows /b: no dialog" : "Rollback picked on /a: its dialog opens");
+    }
+
     // A command that writes, sent while the panel shows a remembered folder (the panel that
     // follows the focus reads first whether the repository takes scripts): the search finds
     // the same repository before that read answers. Nothing, as an item picked when the command
@@ -1166,6 +1230,33 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
       assert.ok(!star(log), "the star on /repo/sub, found: the branch is marked");
     }
 
+    // A Branch tree row drawn on /repo, right-clicked or its star clicked once /repo/sub is found
+    // on its own and its tree read, with a branch of the same name: no menu opens and nothing is
+    // marked. Drawn and pressed on /repo, the menu opens and the branch is marked.
+    {
+      const T = new Proxy({}, { get: () => "#808080" });
+      const find = (node, test) => (test(node) ? node : [...node.kids, ...node.content].map((k) => find(k, test)).find(Boolean));
+      for (const moved of [true, false]) {
+        const log = panelOn();
+        const shows = (root) => { log.fixed = { folder: root, on: null }; found(log, root); log.branches.reload(cx); log.branches.took(TREE); log.branches.read = true; log.branches.build(); };
+        shows("/repo");
+        const drawn = nodes.get(log.branches.treeRow(log.branches.at("local:feature/new"), T, null));
+        const right = find(drawn, (n) => n.downs?.right)?.downs.right;
+        const star = find(drawn, (n) => n.ids.some((id) => id.startsWith("log-branch-star-")))?.onClick;
+        assert.ok(right && star, "the row takes a right press and its star a click");
+        if (moved) shows("/repo/sub");
+        const prefs = log.branches.prefs;
+        opened.length = 0;
+        right({}, run);
+        const menu = menuOf();
+        star({}, run);
+        const spawned = tasks.length;
+        tasks = []; // a menu opened waits for its pick
+        if (moved) assert.deepEqual([menu, log.branches.prefs === prefs, spawned], [undefined, true, 0], "drawn on /repo, pressed once /repo/sub is found on its own: no menu, nothing marked");
+        else assert.ok(menu && log.branches.prefs !== prefs, "drawn and pressed on /repo: the menu opens and the branch is marked");
+      }
+    }
+
     // The Branch tree's menu on /a's current branch, Tracked Branch ▸ picked once the panel has
     // moved to /b and found it: the tracked branch's menu doesn't open on /b, and nothing is
     // written there.
@@ -1190,8 +1281,10 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
 
     // The VCS widget back on sub, which it remembers in the repository around it, stopped on a
     // rebase. Until its read answers, ≫ (Continue) and Skip write nothing and ■ (Abort) asks
-    // nothing. Its read finds the repository around it again: they write there. A merge is in
-    // progress there while ■ asks about the rebase a popup showed: the yes leaves the merge. sub
+    // nothing, also once git has named that repository again but the rest of the read hasn't
+    // answered. Its read finds the repository around it again: they write there. A merge is in
+    // progress there while ■ asks about the rebase a popup showed: the yes leaves the merge, and
+    // ≫ and Skip passing that rebase leave it too, its conflict resolved. sub
     // has become a repository of its own while ■ asks: the yes that comes after the read does
     // nothing.
     const base = realpathSync(mkdtempSync(join(tmpdir(), "git-tools-write-target-")));
@@ -1246,22 +1339,25 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
         assert.deepEqual(roots, [repo, repo, repo], "found around sub again: ≫, Skip and ■ write there");
       }
       {
-        // The widget's read back on sub: once git names the repository around it again, ≫ and
-        // Skip write there and ■ asks, before the rest of the read (the status, which can take
-        // seconds in a large tree) answers.
+        // The widget's read back on sub: git names the repository around it again, but the rest
+        // of the read (the status, with the operation in progress) hasn't answered. What shows is
+        // still the operation remembered: ≫ and Skip write nothing and ■ asks nothing.
         const { w, roots } = widgetBack();
-        EXEC = (cmd, args, options) => (args.includes("--show-toplevel") ? realExec(cmd, args, options) : never());
+        let named = 0;
+        EXEC = (cmd, args, options) => (args.includes("--show-toplevel") ? realExec(cmd, args, options).then((r) => { named++; return r; }) : never());
         w.stay = { moved() {}, hold: () => false, late: () => false };
         w.refresh(run);
-        for (let i = 0; i < 200 && w.recalled; i++) await new Promise((go) => setTimeout(go, 5));
+        for (let i = 0; i < 200 && !named; i++) await new Promise((go) => setTimeout(go, 5));
+        await new Promise((go) => setTimeout(go, 5));
         tasks = []; // the rest of the read never answers
         EXEC = realExec;
+        assert.ok(named, "git answered for the repository around sub");
         w.goOn(run, REBASE);
         w.skip(run, REBASE);
         opened.length = 0;
         w.abort(run, REBASE);
-        assert.deepEqual([roots, ask()?.kind], [[repo, repo], "rebase"], "git names the repository around sub again, the rest of the read not answered: ≫ and Skip write there, ■ asks");
         tasks = [];
+        assert.deepEqual([roots, ask()?.kind], [[], undefined], "git names the repository around sub again, the rest of the read not answered: ≫ and Skip write nothing, ■ asks nothing");
       }
       {
         // A merge stopped on a conflict in the repository around sub; the popup's ■ passes the
@@ -1286,6 +1382,14 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
         bus.answer(ask().key, "abort");
         await settle();
         assert.ok(merging(), "■ asked about a rebase and answered yes in a merge: the merge is left");
+        // The conflict resolved and staged: ≫ and Skip passing the rebase shown leave the merge
+        // as it is (no merge commit).
+        writeFileSync(join(repo, "b.txt"), "4\n");
+        git(repo, "add", "b.txt");
+        w.goOn(run, REBASE);
+        w.skip(run, REBASE);
+        await settle();
+        assert.ok(merging(), "≫ and Skip on the rebase shown, in a merge ready to commit: the merge is left");
         git(repo, "merge", "--abort");
       }
       {

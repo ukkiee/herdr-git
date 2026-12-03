@@ -389,6 +389,10 @@ the system language, restart Herdr. git's own messages are shown as git writes t
 - **A git-tools tab's repository** is followed by the panels only once that tab has
   recorded itself (when it opens, or when it gets the focus); until then they follow the
   space's folder.
+- **Right after you come back to a folder**, the Log panel and the VCS widget show what they
+  showed there at once but **write nothing until they have found its repository again**
+  (usually within 1 second, a few seconds in a large repository): a Fetch, Continue or other
+  write pressed meanwhile does nothing, so press it again.
 - **Herdr's status bar leaves out the branch** while a git-tools tab is shown or a Diff pane
   kept beside has the focus: Herdr reads the branch from the focused pane's terminal, and
   these panes have none. The VCS widget still shows the branch of the repository they show.

@@ -131,10 +131,6 @@ export class VcsWidget {
           if (context !== this.context) return;
           if (!top.ok) { if (this.reads.use(turn)) { this.repo = null; this.heads = null; this.op = null; this.read = true; this.recalled = false; } return; }
           repo = this.repo?.root === top.root ? this.repo : { git, root: top.root, on };
-          // git names the repository recalled: the widget writes there from now on, without
-          // waiting for the rest of the read (the status can take seconds in a large tree).
-          // Another one keeps it from writing until the read answers.
-          if (repo === this.repo && this.reads.usable(turn)) this.recalled = false;
         }
         const [heads, op, prefs] = await Promise.all([readHeads(repo.git, repo.root), readOperation(repo.git, repo.root), readFavorites(repo.git, repo.root)]);
         if (context !== this.context || !this.reads.use(turn)) return;
@@ -268,36 +264,39 @@ export class VcsWidget {
 
   // op: the operation to act on; the popup's in-progress items pass the one the popup
   // showed, ≫ and ■ the widget's own.
+  // shown: the repository ≫ and ■ were drawn on (render); the popup's items, the one the
+  // widget follows when the pick comes (open checks it is the popup's). Nothing acts on
+  // any other.
   // ■ asks only where the widget may write (none while it shows a recalled folder), and the
   // yes aborts only the operation it asked about: another one in progress by then is left.
-  abort(cx, op = this.op) {
-    const host = this.host, kind = op?.kind, shown = writeTarget(this);
-    if (!kind || !shown) return;
+  abort(cx, op = this.op, shown = this.repo) {
+    const host = this.host, kind = op?.kind, target = writeTarget(this, shown);
+    if (!kind || !target) return;
     cx.spawn(async (cx) => {
       if (!(await askAbort(host.bus, kind, host.lang))) return;
-      this.write({ key: "ops.aborting" }, (repo) => abortOperation(repo.git, repo.root, { kind }), cx, shown);
+      this.write({ key: "ops.aborting" }, (repo) => abortOperation(repo.git, repo.root, { kind }), cx, target);
       cx.notify();
     });
   }
 
   // ≫ and the popup's Continue: the Conflicts dialog while a file is in conflict, else
   // go on with what is staged and the operation's own message.
-  goOn(cx, op = this.op) {
-    if (!op?.kind || !this.repo) return;
-    if (op.conflicts.length) { this.openConflicts(); return; }
-    this.write({ key: "ops.continuing" }, (repo) => continueOperation(repo.git, repo.root), cx);
+  goOn(cx, op = this.op, shown = this.repo) {
+    if (!op?.kind || !writeTarget(this, shown)) return;
+    if (op.conflicts.length) { this.openConflicts(shown); return; }
+    this.write({ key: "ops.continuing" }, (repo) => continueOperation(repo.git, repo.root, { kind: op.kind }), cx, shown);
   }
 
-  skip(cx, op = this.op) {
+  skip(cx, op = this.op, shown = this.repo) {
     if (!op?.canSkip) return;
-    this.write({ key: "ops.skipping" }, (repo) => skipOperation(repo.git, repo.root), cx);
+    this.write({ key: "ops.skipping" }, (repo) => skipOperation(repo.git, repo.root, { kind: op.kind }), cx, shown);
   }
 
   // The Conflicts dialog's writes are the host copy's (serve-actions.js, served by both hosts).
   conflictArgs(repo) { return { root: repo.root, on: repo.on, owner: this.host.bus.id, lang: this.host.lang, who: this.who }; }
 
-  openConflicts() {
-    const repo = this.writeRepo();
+  openConflicts(shown = this.repo) {
+    const repo = writeTarget(this, shown);
     if (repo) openConflicts(this.conflictArgs(repo));
   }
 
@@ -413,13 +412,16 @@ export class VcsWidget {
     }
     main = main.child(uiGlyph("chevron-down", { dark }).text_color(t.muted));
     if (face.kind !== "progress") return main;
-    const next = face.next.run === "conflicts" ? () => this.openConflicts() : (_e, cx) => this.goOn(cx);
+    // A press acts on the repository the buttons were drawn on: the widget may have read
+    // another since, with no frame drawn yet.
+    const drawnOn = this.repo;
+    const next = face.next.run === "conflicts" ? () => this.openConflicts(drawnOn) : (_e, cx) => this.goOn(cx, this.op, drawnOn);
     return h_flex().id("vcs-widget-progress").min_w(0).gap(2).items_center()
       .child(main)
       .child(div().flex_none().on_mouse_down("left", stop)
         .child(iconButton("vcs-widget-next", "continue", t, { title: tr(face.next.key), onClick: next })))
       .child(div().flex_none().on_mouse_down("left", stop)
-        .child(iconButton("vcs-widget-stop", "abort", t, { title: tr(face.stop.key), onClick: (_e, cx) => this.abort(cx) })));
+        .child(iconButton("vcs-widget-stop", "abort", t, { title: tr(face.stop.key), onClick: (_e, cx) => this.abort(cx, this.op, drawnOn) })));
   }
 }
 

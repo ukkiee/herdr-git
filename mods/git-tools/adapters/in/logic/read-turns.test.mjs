@@ -102,24 +102,6 @@ const clock = () => { let t = 1000; return { now: () => t, pass: (ms) => { t += 
   assert.equal(reads.end(b), true);
 }
 
-// usable(): what use() would say, without taking the answer, so the read's whole answer is
-// still used after its first part acted. Never for an answer older than one used, nor after
-// drop().
-{
-  const c = clock(), reads = readTurns({ now: c.now });
-  const a = reads.start();
-  assert.equal(reads.usable(a), true);
-  assert.equal(reads.usable(a), true, "asking takes nothing");
-  assert.equal(reads.use(a), true);
-  assert.equal(reads.usable(a), false, "used");
-  const b = reads.start(), d = reads.start();
-  assert.equal(reads.use(d), true);
-  assert.equal(reads.usable(b), false, "older than the answer used");
-  const e = reads.start();
-  reads.drop();
-  assert.equal(reads.usable(e), false, "dropped");
-}
-
 // Turns are the screen's own: two screens never share one.
 {
   const c = clock(), one = readTurns({ now: c.now }), two = readTurns({ now: c.now });

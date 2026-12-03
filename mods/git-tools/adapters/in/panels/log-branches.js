@@ -537,9 +537,11 @@ export default class LogBranches {
     return b.scope === "remote" ? "remoteBranch" : b.current ? "currentBranch" : "localBranch";
   }
 
-  menu(m, cx) {
-    const { host } = this, repo = host.repo, b = this.target(m), which = m ? this.menuOf(m, b) : null;
-    if (!which) return;
+  // shown: the repository the row was drawn on (treeRow), else the one shown. A row drawn on
+  // another repository opens nothing: its branch is that one's.
+  menu(m, cx, shown = this.host.repo) {
+    const { host } = this, repo = shown, b = this.target(m), which = m ? this.menuOf(m, b) : null;
+    if (!which || !host.shows(repo)) return;
     const d = this.data, tr = host.t;
     // A remote's folder has no branch: its label stands in for the name.
     const ctx = branchContext(b ?? { name: m.label }, { head: d?.head, writing: host.writeBlock(), deleteBlock: b ? this.deleteBlock(b) : null });
@@ -603,11 +605,11 @@ export default class LogBranches {
   }
 
   treeRow(i, t, limited) {
-    const m = this.rows.row(i), cursor = this.cursor === m.key && limited !== m.key;
+    const m = this.rows.row(i), cursor = this.cursor === m.key && limited !== m.key, drawnOn = this.host.repo;
     let el = row(`log-branch-${i}`, t, { selected: limited === m.key }).pl(6 + m.depth * INDENT).pr(10).gap(GAP)
       .when(cursor, (el) => el.bg(t.hover))
       .on_click((_e, cx) => { this.handle.focus(); this.activate(m, cx); })
-      .on_mouse_down("right", (_e, cx) => { this.handle.focus(); this.cursor = m.key; this.menu(m, cx); cx.notify(); });
+      .on_mouse_down("right", (_e, cx) => { this.handle.focus(); this.cursor = m.key; this.menu(m, cx, drawnOn); cx.notify(); });
     if (m.kind === "group") {
       return el.child(this.chevron(m, t)).child(div().flex_1().min_w(0).truncate().font_semibold().child(m.label))
         .child(div().flex_none().text_size(11).text_color(t.dim).child(String(m.count)));
@@ -627,7 +629,7 @@ export default class LogBranches {
       if (this.menuRow !== m.key) el = tip(el, m.branch.name);
       return el.child(div().size(ICON).flex_none()).child(uiGlyph("tag", { dark })).child(div().flex_1().min_w(0).truncate().child(m.label));
     }
-    const b = m.branch, here = m.scope === "local" && b.current, drawnOn = this.host.repo;
+    const b = m.branch, here = m.scope === "local" && b.current;
     const favorite = isFavorite(fullRef(m.scope, b.name), this.prefs);
     // The icon is the star: a favorite's, or an empty one under the pointer. A click on it
     // marks or unmarks the branch and does nothing else.

@@ -475,6 +475,29 @@ for (const staged of [true, false]) {
   assert.deepEqual([no.ok, no.outcome, no.msg], [false, "refused", { key: "ops.nothingToAbort" }]);
 }
 
+// kind: Continue, Skip and Abort act only on the operation named (the one a screen showed);
+// another one in progress now is refused without a word and left as it is.
+{
+  const merge = init("kind-merge");
+  start(merge, "git merge side");
+  resolve(merge);
+  const was = where(merge);
+  assert.deepEqual(was.states, ["MERGE_HEAD"]);
+  for (const r of [await continueOperation(git, merge, { kind: "rebase" }), await abortOperation(git, merge, { kind: "rebase" })]) {
+    assert.deepEqual([r.ok, r.outcome, r.quiet], [false, "refused", true]);
+  }
+  assert.deepEqual(where(merge), was, "the merge ready to commit is left");
+
+  const rebase = init("kind-rebase");
+  start(rebase, "git checkout -q side && git rebase main");
+  const stopped = where(rebase);
+  const r = await skipOperation(git, rebase, { kind: "cherry-pick" });
+  assert.deepEqual([r.ok, r.outcome, r.quiet], [false, "refused", true]);
+  assert.deepEqual(where(rebase), stopped, "the rebase is left at its stop");
+
+  assert.equal((await continueOperation(git, merge, { kind: "merge" })).outcome, "done", "named, the merge is committed");
+}
+
 // Skip leaves out the stopped commit only: the rest of the rebase or the sequence goes on.
 {
   const repo = init("skip-rebase");

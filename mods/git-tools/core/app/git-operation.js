@@ -244,25 +244,31 @@ async function blockingFiles(git, root, request, before, after) {
   return r.ok ? r.paths : [];
 }
 
+// A quiet refusal when the request names an operation (args.kind) other than the one in
+// progress, else null.
+const otherKind = (before, args, verb) => (args.kind && args.kind !== before.kind
+  ? { ...refuse(`No ${args.kind} is in progress to ${verb}.`, { key: verb === "abort" ? "ops.nothingToAbort" : verb === "skip" ? "ops.nothingToSkip" : "ops.nothingInProgress" }), quiet: true }
+  : null);
+
 // Each request: check(before, args) → a refusal before anything runs, or null;
 // run(git, root, args, before) → git's result. Starting an operation adds its line here.
 const REQUESTS = {
+  // kind (continue, abort, skip): the operation the screen showed; another one in progress
+  // now is left alone, without a word (what was shown is gone).
   continue: {
-    check: (before) => !before.kind ? refuse("Nothing is in progress to continue.", { key: "ops.nothingInProgress" })
-      : before.conflicts.length ? conflictsLeft(before.conflicts.length)
-      : null,
+    check: (before, args) => !before.kind ? refuse("Nothing is in progress to continue.", { key: "ops.nothingInProgress" })
+      : otherKind(before, args, "continue")
+      ?? (before.conflicts.length ? conflictsLeft(before.conflicts.length) : null),
     run: continueRun,
   },
   abort: {
-    // kind: the operation the person was asked about; another one in progress now is left
-    // alone, without a word (the question was about something that is gone).
     check: (before, args) => !before.kind ? refuse("Nothing is in progress to abort.", { key: "ops.nothingToAbort" })
-      : args.kind && args.kind !== before.kind ? { ...refuse(`No ${args.kind} is in progress to abort.`, { key: "ops.nothingToAbort" }), quiet: true }
-      : null,
+      : otherKind(before, args, "abort"),
     run: (git, root, _args, before) => git(root, [before.kind, "--abort"], { timeout: TIMEOUT, env: NO_EDITOR }),
   },
   skip: {
-    check: (before) => before.canSkip ? null : refuse("There is no commit to skip.", { key: "ops.nothingToSkip" }),
+    check: (before, args) => (before.kind ? otherKind(before, args, "skip") : null)
+      ?? (before.canSkip ? null : refuse("There is no commit to skip.", { key: "ops.nothingToSkip" })),
     run: (git, root, _args, before) => git(root, [before.kind, "--skip"], { timeout: TIMEOUT, env: NO_EDITOR }),
   },
   "cherry-pick": { check: startCheck, run: (git, root, args, before) => pickRun(git, root, "cherry-pick", args, before) },
@@ -535,7 +541,8 @@ export async function runOperation(git, root, { type, ...args } = {}) {
   return { ok: outcome === "done" || outcome === "stopped" || outcome === "empty", code: run.code, out: run.out ?? "", err: run.err ?? "", ...(run.msg ? { msg: run.msg } : {}), outcome, operation: after.ok ? after : null, ...(blocked.length ? { blocked } : {}), ...(run.skipped?.length ? { skipped: run.skipped } : {}) };
 }
 
+// kind: act only on that operation (the one a screen showed or a question named); another
+// one in progress is refused quietly.
 export const continueOperation = (git, root, args = {}) => runOperation(git, root, { ...args, type: "continue" });
-// kind: abort only that operation (the one a question named); another one is refused quietly.
 export const abortOperation = (git, root, { kind } = {}) => runOperation(git, root, { type: "abort", ...(kind ? { kind } : {}) });
-export const skipOperation = (git, root) => runOperation(git, root, { type: "skip" });
+export const skipOperation = (git, root, { kind } = {}) => runOperation(git, root, { type: "skip", ...(kind ? { kind } : {}) });

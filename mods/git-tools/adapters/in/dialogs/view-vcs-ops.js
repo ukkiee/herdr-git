@@ -74,7 +74,7 @@ export const VCS_ACTIONS = {
     }),
   },
   // The Commit panel's Rollback with nothing selected: every changed file, checked.
-  "rollback": { by: ["commit"], run: (panel) => panel.rollback(null) },
+  "rollback": { by: ["commit"], run: (panel, _cx, how) => { if (repoOf(panel, how)) panel.rollback(null); } },
   "console": { run: (panel) => showConsole(panel.t) },
   "updateProject": { run: (panel, cx, how) => startUpdateProject(panel, repoOf(panel, how), WHO[how.kind], cx) },
   "pull": { run: (panel, _cx, how) => { const r = repoOf(panel, how); if (r) openPull({ root: r.root, on: r.on ?? null, owner: panel.bus.id, lang: panel.lang, who: WHO[how.kind] }); } },

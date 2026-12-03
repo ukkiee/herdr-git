@@ -332,9 +332,12 @@ panel writes nothing there until the search answers: a write item of a menu or a
 nothing, while reads and dialogs that show their repository and ask (Push…) work. The
 folder may hold a repository of its own by now (git init, a submodule). The same holds
 while the focus has moved and the panel hasn't taken the move up yet. A menu's pick acts
-only on the repository the menu was opened on, a toolbar button's click (the Branch tree's
-star too) only on the one it was drawn on: once the panel shows another, nothing (Tracked
-Branch ▸ doesn't open either). The VCS
+only on the repository the menu was opened on, a toolbar button's click, and a Branch tree
+row's star or right-click menu, only on the one it was drawn on: once the panel shows
+another, nothing (the menu doesn't open, nor does Tracked Branch ▸). A search that answers
+while the focus is away for a moment is dropped; when the focus comes back before the panel
+takes the move up, the next poll looks for the repository again (a check only), and writes
+work from then on. The VCS
 widget in the toolbar finds and remembers a repository of its own, and its writes go to
 the one it has found.
 
@@ -789,11 +792,12 @@ dialog's own (`openDialog` in its file).
   first answer (read once the folder has stayed the focused one 500 ms), except for the 8
   folders it last left: those show what they showed
   (branch, ↓ ↑, operation) at once at their own width, and the read that follows
-  changes only what moved since. Until that read names the repository again (git's root
-  for the folder, before the rest of the read) the widget writes nothing there: ≫, Skip and
-  the popup's picks do nothing and ■ asks nothing. The folder may hold a repository of its
-  own by now; when git names another, the widget waits for the whole read. Nor while the
-  focus has moved and the widget hasn't taken the move up yet. When the kept width is that 4px (the last folder wasn't a
+  changes only what moved since. Until that whole read answers (git's root for the folder,
+  then the status with the operation in progress) the widget writes nothing there: ≫, Skip
+  and the popup's picks do nothing and ■ asks nothing, also once git has named the same
+  repository again, since the operation shown is still the one remembered. The folder may
+  hold a repository of its own by now. Nor while the focus has moved and the widget hasn't
+  taken the move up yet. ≫ and ■ act on the repository they were drawn on. When the kept width is that 4px (the last folder wasn't a
   repository), the bar doesn't show until the read answers: the block is resized once,
   to the answer, rather than widened for the bar and again for the widget.
   Click: a 380×520 popup 2px below the widget (a click while it is open only closes it),
@@ -817,8 +821,8 @@ dialog's own (`openDialog` in its file).
   folder just left, the same path on another machine too), the items join once the popup's
   read answers; the widget made for that pick reads the repository once and doesn't watch it.
   A pick made after the widget has moved to another repository does nothing, from the
-  popup or from a branch's menu, and so does ■'s yes. ■'s yes aborts only the operation it
-  asked about: another one in progress by then is left as it is. A Recent row
+  popup or from a branch's menu, and so does ■'s yes. ≫, Skip and ■'s yes act only on the
+  operation shown: another one in progress by then (started from a terminal) is left as it is. A Recent row
   shows the branch it tracks on its right (11px `dim`), none when that branch is gone from
   the remote. Local and Remote read favorites (★) first, then the current branch, then by
   name.
@@ -832,8 +836,8 @@ dialog's own (`openDialog` in its file).
   (`VCS_ACTIONS` in `view-vcs-ops.js`) wouldn't show; every item has one. When the Log
   panel owns the popup, its items that act on the repository do nothing after a move until
   the panel's search answers (see the Log panel's moves). An item picked, from the top list
-  or a group's (Patch ▸), acts only on the repository the popup was opened on: once the
-  panel that owns it follows another one, nothing.
+  or a group's (Patch ▸, and Uncommitted Changes ▸ Rollback…), acts only on the repository
+  the popup was opened on: once the panel that owns it follows another one, nothing.
 - **Create Patch** (600×560): the local changes as a checkbox tree (checked as in the
   Commit panel when it owns the popup, all of them when the Log panel does), the counts
   (`N modified`, `N added`, …), `Commit Message` (the Commit panel's draft), Cancel and
@@ -2225,7 +2229,7 @@ repositories):
 | `git.js` | `makeGit(exec, on, { record, wait })` → `git(cwd, args, { timeout, env })` (`cwd` null: git starts where exec starts programs) → `{ ok, code, out, err }` and `git.read` (with the screen's clock `wait(ms, ring) → stop`, a command whose answer hasn't come 5 s past its timeout is given up on: a read is asked once more, then it is `git did not answer in N s.`; an answer takes its ring back), `PARALLEL` (4: the git commands one runner keeps going at once; the rest wait their turn, and one Herdr refuses for too many execs at once is tried again after one of the runner's own ends, five runs at most), `recordWith(fn)` (the recorder for runners made without one), `inConsole(text)` (whether `text` holds the first line of the stderr or the stdout, 10 characters or more, of one of the last 20 failed commands a recorder took, a text over 8,000 characters looked at in its first and last 4,000: an error strip's View in Console, asked once where the failure comes in) |
 | `git-port.js` | `READ` (the flags of a command that only looks), `chunks(paths, cost?)` (a path list split to fit one command each), `ASK_IN_C` (the C locale for a read told by git's words), `outsideRepo(r)` (whether such a read failed for being outside a repository), `missingFolder(r)` (whether such a read, given the folder with `-C`, failed for the folder not being there) |
 | `git-root.js` | `repoRoot(git, folder)` → `{ ok: true, root }` or `{ ok: false, notRepo, gone, err }` (`gone`, one case of `notRepo`: the folder isn't there; git is given the folder with `-C`, never started in it) |
-| `read-turns.js` | `readTurns({ stuck, now, most })` → `{ start, ask, again, busy, stuck, use, usable, end, drop }` (a screen's repeated read: going only for `stuck` ms after it starts, a newer one may always start, up to `most` going at once through `ask`, the asks past it kept as one that `again` starts once a read ends; an answer is dropped only when a newer one was used; `usable` says so without taking the answer, for a read that acts on its first part), `pageAt(list, skip, page)` (the list with a page read from `skip` after it, or null when the list no longer ends there: a next page answered twice is placed once), `STUCK` (80 s) |
+| `read-turns.js` | `readTurns({ stuck, now, most })` → `{ start, ask, again, busy, stuck, use, end, drop }` (a screen's repeated read: going only for `stuck` ms after it starts, a newer one may always start, up to `most` going at once through `ask`, the asks past it kept as one that `again` starts once a read ends; an answer is dropped only when a newer one was used), `pageAt(list, skip, page)` (the list with a page read from `skip` after it, or null when the list no longer ends there: a next page answered twice is placed once), `STUCK` (80 s) |
 | `clock.js` | `makeClock(arm, now?)` → `{ wait(ms, ring) → stop, close() }` (the copy's one clock for its git runners: one host timer, `arm` = `cx.timer.after`, set for the soonest deadline and cancelled once no call waits; `wait` throws when the host refuses the timer and none is set; `close` drops every deadline and the timer) |
 | `later.js` | `oneTimer()` → `{ after(cx, ms, fn), busy() }` (what render leaves to a timer, one at a time; a refused timer leaves nothing set), `DWELL` (500 ms), `dwell({ now })` → `{ moved, hold(cx, fn), late }` (a followed folder is read once it has stayed `DWELL` ms; `hold` sets one timer for the time left; `late` says a held read lost its timer and the time is up), `each(...fns)` (calls every fn, also past one whose task or timer the host refuses; the refusal is not thrown on, any other error is once all have run), `spawnOrUndo(cx, undo, body)` (`cx.spawn`; a refused task runs `undo` and is thrown on) |
 | `folder-watch.js` | `SETTLE` (1 s), `watchSettled(watchFolder, dir, { live, wakes, wake, failed, settle }, cx)` → `{ stop }` (wakes after each change and once more `settle` ms later; `stop` cancels the pending `watchFolder` call at once; a refused second look or a wake that throws keeps the watch going) |
@@ -2253,7 +2257,7 @@ repositories):
 | `tree.js` | `buildRows(items, { grouped, collapsed, compact })`, `folderKeys`, `parentIndex`, `checkState`, `toggleIncluded`, `keepIncluded` |
 | `bus.js` | `KEEP`, `latest`, `era`, `append`, `take`, `post`, `makeCopy` |
 | `lock.js` | `BEAT`, `STALE`, `lockKey`, `sameRepo(a, b)` (same machine and root; false when either has no root), `writeTarget(screen, shown)` (where a write asked on `shown` goes: the screen's `writeRepo()`, the repository it has found for the folder the focus is on, when that is `shown`; else null), `repoName(root)` (the root's last folder name), `makeLocks` |
-| `git-operation.js` | `readOperation`, `runOperation(git, root, { type, … })` (merge, rebase, checkout-rebase, cherry-pick, revert), `continueOperation`, `abortOperation(git, root, { kind })` (with `kind`, only that operation: another one in progress is refused quietly), `skipOperation`, `settle` → `outcome` `done` · `stopped` · `empty` · `refused` · `failed`, `MERGE_OPTIONS`, `REBASE_OPTIONS` (the options the Merge and Rebase dialogs offer, as git spells them), `requestProblem(request)` (the refusal `runOperation` would give before running anything, or null), `operationName(op, { step })` → `{ key, args }` ("Merging main", for the VCS widget and the Commit panel), `authorOf(lines)` (a rebase's `author-script` lines → its `GIT_AUTHOR_*` values), `conflictsLeft(n)` (the refusal while n files are in conflict) |
+| `git-operation.js` | `readOperation`, `runOperation(git, root, { type, … })` (merge, rebase, checkout-rebase, cherry-pick, revert), `continueOperation(git, root, { kind, … })`, `abortOperation(git, root, { kind })`, `skipOperation(git, root, { kind })` (with `kind`, only that operation: another one in progress is refused quietly), `settle` → `outcome` `done` · `stopped` · `empty` · `refused` · `failed`, `MERGE_OPTIONS`, `REBASE_OPTIONS` (the options the Merge and Rebase dialogs offer, as git spells them), `requestProblem(request)` (the refusal `runOperation` would give before running anything, or null), `operationName(op, { step })` → `{ key, args }` ("Merging main", for the VCS widget and the Commit panel), `authorOf(lines)` (a rebase's `author-script` lines → its `GIT_AUTHOR_*` values), `conflictsLeft(n)` (the refusal while n files are in conflict) |
 | `pick-notes.js` | `pickNotes(type, commits, r)` → `[{ title, body, level }]` (the notifications a Cherry-Pick or Revert Commit ends with), `commitsOf(request)` → `[{ hash, subject }]`, `noteText(t, note)` |
 | `git-conflict.js`, `merge-chunks.js` | the three versions, accepting a side, saving a result, undoing a resolution, resolving simple conflicts; the chunks, decisions and result text |
 | `conflicts-model.js`, `merge-revisions-model.js` | what the two conflict dialogs show and allow |

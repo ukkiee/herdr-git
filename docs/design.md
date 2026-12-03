@@ -1979,15 +1979,27 @@ Herdr는 mod를 QuickJS로 돌린다. JIT가 없고, 한 호출이 너무 오래
   원격 space, 큰 저장소의 체감 속도, 한국어 문장이 자연스러운지. 이것들에는 자동 테스트가 없어서
   바꿀 때마다 사람이 다시 본다. 확인 절차는 RECIPE의 "Done when"에 있다.
 
-**훅 안에서 돌려도 자기 저장소에만:** 프로그램을 띄우는 테스트(`node:child_process`를 import하는 것)는 모두
-다른 무엇보다 먼저 `tools/test-env.mjs`를 import한다. 이 파일은 `git rev-parse --local-env-vars`가 꼽는 변수
-(`GIT_DIR`, `GIT_INDEX_FILE`, `GIT_WORK_TREE` 등)를 테스트 프로세스의 환경에서 지운다. git 훅은 이 변수를 건
-채 돌아, 그것을 물려받은 테스트는 임시 저장소 대신 훅의 저장소와 인덱스를 읽고 쓴다. 테스트가 git을 부르는
-길(env 없는 `execFile`, `process.env`를 복사한 env, mod의 git 실행기)이 여럿이라 부르는 자리마다 env를 넘기지
-않고 테스트 자신의 환경에서 뺀다. 한 호출에만 거는 값(임시 `GIT_INDEX_FILE`)은 그 뒤에도 그대로 걸린다.
-`tools/test-env.test.mjs`가 미끼 저장소를 `GIT_DIR`·`GIT_INDEX_FILE`·`GIT_WORK_TREE`로 건 채 커밋하는 작은
-테스트를 이 import와 함께, 없이 돌려 미끼가 그대로인지와 없으면 바뀌는지 보고, `node:child_process`를
-import하는 `*.test.mjs`마다 첫 import가 이 파일인지 본다.
+**훅 안에서 돌려도 자기 저장소에만:** 프로그램을 띄우는 테스트(`node:child_process`를 import하거나 `Bun.spawn`을
+부르는 것)는 모두 다른 무엇보다 먼저 `tools/test-env.mjs`를 import한다. 이 파일은 git 훅이 건 채 도는 변수 가운데
+테스트 자신의 저장소에서 git이 하는 일을 바꾸는 것을 테스트 프로세스의 환경에서 지운다:
+- 저장소를 가리키는 것: `git rev-parse --local-env-vars`가 꼽는 변수(`GIT_DIR`, `GIT_INDEX_FILE`,
+  `GIT_WORK_TREE`, `GIT_OBJECT_DIRECTORY` 등)와 `GIT_QUARANTINE_PATH`. 물려받은 테스트는 임시 저장소 대신 훅의
+  저장소와 인덱스를 읽고 쓴다. `GIT_QUARANTINE_PATH`는 수신 훅(pre-receive)이 받은 객체를 격리해 둔 채 도는
+  동안 걸리고, 걸려 있으면 git이 어느 저장소의 ref 갱신도 거절한다(git-receive-pack의 QUARANTINE ENVIRONMENT).
+- 커밋에 남는 것: `GIT_AUTHOR_NAME`·`GIT_AUTHOR_EMAIL`·`GIT_AUTHOR_DATE`(git commit이 자기 훅에 건다),
+  `GIT_COMMITTER_*` 셋, `GIT_REFLOG_ACTION`(git pull이 건다). 물려받은 테스트의 커밋은 훅의 작성자와 날짜로
+  만들어져, 작성자를 보는 테스트가 실패한다.
+- 편집기: `GIT_EDITOR`(git commit, pull, rebase가 `:`나 `true`로 건다), `GIT_SEQUENCE_EDITOR`(rebase가 건다).
+  물려받으면 테스트가 기대한 편집기가 아무 일도 하지 않는다.
+테스트가 git을 부르는 길(env 없는 `execFile`, `process.env`를 복사한 env, mod의 git 실행기)이 여럿이라 부르는
+자리마다 env를 넘기지 않고 테스트 자신의 환경에서 뺀다. 테스트가 import 뒤에 스스로 거는 값(임시
+`GIT_INDEX_FILE`, 고정한 `GIT_COMMITTER_DATE`, `GIT_EDITOR=false`)은 그대로 걸린다. 받는 쪽 훅만 보는
+`GIT_PUSH_OPTION_*`, 같은 git을 가리키는 `GIT_EXEC_PATH`는 테스트의 git을 바꾸지 않아 남긴다.
+`tools/test-env.test.mjs`는 커밋하는 작은 테스트를 이 import와 함께, 없이 세 환경에서 돌린다: 미끼 저장소를
+`GIT_DIR`·`GIT_INDEX_FILE`·`GIT_WORK_TREE`로 건 환경(없으면 미끼에 커밋), 수신 훅의 격리 환경(없으면 커밋이
+거절됨), 고정한 날짜로 커밋하는 진짜 pre-commit 훅(없으면 훅의 작성자와 날짜). 함께면 셋 다 테스트 자신의
+저장소에 자기 작성자와 날짜로 커밋한다. 그리고 프로그램을 띄우는 `*.test.mjs`마다 첫 import가 이 파일인지
+본다(작은따옴표 import, `import("child_process")`, `Bun.spawn`도 센다).
 
 **전체 오프라인 검사:** `bun tools/check.mjs`가 한 번에 돌린다. 저장소의 `*.test.mjs`(루트의
 `layout.test.mjs`·`install.test.mjs`, `mods/git-tools`의 것 각각, `tools/`의 `gen-icon-theme.test.mjs`·

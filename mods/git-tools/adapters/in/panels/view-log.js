@@ -909,7 +909,8 @@ export default class LogView {
     // The buttons keep their room first, then the search box its least (SEARCH_MIN). The
     // widget takes at most WIDGET_MAX of what those leave, and the filter row keeps
     // FILTERS_MIN of the rest, so the search box stays wide enough to read, or all of it in a
-    // narrow column.
+    // narrow column. The filter buttons that don't fit in the row's room fold behind ⋯
+    // (log-filters.js render).
     const left = c.list - TOOLBAR_PAD * 2 - tools.length * (ICON_BUTTON + TOOLBAR_GAP);
     const widest = widget ? Math.max(0, Math.min(WIDGET_MAX, left - TOOLBAR_GAP - SEARCH_MIN)) : 0;
     const room = left - (widget ? widest + TOOLBAR_GAP : 0);
@@ -930,7 +931,7 @@ export default class LogView {
         .child(toolbar(t)
           .when(widget, (el) => el.child(div().id("log-vcs-widget").flex_none().max_w(widest).min_w(0).child(this.widget.render(cx))))
           // A running write is named by the progress strip under the panel.
-          .child(div().id("log-filter-box").flex_1().min_w(Math.min(FILTERS_MIN, Math.max(0, room))).h_full().child(this.filters.render(cx)))
+          .child(div().id("log-filter-box").flex_1().min_w(Math.min(FILTERS_MIN, Math.max(0, room))).h_full().child(this.filters.render(cx, Math.max(0, room))))
           .children(tools.map((it) => this.toolButton(it, t, it.id === "log.refresh" && loading))))
         .child(div().flex_1().min_h(0).w_full().child(this.list.render(cx))))
       .when(c.showDetails, (el) => el

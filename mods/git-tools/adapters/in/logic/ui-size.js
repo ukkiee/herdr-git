@@ -1,5 +1,6 @@
 // Sizes and places the screens work out before they draw: how wide a popup menu must be
-// for its labels, and where the VCS widget's popup and a branch row's menu go.
+// for its labels, which of the Log panel's filter buttons fit in its toolbar, and where the
+// VCS widget's popup and a branch row's menu go.
 // No `herdr` import: node tests it (ui-size.test.mjs).
 //
 // A popup overlay gets its width when it opens and can't measure its text first, so the
@@ -62,6 +63,37 @@ export function menuWidth(items, { min = 220, max = 560 } = {}) {
     need = Math.max(need, slot + textWidth(it?.label ?? "", MENU_TEXT) + hint);
   }
   return Math.ceil(Math.min(max, Math.max(min, need + MENU_SIDES)));
+}
+
+// The Log panel's filter buttons, which log-filters.js draws with these px: 12px text, `left`
+// padding, `gap` between their parts, the `arrow` of an unset one and the `right` padding
+// after it, a set one's `rightSet` padding and the `clear` x beside it, and the name or value
+// cut at `cut` (`cutNarrow` in a narrow list).
+export const CHIP = { text: 12, left: 7, gap: 3, arrow: 16, right: 5, rightSet: 4, clear: 18, cut: 150, cutNarrow: 84 };
+
+// chipWidth(label, value, narrow) → about how many px a filter button takes, the x beside a
+// set one included: unset, its name and the arrow; set, "Label:" (not in a narrow list) and
+// the value. Estimated as menuWidth does, erring wide.
+export function chipWidth(label, value, narrow) {
+  const cut = narrow ? CHIP.cutNarrow : CHIP.cut;
+  if (!value) return CHIP.left + Math.min(textWidth(label, CHIP.text), cut) + CHIP.gap + CHIP.arrow + CHIP.right;
+  const named = narrow ? 0 : textWidth(`${label}:`, CHIP.text) + CHIP.gap;
+  return CHIP.left + named + Math.min(textWidth(value, CHIP.text), cut) + CHIP.rightSet + CHIP.clear;
+}
+
+// foldFilters(room, { keep, least, chips, gap, more, tail }) → { shown, least }: how many of
+// the filter buttons stay in a filter row `room` px wide, and the search box's least width
+// there. The row is the search box, the buttons (`chips`, their widths in order), then `tail`
+// px (what follows them, its gap included). All stay when they fit beside a search box `keep`
+// px wide. Else a `more` px button joins them and the first ones that still fit stay: the rest
+// fold behind that button, from the last. With every one folded and less room than that, the
+// search box gives up its `least` px before the button and the tail leave the row.
+export function foldFilters(room, { keep, least, chips, gap, more, tail = 0 }) {
+  const all = chips.reduce((sum, w) => sum + gap + w, 0);
+  if (keep + all + tail <= room) return { shown: chips.length, least };
+  let used = keep + gap + more + tail, shown = 0;
+  while (shown < chips.length && used + gap + chips[shown] <= room) used += gap + chips[shown++];
+  return { shown, least: Math.max(0, Math.min(least, room - tail - gap - more)) };
 }
 
 // belowSpot({ position, local, height }, { width, right }) → { x, y }: where a popup of

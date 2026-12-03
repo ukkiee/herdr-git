@@ -30,10 +30,11 @@ const ANY = new Proxy(function () {}, {
 
 // Each element keeps what the checks read: the ids it is given, its min_w and max_w, its
 // size handler, whether it takes a click or a left press (a cover stopping presses takes
-// one), its texts, the input state it draws as an Input, and the elements put in it.
+// one), its texts, the input state it draws as an Input, and the elements put in it. A
+// Popover's trigger is put in it; its content is kept apart, as the app draws it only open.
 const nodes = new WeakMap();
 function element() {
-  const node = { ids: [], min: undefined, max: undefined, size: null, click: false, press: false, texts: [], input: null, kids: [] };
+  const node = { ids: [], min: undefined, max: undefined, size: null, click: false, press: false, texts: [], input: null, kids: [], content: [] };
   const put = (c) => { if (typeof c === "string") node.texts.push(c); else if (nodes.has(c)) node.kids.push(nodes.get(c)); };
   const self = new Proxy({}, {
     get(_t, k) {
@@ -45,7 +46,10 @@ function element() {
       if (k === "on_size_change") return (fn) => { node.size = fn; return self; };
       if (k === "on_click") return () => { node.click = true; return self; };
       if (k === "on_mouse_down") return (button) => { if (button === "left") node.press = true; return self; };
-      if (k === "child") return (c) => { put(c); return self; };
+      if (k === "child" || k === "trigger") return (c) => { put(c); return self; };
+      if (k === "content") return (c) => { if (nodes.has(c)) node.content.push(nodes.get(c)); return self; };
+      if (k === "open") return (on) => { node.open = on; return self; };
+      if (k === "on_open_change") return (fn) => { node.onOpen = fn; return self; };
       if (k === "children") return (list) => { for (const c of list ?? []) put(c); return self; };
       return () => self;
     },
@@ -66,7 +70,10 @@ let LAYOUT = null; // what herdr's layout() gives: a check sets the Git panel
 let SPACES = []; // what herdr's spaces() gives: a check sets the shown space's folder
 const FAKES = {
   "gpui-kit": { div: element, svg: element, image: element, list: element, View: class {} },
-  "gpui-base": { h_flex: element, v_flex: element, InputState: { new: inputState }, Input: { new: (state) => { const el = element(); nodes.get(el).input = state; return el; } } },
+  "gpui-base": {
+    h_flex: element, v_flex: element, InputState: { new: inputState }, Input: { new: (state) => { const el = element(); nodes.get(el).input = state; return el; } },
+    Popover: { new: (id) => { const el = element(); nodes.get(el).ids.push(String(id)); return el; } },
+  },
   herdr: {
     theme: () => new Proxy({}, { get: () => "#808080" }),
     props: () => ({ view: "log" }), settings: () => SETTINGS, shared: () => null,
@@ -93,6 +100,8 @@ Bun.plugin({
 });
 
 const { default: Log } = await import("./view-log.js");
+const { chipWidth } = await import("../logic/ui-size.js");
+const { SEARCH_KEEP } = await import("./log-filters.js");
 const { translator } = await import("../../../core/i18n/i18n.js");
 
 // The host's context: timers and tasks are taken, and run only when a check calls them
@@ -114,11 +123,20 @@ function panel(props) {
 // but left out of the tree counts as not drawn: the ids; the min_w, max_w and size handler by
 // id; the ids that take a click or a left press, without the "~…" a tooltip adds (ui.js
 // tip); the texts; the input states drawn as Inputs (the ones that take the keyboard).
-let ids = [], mins = new Map(), maxes = new Map(), sized = new Map(), clicked = new Set(), pressed = new Set(), texts = [], inputs = [];
+// contents: by Popover id, the ids its content holds, popovers in it included. popovers: by
+// Popover id, in the row or in another's content, { open, onOpen } (its open state and the
+// handler the app tells a press on its trigger, outside it or Escape).
+let ids = [], mins = new Map(), maxes = new Map(), sized = new Map(), clicked = new Set(), pressed = new Set(), texts = [], inputs = [], contents = new Map(), popovers = new Map();
+const idsIn = (node, out = new Set()) => {
+  for (const id of node.ids) out.add(id);
+  if (node.onOpen) popovers.set(node.ids[0], { open: node.open, onOpen: node.onOpen });
+  for (const kid of [...node.kids, ...node.content]) idsIn(kid, out);
+  return out;
+};
 function draw(log) {
   const root = log.render(cx);
   assert.ok(nodes.has(root), "the panel's render returns an element");
-  ids = []; mins = new Map(); maxes = new Map(); sized = new Map(); clicked = new Set(); pressed = new Set(); texts = []; inputs = [];
+  ids = []; mins = new Map(); maxes = new Map(); sized = new Map(); clicked = new Set(); pressed = new Set(); texts = []; inputs = []; contents = new Map(); popovers = new Map();
   const walk = (node) => {
     for (const id of node.ids) {
       ids.push(id);
@@ -130,6 +148,8 @@ function draw(log) {
     }
     texts.push(...node.texts);
     if (node.input) inputs.push(node.input);
+    if (node.onOpen) popovers.set(node.ids[0], { open: node.open, onOpen: node.onOpen });
+    if (node.content.length) contents.set(node.ids[0], idsIn({ ids: [], kids: node.content, content: [] }));
     node.kids.forEach(walk);
   };
   walk(nodes.get(root));
@@ -307,6 +327,71 @@ for (const state of ["waiting", "found"]) {
   const need = 6 * 2 + maxes.get("log-vcs-widget") + 2 + mins.get("log-filter-box") + buttons.length * (24 + 2);
   assert.ok(need <= c.list, `narrow, ${state}: the widget's widest, the filter row's least width and ${buttons.length} buttons need ${need}px of ${c.list}`);
   assert.ok(mins.get("log-filter-box") >= mins.get("log-search"), `narrow, ${state}: the filter row keeps the search box's least width, ${mins.get("log-search")}px, not ${mins.get("log-filter-box")}px`);
+}
+
+// A column too narrow for the filter row folds the filter buttons behind ⋯ (log-filter-more),
+// from the last, so none is cut: those left in the row fit beside the search box's kept width
+// and ⋯, and the folded ones are drawn in ⋯'s popup. Too narrow for any, the search box gives
+// up width before ⋯ and Clear all filters do. A wide column folds none and draws no ⋯. In
+// English and Korean, whose names differ in width; a Log tab, so no VCS widget takes a share.
+for (const [width, lang, kept, path] of [[2000, "en", 4], [820, "en", 4], [800, "en", 3], [800, "ko", 3], [780, "ko", 2], [700, "en", 1], [600, "en", 0], [300, "ko", 0], [300, "en", 0, "src"]]) {
+  const what = `${width}px, ${lang}${path ? ", a Path filter set" : ""}`;
+  const log = panel({ view: "log", folder: "/a" });
+  log.lang = lang; log.t = translator(lang);
+  found(log, "/a");
+  if (path) log.filters.values.path = path;
+  log.width = width;
+  const seen = draw(log), c = log.columns(), tr = log.t;
+  const FILTERS = [["branch", tr("log.branch")], ["user", tr("filters.user")], ["date", tr("log.date")], ["path", tr("log.path")]];
+  const ID = FILTERS.map(([name]) => `log-filter-${name}`);
+  const inRow = ID.filter((id) => seen.has(id)), folded = ID.filter((id) => !seen.has(id));
+  assert.deepEqual(inRow, ID.slice(0, kept), `${what}: the first ${kept} stay in the row`);
+  assert.equal(seen.has("log-filter-more"), kept < 4, `${what}: ⋯ is drawn only when some fold`);
+  if (kept === 4) continue;
+  const popup = contents.get("log-filter-more-popup") ?? new Set();
+  assert.deepEqual(folded.filter((id) => !popup.has(id)), [], `${what}: the folded ones are in ⋯'s popup`);
+  assert.deepEqual(inRow.filter((id) => popup.has(id)), [], `${what}: one in the row is not in ⋯'s popup too`);
+  const buttons = ["log-graph-options", "log-refresh", "log-fetch", "log-cherry-pick", "log-display-options", "log-go-to-hash", "log-hide"].filter((id) => seen.has(id));
+  const room = c.list - 6 * 2 - buttons.length * (24 + 2);
+  const clearing = seen.has("log-filter-clear") ? 4 + 24 : 0;
+  const narrow = c.list < 760;
+  const chips = FILTERS.slice(0, kept).reduce((sum, [name, label]) => sum + 4 + chipWidth(label, name === "path" ? path ?? "" : "", narrow), 0);
+  if (kept) assert.ok(SEARCH_KEEP + chips + 4 + 24 + clearing <= room, `${what}: the search box's ${SEARCH_KEEP}px, ${kept} buttons and ⋯ fit in ${room}px`);
+  assert.ok(mins.get("log-search") + chips + 4 + 24 + clearing <= room, `${what}: the search box's least width (${mins.get("log-search")}px) leaves ⋯ and what follows it in ${room}px`);
+}
+
+// ⋯'s popup and the folded buttons' popups. ⋯ opens its popup; a folded button opens its own
+// popup from there, and ⋯'s stays open through a press in that one (outside ⋯'s); a value
+// picked there closes both; a folded button's x clears it and leaves ⋯'s open; Escape or a
+// press outside both closes both, whichever popup the app tells first.
+{
+  const log = panel({ view: "log", folder: "/a" });
+  found(log, "/a");
+  log.width = 600;
+  const open = () => { draw(log); return ["log-filter-more-popup", "log-filter-date-popup"].map((id) => popovers.get(id)?.open); };
+  const tell = (id, on) => popovers.get(id).onOpen(on, cx);
+  assert.deepEqual(open(), [false, false], "600px: Date is folded, nothing open");
+  tell("log-filter-more-popup", true);
+  assert.deepEqual(open(), [true, false], "⋯ opens its popup");
+  tell("log-filter-date-popup", true);
+  assert.deepEqual(open(), [true, true], "Date opens its popup inside ⋯'s");
+  tell("log-filter-more-popup", false);
+  assert.deepEqual(open(), [true, true], "a press in Date's popup is outside ⋯'s: ⋯'s stays");
+  log.filters.set({ since: "2026-01-01", until: "", dateLabel: "" }, cx);
+  assert.deepEqual(open(), [false, false], "a value picked closes both");
+  tell("log-filter-more-popup", true);
+  log.filters.clear("date", cx);
+  assert.deepEqual(open(), [true, false], "a folded button's x leaves ⋯'s popup open");
+  assert.equal(log.filters.values.since, "", "and clears it");
+  tell("log-filter-more-popup", false);
+  assert.deepEqual(open(), [false, false], "a press outside ⋯'s popup with none of theirs open closes it");
+  for (const first of ["log-filter-more-popup", "log-filter-date-popup"]) {
+    tell("log-filter-more-popup", true); open();
+    tell("log-filter-date-popup", true); open();
+    tell(first, false);
+    tell(first === "log-filter-more-popup" ? "log-filter-date-popup" : "log-filter-more-popup", false);
+    assert.deepEqual(open(), [false, false], `Escape or a press outside both, ${first} told first: both close`);
+  }
 }
 
 // Collapse All pressed while the panel looks for the repository holds on the first tree,

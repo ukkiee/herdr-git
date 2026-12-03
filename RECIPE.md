@@ -327,7 +327,8 @@ that view shows at once, with the commits picked there; Expand All or Collapse A
 while the panel looked stays over the folding remembered. On
 Windows, `\` and `/` are the same there and case doesn't count. After a move to a
 remembered folder, whether it keeps what is shown or brings back the folder's view, the
-panel writes nothing there until the search answers: a write item of a menu or a toolbar (Checkout, Fetch, Cherry-Pick…) does
+panel writes nothing there until the search answers: a write item of a menu or a toolbar
+(Checkout, Fetch, Cherry-Pick…) and a command that writes (from a script or a key) do
 nothing, while reads and dialogs that show their repository and ask (Push…) work. The
 folder may hold a repository of its own by now (git init, a submodule). A write picked
 from a menu opened before the panel moved to another repository does nothing too. The VCS
@@ -3264,6 +3265,11 @@ in English.
   it may have moved to another repository since its last read.
 - Write commands also respect the write lock: a scripted `branches-checkout` while a
   commit runs does nothing, like the button.
+- A Log panel command that writes, or opens a dialog that writes (`log-fetch`,
+  `branches-fetch`, `branches-checkout`, `branches-delete`, `branches-new`,
+  `branches-new-from`, `details-checkout-revision`, `details-new-branch`), does what its
+  menu item does after a move: nothing until the panel's search answers. `log-restore-branch`
+  goes to the repository the branch was deleted from.
 - A hidden copy gets no commands. `cmd-k` therefore can't be a mod command: no single
   app command selects a stack child and shows its hidden parent
   (`layout.show {id: "changes"}` answers ok and changes nothing while `panel` is hidden),

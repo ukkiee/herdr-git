@@ -89,6 +89,13 @@ const store = (column, width) => { try { localStorage.setItem(column.key, String
 // chosen folder or for a repository with `gittools.scripted` set (ui.js scriptedRepo).
 // Fetch is one of them: it moves remote branches and prunes the gone ones.
 const WRITES = new Set(["branches-checkout", "branches-delete", "details-checkout-revision", "log-fetch", "branches-fetch", "log-restore-branch"]);
+// The menu item a command stands for, where the item writes (log-menus.js writes): such a
+// command, from a script or a key, writes only where its item would (route). Restore isn't
+// one: it goes to the repository the branch was deleted from (restoreDeleted).
+const COMMAND_ITEMS = {
+  "log-fetch": "log.fetch", "branches-fetch": "branches.fetch", "branches-checkout": "branch.checkout", "branches-delete": "branch.delete",
+  "branches-new": "branches.new", "branches-new-from": "branch.newFrom", "details-checkout-revision": "commit.checkoutRevision", "details-new-branch": "commit.newBranch",
+};
 
 // What each menu and toolbar item of the Log panel does (log-menus.js has the items, their
 // order and names). An item shows only when it is here. Each gets (host, target, cx):
@@ -885,6 +892,7 @@ export default class LogView {
   }
 
   route(name, cx) {
+    if (writes(COMMAND_ITEMS[name]) && !writeTarget(this)) return;
     if (name === "refresh") this.run("log.refresh", null, cx);
     else if (name === "focus") this.list.handle.focus();
     else if (name === "log-fetch") this.fetch(cx);

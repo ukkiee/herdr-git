@@ -947,6 +947,15 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
       assert.equal(log.repo?.root, "/repo", `${from} → /repo/sub: /repo's view shows at once`);
       return { log, roots };
     };
+    // The commands a script or a key sends that write, as their menu items do.
+    const COMMANDS = ["log-fetch", "branches-fetch", "branches-checkout", "branches-delete", "branches-new", "branches-new-from", "details-checkout-revision", "details-new-branch"];
+    const commands = (log) => {
+      // The Branch tree read (a search's own reload clears it), its cursor on feature/new.
+      log.branches.reload(cx); log.branches.took(TREE); log.branches.read = true; log.branches.build();
+      log.branches.cursor = "local:feature/new"; log.selected = COMMIT;
+      for (const name of COMMANDS) log.command(name, run);
+      tasks = []; // New Branch waits for an answer that never comes
+    };
     const branchMenu = (log) => {
       opened.length = 0;
       log.branches.menu(log.branches.rows.row(log.branches.at("local:feature/new")), run);
@@ -961,8 +970,9 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
       opened.length = 0;
       vcsOps(log);
       tasks = []; // Branches…'s popup waits for a pick that never comes
-      assert.deepEqual(roots, [], `${from} → /repo/sub, the search not answered yet: a checkout from the Branch tree's menu, Fetch and the VCS Operations popup's write nothing`);
-      assert.deepEqual(opened.map((o) => o.props?.view), [], `${from} → /repo/sub, the search not answered yet: the VCS Operations popup's items open nothing`);
+      commands(log);
+      assert.deepEqual(roots, [], `${from} → /repo/sub, the search not answered yet: a checkout from the Branch tree's menu, Fetch, the VCS Operations popup's and the commands write nothing`);
+      assert.deepEqual(opened.map((o) => o.props?.view), [], `${from} → /repo/sub, the search not answered yet: the VCS Operations popup's items and the commands open nothing`);
     }
     for (const from of ["/b", "/repo"]) {
       for (const root of ["/repo", "/repo/sub"]) {
@@ -987,6 +997,10 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
           tasks = []; // Branches…'s popup waits for a pick that never comes
           assert.deepEqual(opened.map((o) => `${o.props?.view} ${o.props?.root}`).sort(), ["branch-new", "push", "reset-head", "merge", "vcs-popup"].map((v) => `${v} ${root}`).sort(), `found in ${root}: the VCS Operations popup's items open on it`);
           assert.deepEqual(roots.splice(before), [root], `found in ${root}: the VCS Operations popup's Fetch fetches it`);
+          opened.length = 0;
+          commands(log);
+          assert.deepEqual(roots.splice(before), [root, root, root, root, root], `found in ${root}: Fetch (two), checkout, delete and the commit's checkout commands write to it`);
+          assert.deepEqual(dialogsOf("branch-new"), [root, root, root], `found in ${root}: the New Branch commands open on it`);
         }
         assert.deepEqual(roots, root === "/repo" ? ["/repo", "/repo"] : ["/repo/sub"], `${from} → /repo/sub found in ${root}: ${root === "/repo" ? "the checkout picked and Fetch write to /repo" : "the checkout picked from the menu opened on /repo does nothing; Fetch fetches /repo/sub"}`);
       }

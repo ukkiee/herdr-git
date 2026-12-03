@@ -415,8 +415,9 @@ the system language, restart Herdr. git's own messages are shown as git writes t
   outside a repository it searches the first 20,000 files, and submodules aren't in the
   results. The tree shows at most 500 entries per folder and 5,000 in all.
 - **The console's Soft-Wrap counts columns, it doesn't measure**: a monospace font's 0.6
-  em each, a CJK character or emoji two. With a wider terminal font the end of a cut row
-  can be hidden.
+  em each, a CJK character or emoji two. An emoji that is text by default (`❤`, `✔`, `☺`
+  without the picture selector) counts one, so a cut row holding several drawn as
+  pictures can lose its end; so can one in a terminal font wider than 0.6 em.
 
 ### Git operations
 

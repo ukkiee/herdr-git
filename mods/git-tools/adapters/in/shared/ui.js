@@ -975,7 +975,8 @@ export function errorStrip(id, said, t, onDismiss) {
 }
 
 // notify(n, tr): Herdr's notification, its title and body as a screen shows git's words (a
-// URL's credentials hidden, shared-text.js shownNote). tr: the t its words were made in, for
+// URL's credentials hidden, shared-text.js shownNote); a failure prepared already (failure)
+// goes as its shown words. tr: the t its words were made in, for
 // the gap's line: a notification after an await is made outside the screen's speakAs, where
 // words() is English. The mod's screens notify through here: the lint stops an import of
 // Herdr's notify anywhere else.

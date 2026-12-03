@@ -87,7 +87,7 @@ const SAFE = /^[A-Za-z0-9_@%+=:,./-]+$/;
 const quote = (arg) => (SAFE.test(arg) ? arg : `'${arg.replace(/'/g, "'\\''")}'`);
 
 // hideCredentials(text) → `text` with a URL's credentials as "***", in its user part and in
-// its query (SECRET_NAME). In the user part: over ssh (a scheme with an ssh part: ssh,
+// its query (SECRET_PARAM). In the user part: over ssh (a scheme with an ssh part: ssh,
 // git+ssh) only the password, as its user is a login name (ssh://git@… keeps it); over any
 // other scheme the whole user part, as a token often stands as the user (https://tok@…,
 // git+https://tok@…). The user part runs to the last @ before a space, a
@@ -114,14 +114,13 @@ const USER_RUN = /[^\s/"]*/y;
 // for something else (author, keyword) is hidden too. The query starts at the first
 // ? after the user part and runs to the URL's end or to the next "://", where a URL of its own
 // starts. Parameters part at & ; ? and #, so a fragment's are read too, and a value runs to
-// the next of them: a / goes with it, as git adds one to a URL it quotes.
-const SECRET_NAME = /token|secret|passw|pwd|key|signature|credential|auth|^sig$/i;
+// the next of them: a / goes with it, as git adds one to a URL it quotes. One regex finds
+// only those parameters, their value captured: a hook may print a URL on each of thousands
+// of lines, and a regex call costs the app's engine as much as the few characters it reads.
+const SECRET_PARAM = /[&;?#](?:[^&;?#=]*(?:token|secret|passw|pwd|key|signature|credential|auth)[^&;?#=]*|sig)=([^&;?#]+)/gi;
 // A URL's run after its user part: up to a space, a control character (a hook's color code),
 // a quote (git quotes a URL in its words) or an angle bracket. Sticky, as USER_RUN.
 const URL_RUN = /[^\s\p{Cc}"'<>]*/uy;
-// A query's parameters: a name, =, and a value up to the next & ; ? or #.
-const PARAM = /([^&;?#=]*)=([^&;?#]+)/g;
-
 // Each URL with credentials in text hidden, and each one hidden put in edits (hideCredentials).
 // Found from its "://", not by a regex: one that tries a scheme at every letter after a digit
 // reads a long hexadecimal word (a hash, a key) once for each of its letters, and the app's
@@ -165,11 +164,10 @@ function hideIn(text, edits, base, next = 0, ask = 0) {
       URL_RUN.test(text);
       const end = after >= 0 && after < URL_RUN.lastIndex ? after : URL_RUN.lastIndex;
       const query = text.slice(ask, Math.max(ask, end));
-      PARAM.lastIndex = 0;
-      for (let m = PARAM.exec(query); m; m = PARAM.exec(query)) {
-        if (!SECRET_NAME.test(m[1])) continue;
-        const value = ask + m.index + m[1].length + 1;
-        out += `${text.slice(from, value)}***`; from = value + m[2].length; edits?.push([base + value, base + from, 3]);
+      SECRET_PARAM.lastIndex = 0;
+      for (let m = SECRET_PARAM.exec(query); m; m = SECRET_PARAM.exec(query)) {
+        const value = ask + m.index + m[0].length - m[1].length;
+        out += `${text.slice(from, value)}***`; from = value + m[1].length; edits?.push([base + value, base + from, 3]);
       }
     }
     at = after;

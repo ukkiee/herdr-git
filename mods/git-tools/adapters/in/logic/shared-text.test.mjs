@@ -235,6 +235,11 @@ for (const before of ["_", "1", "\x1b7", "\x9b31m", "\x1b[31m"]) {
   assert.deepEqual(shown, { title: "Push failed for https://***@example.com", body: "fatal: https://***@example.com/r.git", level: "error" });
   assert.equal(n.body.includes("SECRET"), true);
   assert.deepEqual(shownNote({ title: "Nothing to update", level: "info" }), { title: "Nothing to update", level: "info" });
+  // A failure prepared already gives its shown words as they are: prepared hid them, and
+  // hiding them again costs a step as much as the first time (a hook's 100,000 units).
+  const failed = prepared("fatal: https://example.invalid/r?private_token=SECRET", false, mark(en));
+  assert.deepEqual(shownNote({ title: "Git failed", body: failed, level: "error" }), { title: "Git failed", body: "fatal: https://example.invalid/r?private_token=***", level: "error" });
+  assert.deepEqual(shownNote({ title: "Git failed", body: { text: "", shown: "taken as https://a:b@example.invalid", inConsole: false } }).body, "taken as https://a:b@example.invalid");
 }
 
 console.log("shared-text: ok");

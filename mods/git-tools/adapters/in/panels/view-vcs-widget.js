@@ -442,7 +442,7 @@ export default class VcsWidgetBlock {
 
   // A dialog's write that failed (ui.js serveRequest): the block has no room for a strip.
   // A notification's title is cut to one line, so git's words go in its body.
-  writeFailed(said) { if (said) notify({ title: this.t("ui.gitFailed"), body: said.shown ?? String(said), level: "error" }, this.t); }
+  writeFailed(said) { if (said) notify({ title: this.t("ui.gitFailed"), body: said, level: "error" }, this.t); }
 
   event(e, cx) { this.widget.event(e, cx); }
 

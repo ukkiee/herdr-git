@@ -43,11 +43,14 @@ export function prepared(text, inConsole, mark) {
 }
 
 // shownNote(n, mark) → Herdr notification `n` with its title and body as shownText shows
-// them (ui.js notify).
+// them (ui.js notify). A failure prepared already (prepared) gives its shown words as they
+// are: hiding them again would cost as much as the first time, in the same task step.
+const noted = (said, mark) => (typeof said === "string" ? shownText(said, mark) : said.shown);
+const notable = (said) => typeof said === "string" || typeof said?.shown === "string";
 export const shownNote = (n, mark) => ({
   ...n,
-  ...(typeof n?.title === "string" ? { title: shownText(n.title, mark) } : {}),
-  ...(typeof n?.body === "string" ? { body: shownText(n.body, mark) } : {}),
+  ...(notable(n?.title) ? { title: noted(n.title, mark) } : {}),
+  ...(notable(n?.body) ? { body: noted(n.body, mark) } : {}),
 });
 
 const isMsg = (msg) => Boolean(msg) && typeof msg === "object" && !Array.isArray(msg);

@@ -181,7 +181,7 @@ mods/git-tools/
 | `adapters/in/tabs` | `view-diff.js`, `view-console.js`, `view-compare-files.js`, `view-compare-branches.js`, `view-revision-tree.js`, `view-history-tab.js`, `view-update-info.js`, `view-icon-sheet.js` | 탭 화면: Diff tab, Git console(Git panel의 탭 블록이기도 하다), 비교 탭, 리비전의 저장소 보기, 기록, Update Info tab, Icon sheet |
 | `adapters/in/dialogs` | 나머지 `view-*.js`(34개) | 대화상자와 팝업. 팝업은 `view-menu.js`, `view-vcs-popup.js`, `view-vcs-ops.js`, `view-go-to-hash.js`, `view-checkout-ref.js` |
 | `adapters/in/shared` | `ui.js`, `serve-actions.js`, `space-tabs.js` | `ui.js`: 저장소 찾기, 행·버튼·체크박스, 보이는 행만 그리는 `WindowedList`, 창과 메뉴 열기, 툴팁(`tip`), Progress bar, 로딩 스켈레톤(`skeleton`), `uiGlyph`·`iconButton`, 쓰기 잠금과 창 요청의 화면 쪽, git-tools 탭의 저장소 기록, 실패 띠의 "콘솔에서 보기". 창이 패널에 요청하는 쓰기의 표(`SERVE_ACTIONS`), 종류마다 하나인 space 탭 |
-| `adapters/in/logic` | `graph.js`, `read-turns.js`, `later.js`, `one-at-a-time.js`, `icon-theme.js`, `icon-theme-data.js`, `files-tree.js`, `editor-language.js`, `conflicts-model.js`, `merge-revisions-model.js`, `log-menus.js`, `log-frame.js`, `log-select.js`, `log-options.js`, `vcs-ops.js`, `ui-icons.js`, `pick-notes.js`, `ui-size.js`, `focus-repo.js`, `let-go.js`, `skeleton.js`, `recent.js`, `popup-press.js`, `hand-over.js`, `diff-colors.js`, `diff-syntax.js`, `facts-cache.js`, `diff-popup.js`, `shared-text.js`, `git-panel.js`, `console-wrap.js` | 화면 쪽 순수 계산과 데이터: 그래프 배치, 되풀이하는 읽기의 차례, 타이머·작업으로 미룬 일과 머문 폴더 판정, 한 번에 하나만 도는 느린 읽기, 아이콘 고르기와 생성한 아이콘 규칙, Files panel의 줄·표시·찾기 순위·키, 미리보기의 구문 색, 두 충돌 창이 보일 것과 켜질 것, Log panel의 메뉴·툴바 표, Log panel이 저장소를 찾는 동안 그릴 칸과 옮김이 보이는 저장소 안인지, 여러 커밋 고르기, 그래프·표시 옵션 값, VCS Operations popup의 항목, UI icon 대응, Cherry-Pick·Revert 결과의 알림, 메뉴 너비·팝업 자리·창이 자리를 채우는지·위젯 블록 폭, 패널이 따를 저장소와 탭 기록, 닫히는 화면이 쥔 데이터 비우기, 로딩 스켈레톤의 행과 조각 자리, 떠난 폴더의 기억(최근 N개)과 Commit list의 첫 묶음, 팝업을 닫은 누름과 여는 누름 가르기, 여는 쪽이 읽은 것을 팝업에 넘기기, Diff tab의 행 색과 구문 색, 커밋 메뉴가 읽은 편집 사실의 기억, Diff popup의 여는 값과 나가는 길, 공유 값에 싣는 실패 글(자격 증명 가림과 4,000자 자르기)과 화면에 보이는 git 글의 자격 증명 가림, Git panel의 꼴과 앞에 있는 탭·여는 길, 콘솔 소프트 랩의 줄 자르기 |
+| `adapters/in/logic` | `graph.js`, `read-turns.js`, `later.js`, `one-at-a-time.js`, `icon-theme.js`, `icon-theme-data.js`, `files-tree.js`, `editor-language.js`, `conflicts-model.js`, `merge-revisions-model.js`, `log-menus.js`, `log-frame.js`, `log-select.js`, `log-options.js`, `vcs-ops.js`, `ui-icons.js`, `pick-notes.js`, `ui-size.js`, `focus-repo.js`, `let-go.js`, `skeleton.js`, `recent.js`, `popup-press.js`, `hand-over.js`, `diff-colors.js`, `diff-syntax.js`, `facts-cache.js`, `diff-popup.js`, `shared-text.js`, `git-panel.js`, `console-wrap.js` | 화면 쪽 순수 계산과 데이터: 그래프 배치, 되풀이하는 읽기의 차례, 타이머·작업으로 미룬 일과 머문 폴더 판정, 한 번에 하나만 도는 느린 읽기, 아이콘 고르기와 생성한 아이콘 규칙, Files panel의 줄·표시·찾기 순위·키, 미리보기의 구문 색, 두 충돌 창이 보일 것과 켜질 것, Log panel의 메뉴·툴바 표, Log panel이 저장소를 찾는 동안 그릴 칸과 옮김이 보이는 저장소 안인지, 여러 커밋 고르기, 그래프·표시 옵션 값, VCS Operations popup의 항목과 Branches…가 쓸 위젯, UI icon 대응, Cherry-Pick·Revert 결과의 알림, 메뉴 너비·팝업 자리·창이 자리를 채우는지·위젯 블록 폭, 패널이 따를 저장소와 탭 기록, 닫히는 화면이 쥔 데이터 비우기, 로딩 스켈레톤의 행과 조각 자리, 떠난 폴더의 기억(최근 N개)과 Commit list의 첫 묶음, 팝업을 닫은 누름과 여는 누름 가르기, 여는 쪽이 읽은 것을 팝업에 넘기기, Diff tab의 행 색과 구문 색, 커밋 메뉴가 읽은 편집 사실의 기억, Diff popup의 여는 값과 나가는 길, 공유 값에 싣는 실패 글(자격 증명 가림과 4,000자 자르기)과 화면에 보이는 git 글의 자격 증명 가림, Git panel의 꼴과 앞에 있는 탭·여는 길, 콘솔 소프트 랩의 줄 자르기 |
 
 저장소 루트에는 레이아웃 변환 `layout.mjs`, 설치 `install.mjs`, 키 `keys.json`, 린트 설정
 `.oxlintrc.json`이 있고, `tools/`에 아이콘 생성기 `gen-icon-theme.mjs`와 검사 스크립트가 있다. 각 모듈의 책임과 함정은 그 파일의 머리 주석에 있다.
@@ -207,7 +207,7 @@ mods/git-tools/
 - **테스트는 모듈 옆에 있다.** `x.test.mjs`는 `x.js`와 같은 폴더다. 여러 파일을 보는 테스트는 그것이 보는
   쪽에 둔다: 패널 소스를 읽거나 돌리는 `commit-move.test.mjs`·`commit-press.test.mjs`·`vcs-widget-start.test.mjs`와
   Log panel을 그려 보는 `log-wait.test.mjs`는 `adapters/in/panels`, Git console을 돌려 보는 `console-view.test.mjs`는
-  `adapters/in/tabs`,
+  `adapters/in/tabs`, Push dialog를 그려 보는 `push-shown.test.mjs`는 `adapters/in/dialogs`,
   화면 전체를 훑는 `failure-fields.test.mjs`·`first-reads.test.mjs`·`screen-fields.test.mjs`·`tab-storage.test.mjs`·`ui-ids.test.mjs`는
   `adapters/in/shared`, `git-operation-*.test.mjs`·`git-rewrite-fixup.test.mjs`는 `core/app`. 설치는
   테스트를 복사하지 않는다(아래 "설치와 레이아웃").
@@ -273,10 +273,11 @@ mods/git-tools/
   사용자의 `log.showSignature`가 켜져 있으면 git이 서명된 커밋의 검증 줄을 `log`·`show`가 낼 글
   앞에 붙여, 정해진 꼴로 읽는 출력이 깨진다.
 - 판단은 git 모듈과 순수 모듈(`core/`, `adapters/in/logic`)에 둔다. 되살릴지, 누구를 걸지, 어떤 아이콘인지, 어느 언어인지를
-  화면이 정하지 않는다. 화면의 모양과 동작에는 자동 테스트가 없기 때문이다(화면 모듈을 돌리는 테스트 셋은
-  정해진 몇 장면만 본다: `log-wait.test.mjs`는 Log panel이 그린 요소와 옮김의 다시 그리기, 뒤에 있을 때의 읽기를,
+  화면이 정하지 않는다. 화면의 모양과 동작에는 자동 테스트가 없기 때문이다(화면 모듈을 돌리는 테스트 넷은
+  정해진 몇 장면만 본다: `log-wait.test.mjs`는 Log panel이 그린 요소와 옮김의 다시 그리기, 뒤에 있을 때의 읽기, Branches…가 연 팝업의 진행 중 항목을,
   `vcs-widget-start.test.mjs`는 앱을 켤 때 VCS widget이 다시 그리기를 청하는지를, `console-view.test.mjs`는
-  Git console의 모두 지우기와 `console-end`를 받는 콘솔을).
+  Git console의 모두 지우기와 `console-end`를 받는 콘솔을, `push-shown.test.mjs`는 Push dialog가 계획의 URL
+  자격 증명을 가려 그리는지를).
 
 ### 사본과 상태
 
@@ -1176,8 +1177,10 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
   가린다(`shownNote`, 린트가 다른 파일의 Herdr `notify` import를 막는다). 생략 줄은 알림을 만든 쪽의 `tr`로
   쓴다: `await` 뒤에는 화면의 `speakAs`가 끝나 있어 `words()`가 영어다. `scrollText` 밖에서 git의 글을
   그리는 몇 곳(Push dialog의 파일 읽기 실패, Log panel 필터의 읽기 실패, Restore·Deleted Branches 목록의
-  읽기 실패)은 받을 때 준비한 값의 `shown`을 그린다. Push dialog의 계획 오류, 버튼 툴팁, 대상 줄은 원격 이름을 설정된
-  그대로 보인다(알려진 한계). 가린 글을 다시 가려도 같으므로, 공유 값으로 온 글은 온 그대로 보인다.
+  읽기 실패)은 받을 때 준비한 값의 `shown`을 그린다. Push dialog는 계획의 원격(추적 브랜치의 원격은 이름 대신
+  URL일 수 있다)과 계획 오류(git의 글일 수 있다)를 계획을 받을 때 한 번 가려 두고(`planShown`), 대상 줄, 계획
+  오류, Push·▾ 툴팁, 아래 안내 줄에 그것을 그린다. 계획 자체는 git이 준 그대로 두어 Push 직전에 다시 읽은
+  계획과 견준다. 가린 글을 다시 가려도 같으므로, 공유 값으로 온 글은 온 그대로 보인다.
 - **받을 때 준비**: 실패의 글은 받는 자리에서 한 번, 보일 값으로 만든다(`ui.js` `failure`·`failureOf`,
   `shared-text.js` `prepared`: `{ text, shown, inConsole }`). 받는 자리는 실행기의 답을 받은 작업,
   `askOwner`의 답, `push-failed`, 대화상자를 대신 실행한 패널의 `writeFailed`다. `shown`은 가리고
@@ -1863,7 +1866,10 @@ Herdr는 mod를 QuickJS로 돌린다. JIT가 없고, 한 호출이 너무 오래
   빼고 접는지, 기다리는 동안 누른
   Collapse All이 그사이의 설정 변경을 지나 첫 트리에 남고 브랜치 폴더까지 접는지, 한 그림이
   `location()`을 패널과 위젯 몫으로 두 번 넘게 읽지 않는지(가짜 `spaces()`를 센다)도 본다. 타이머와
-  작업은 받기만 하고 돌리지 않아 git을 부르지 않는다. 모양과 색은 보지 않는다.
+  작업은 받기만 하고 돌리지 않아 git을 부르지 않는다. 한 장면만 임시 저장소에서 git을 돌린다: 위젯이 다른
+  machine의 같은 경로를 따르는 Log panel에서 Branches…를 열고, 병합 충돌로 멈춘 저장소에서 위젯의 읽기를
+  붙잡아 둔 채 팝업이 보인 Abort를 고르면 그 병합의 확인 창이 뜨는지, 그 고름을 위해 만든 위젯이 읽은 뒤
+  감시를 걸지 않는지 본다. 모양과 색은 보지 않는다.
   잡는 실패: 저장소 없이 그리다 던짐, 부품이 저장소 없이 빈 요소를 돌려 칸이 나중에 생김, 만든 요소를
   트리에 붙이지 않음, 옮긴 폴더에 떠난 저장소의 커밋이 남음, 옮긴 뒤 찾기 전에 저장소가 남아 쓰기가
   떠난 저장소로 감, 흐린 필터가 키나 누름을 받음, 기다리는 동안 저장소에 기대는 단추가 클릭을 받음,
@@ -1872,7 +1878,17 @@ Herdr는 mod를 QuickJS로 돌린다. JIT가 없고, 한 호출이 너무 오래
   넘침, ⋯ 팝업이 안쪽 팝업을 누르는 순간 닫히거나 ⋯ 안의 `x`를 누르는 순간 함께 닫힘, ⋯가 누르지
   않았는데 열린 채 돌아옴, 좁은 창에서 ⋯ 팝업 끝이 잘림, 위젯 옆에서 들어가는 단추가 접힘, 기다리는
   동안 접은 것이 설정 변경이나 첫 트리에서 풀림, zoom에서 패널 폭이 틀림, `frame`이 `location()`을
-  읽어 큰 창에서 `render`가 끊김.
+  읽어 큰 창에서 `render`가 끊김, Branches… 팝업의 Abort·Continue·Skip이 위젯이 읽기 전이라 아무 일 없이
+  닫힘, Branches…를 열 때마다 멈추지 않는 감시가 쌓임.
+- **가짜 Herdr 모듈로 그려 보는 Push dialog.** `push-shown.test.mjs`는 Log panel 테스트처럼 가짜 모듈을
+  넣되 `exec`는 진짜로 두어, 추적 브랜치의 원격이 비밀번호 든 URL인 임시 저장소에서 Push dialog가 계획을
+  읽게 하고(영어·한국어) 그린다. git의 글이 URL을 담은 계획 오류도 넣어 본다. Push할 수 있는 계획(원격이
+  그 URL)도 그 저장소의 커밋으로 만들어 넣고, 추적하지 않는 브랜치로, git push가 도는 동안으로도 그린다. 그린
+  요소의 글과 툴팁 어디에도 비밀번호가 없고 호스트는 보이는지, ▾ 메뉴의 Force Push 툴팁이 될 글도 그런지,
+  켜진 Push 툴팁(`pushTo`)과 아래 안내(`willTrack`, `pushingTo`)가 가린 URL로 그려지는지, 계획은 URL을 받은
+  그대로 두는지 본다. git은 호출자의 git 설정과 저장소 지정 환경 변수(`git rev-parse --local-env-vars`의
+  `GIT_DIR`, `GIT_INDEX_FILE` 등)를 빼고 돌려, 훅 안에서 돌려도 임시 저장소에만 쓴다. 잡는 실패: 대상 줄·계획
+  오류·버튼 툴팁·안내 줄 가운데 한 곳이 원문을 그림, 가리려고 계획 값을 바꿔 Push 직전의 견주기가 어긋남.
 - **앱에서 눈으로만 볼 수 있는 것.** 그려진 모양과 색, 클릭·키·창의 동작, 창과 패널 사이의 요청,
   원격 space, 큰 저장소의 체감 속도, 한국어 문장이 자연스러운지. 이것들에는 자동 테스트가 없어서
   바꿀 때마다 사람이 다시 본다. 확인 절차는 RECIPE의 "Done when"에 있다.
@@ -1882,7 +1898,7 @@ Herdr는 mod를 QuickJS로 돌린다. JIT가 없고, 한 호출이 너무 오래
 `docs.test.mjs`)를 이 스크립트를 돌린 런타임으로 하나씩 돌려 모두 exit 0이고, `herdr-app check
 mods/git-tools`가 통과한다(그 명령이 없으면 skip으로 적는다). `bun run check`는 그 앞에 린트
 (`bun run lint`)를 돌린다. 테스트는 node 내장 모듈(`node:assert/strict` 등)만 쓰므로 bun과 node 어느
-쪽으로도 돈다. `log-wait.test.mjs`와 `console-view.test.mjs`만 bun의 모듈 플러그인을 써서 node에서는 `skip: …`을 찍고 건너뛴다. CI는 린트와 전체 검사를 bun으로 돌린 뒤, 설치 쪽 테스트(`layout.test.mjs`,
+쪽으로도 돈다. `log-wait.test.mjs`, `console-view.test.mjs`, `push-shown.test.mjs`만 bun의 모듈 플러그인을 써서 node에서는 `skip: …`을 찍고 건너뛴다. CI는 린트와 전체 검사를 bun으로 돌린 뒤, 설치 쪽 테스트(`layout.test.mjs`,
 `install.test.mjs`)를 node로 한 번 더 돌린다. 사용자는 bun 없이 node로 설치하기 때문이다.
 
 **느린 엔진의 예산:** `icon-theme.test.mjs`가 테스트를 돌린 런타임과 상관없이 JIT를 끈 node

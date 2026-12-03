@@ -13,7 +13,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, theme, layout, openOverlay, closeOverlay } from "herdr";
 import { MOD, answerMenu, logPanelShown, openCommitPanel, showLogPanel, showConsole, serveRequest, uiGlyph, darkLook } from "../shared/ui.js";
-import { vcsOpsItems, numberedPick, takesVcsOps, commitPanelShown } from "../logic/vcs-ops.js";
+import { vcsOpsItems, numberedPick, takesVcsOps, commitPanelShown, branchesWidget } from "../logic/vcs-ops.js";
 import { makeGit } from "../../out/git.js";
 import { fetchAll } from "../../../core/app/git-branch.js";
 import { remoteFailure } from "../../../core/app/git-remote.js";
@@ -82,17 +82,19 @@ export const VCS_ACTIONS = {
 };
 
 // Branches…: the VCS widget's popup on the panel's repository. The Log panel's own widget
-// when it follows that repository; otherwise one made for this pick, which reads the
-// branches itself while the popup opens (its picks run in this panel's copy). That one
-// starts from the operation the Commit panel has read, until its own read answers, so the
-// popup's in-progress items stand from the start.
+// when it follows that repository on the same machine (vcs-ops.js branchesWidget);
+// otherwise one made for this pick, which reads the branches itself while the popup opens
+// (its picks run in this panel's copy) and watches nothing, since nothing would stop the
+// watch. That one starts from the operation the Commit panel has read, until its own read
+// answers, so the popup's in-progress items stand from the start; picked, they run on the
+// operation the popup showed (view-vcs-popup.js POPUP_ACTIONS).
 function openBranches(panel, cx, how) {
   const r = repoOf(panel);
   if (!r) return;
-  let w = panel.widget?.repo?.root === r.root ? panel.widget : null;
+  let w = branchesWidget(panel.widget, r);
   if (!w) {
     w = new VcsWidget();
-    w.init(panel, { who: WHO[how.kind] });
+    w.init(panel, { who: WHO[how.kind], once: true });
     w.refresh(cx);
     w.repo = r;
     w.op = panel.operation?.() ?? null;

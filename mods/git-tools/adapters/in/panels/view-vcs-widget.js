@@ -40,6 +40,7 @@ import { readOperation, continueOperation, abortOperation, skipOperation, operat
 import { checkout, deleteBranch, readFavorites } from "../../../core/app/git-branch.js";
 import { pressSpot, widgetBlockWidth, widgetWidth } from "../logic/ui-size.js";
 import { openConflicts, openConflictsIfStopped } from "../dialogs/view-conflicts.js";
+import { sameRepo } from "../../out/lock.js";
 import { location, watchSettled, uiGlyph, iconButton, darkLook, skeleton, broadcast, openCommitPanel, openMenu, takeWrite, releaseWrite, writeBlock, readBlocked, sentence, notify } from "../shared/ui.js";
 import { openPush, servePush } from "../dialogs/view-push.js";
 import { openBranchNew, openBranchDelete, serveBranch } from "../dialogs/view-branch-new.js";
@@ -60,9 +61,12 @@ const stop = (_e, cx) => cx.stop_propagation();
 export class VcsWidget {
   // who: the host as the person knows it, a message key ("ui.logPanel"), for a dialog's
   // "didn't answer" sentences.
-  init(host, { who } = {}) {
+  // once: the widget reads once and never watches the repository, for one made to open
+  // its popup for a single pick (view-vcs-ops.js openBranches), which nothing stops.
+  init(host, { who, once = false } = {}) {
     this.host = host;
     this.who = who;
+    this.once = once;
     this.repo = null; // { git, root, on } once the followed folder is a repository
     this.heads = null; // readHeads' result
     this.prefs = null; // the favorite branches read with it, for the popup's order
@@ -178,7 +182,7 @@ export class VcsWidget {
   // (`this.watching`): another folder or repository stops it (unwatch), which cancels its
   // pending call at once. The reads write nothing there (git-port.js READ).
   watch(repo, cx) {
-    if (repo.on || this.watching === repo) return;
+    if (this.once || repo.on || this.watching === repo) return;
     this.unwatch();
     this.watching = repo;
     const live = () => this.watching === repo && this.repo === repo;
@@ -250,8 +254,10 @@ export class VcsWidget {
     else if (r.outcome === "empty") notify({ title: r.operation?.kind === "revert" ? t("ops.emptyRevertTitle") : t("ops.emptyTitle"), body: t("ops.emptyBody"), level: "info" }, t);
   }
 
-  abort(cx) {
-    const host = this.host, kind = this.op?.kind;
+  // op: the operation to act on; the popup's in-progress items pass the one the popup
+  // showed, ≫ and ■ the widget's own.
+  abort(cx, op = this.op) {
+    const host = this.host, kind = op?.kind;
     if (!kind || !this.repo) return;
     cx.spawn(async (cx) => {
       if (!(await askAbort(host.bus, kind, host.lang))) return;
@@ -262,15 +268,14 @@ export class VcsWidget {
 
   // ≫ and the popup's Continue: the Conflicts dialog while a file is in conflict, else
   // go on with what is staged and the operation's own message.
-  goOn(cx) {
-    const op = this.op;
+  goOn(cx, op = this.op) {
     if (!op?.kind || !this.repo) return;
     if (op.conflicts.length) { this.openConflicts(); return; }
     this.write({ key: "ops.continuing" }, (repo) => continueOperation(repo.git, repo.root), cx);
   }
 
-  skip(cx) {
-    if (!this.op?.canSkip) return;
+  skip(cx, op = this.op) {
+    if (!op?.canSkip) return;
     this.write({ key: "ops.skipping" }, (repo) => skipOperation(repo.git, repo.root), cx);
   }
 
@@ -336,7 +341,8 @@ export class VcsWidget {
       const kept = this.heads?.ok && this.heads.local ? { heads: this.heads, prefs: this.prefs } : null;
       try { pick = await openVcsPopup(host.bus, { root: repo.root, on: repo.on, lang: host.lang, at, side: host.popupSide?.(), op: this.op, kept }); }
       finally { this.presses.closed(shown); }
-      if (!pick) return;
+      // The pick is about the repository the popup showed: none once the widget follows another.
+      if (!pick || !sameRepo(this.repo, repo)) return;
       // A branch menu's item comes with its branch; the popup's own actions with the pick.
       if (popupHandles(pick.id)) POPUP_ACTIONS[pick.id](this, pick.target ?? pick, cx);
       cx.notify();

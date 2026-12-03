@@ -7,9 +7,11 @@
 // what a folder left keeps, how Collapse All holds while the panel looks, how often a
 // frame reads where it is, and how a panel behind the Git console takes up what came
 // meanwhile. Nothing is read: the timers and tasks it asks for run only when a check calls
-// them.
+// them. Branches… from the panel is the one scene that runs git, in a repository of its own.
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -70,6 +72,8 @@ let SETTINGS = {}; // what herdr's settings() gives: a test sets the zoom
 let looked = 0; // calls to herdr's spaces(): each location() reads it
 let LAYOUT = null; // what herdr's layout() gives: a check sets the Git panel
 let SPACES = []; // what herdr's spaces() gives: a check sets the shown space's folder
+// What herdr's exec, watchFolder and openOverlay do: a check that runs git sets them.
+let EXEC = never, WATCH = never, OVERLAY = () => {};
 const FAKES = {
   "gpui-kit": { div: element, svg: element, image: element, list: element, View: class {} },
   "gpui-base": {
@@ -80,9 +84,9 @@ const FAKES = {
     theme: () => new Proxy({}, { get: () => "#808080" }),
     props: () => ({ view: "log" }), settings: () => SETTINGS, shared: () => null,
     spaces: () => { looked++; return SPACES; }, panes: () => [], focused: () => null, layout: () => LAYOUT,
-    exec: never, run: never, readTextFile: never, writeTextFile: never, appHome: never, home: never,
-    pickFolder: never, watchFolder: never, notify: () => {}, setShared: () => {},
-    openOverlay: () => {}, closeOverlay: () => {}, nextCommand: () => null,
+    exec: (...a) => EXEC(...a), run: never, readTextFile: never, writeTextFile: never, appHome: never, home: never,
+    pickFolder: never, watchFolder: (...a) => WATCH(...a), notify: () => {}, setShared: () => {},
+    openOverlay: (...a) => OVERLAY(...a), closeOverlay: () => {}, nextCommand: () => null,
   },
 };
 
@@ -636,6 +640,96 @@ for (const [name, kept] of [["main", 4], ["feature/a-branch-name-much-wider-than
   assert.deepEqual(behind, hidden, "behind the console the panel does what it does hidden");
   assert.ok(hidden.searched >= 1, "a move held DWELL ms is read in both: the repository search starts");
   assert.equal(hidden.context, JSON.stringify(["/c", null]), "and the move is taken up");
+}
+
+// Branches… (VCS Operations popup) from a Log panel on /repo of this computer whose toolbar's
+// VCS widget still follows /repo on another machine: a widget made for the pick opens the
+// popup. The popup's in-progress items run on the operation the popup showed, though that
+// widget's own read hasn't answered yet; and the widget reads once and never watches the
+// repository, since nothing keeps it to stop a watch. git runs here, held until the popup's
+// pick is in, in a repository stopped on a merge conflict.
+{
+  // The person's own git config and a caller's repository (GIT_DIR, GIT_INDEX_FILE, …) stay out.
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+  for (const name of execFileSync("git", ["rev-parse", "--local-env-vars"], { encoding: "utf8" }).split("\n").filter(Boolean)) delete env[name];
+  const git = (cwd, ...args) => spawnSync("git", args, { cwd, env, encoding: "utf8" });
+  const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject) => {
+    execFile(cmd, args, { cwd, env }, (err, stdout, stderr) => {
+      if (err && typeof err.code !== "number") return reject(err);
+      resolve({ code: err ? err.code : 0, stdout, stderr });
+    });
+  });
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "git-tools-log-branches-")));
+  const repo = join(base, "repo");
+  try {
+    git(base, "init", "-q", "-b", "main", repo);
+    git(repo, "config", "user.email", "t@t");
+    git(repo, "config", "user.name", "Test Person");
+    writeFileSync(join(repo, "a.txt"), "1\n");
+    git(repo, "add", "-A");
+    git(repo, "commit", "-q", "-m", "first");
+    git(repo, "checkout", "-q", "-b", "side");
+    writeFileSync(join(repo, "a.txt"), "side\n");
+    git(repo, "commit", "-q", "-am", "side");
+    git(repo, "checkout", "-q", "main");
+    writeFileSync(join(repo, "a.txt"), "main\n");
+    git(repo, "commit", "-q", "-am", "main");
+    assert.notEqual(git(repo, "merge", "-q", "side").status, 0, "the merge stops on a conflict");
+
+    let release;
+    const gate = new Promise((go) => { release = go; });
+    let ran = 0;
+    EXEC = async (cmd, args, options) => { await gate; ran++; return realExec(cmd, args, options); };
+    const watched = [], opened = [];
+    WATCH = (dir) => { watched.push(dir); return never(); };
+    OVERLAY = (o) => { opened.push(o); };
+    const waits = new Map();
+    const bus = { id: "log-1", wait: (key) => new Promise((go) => waits.set(key, go)), answer: (key, value) => waits.get(key)?.(value) };
+    let tasks = [];
+    const run = new Proxy({}, { get: (_t, k) => (k === "spawn" ? (fn) => { tasks.push(fn(run)); return ANY; } : k === "timer" ? TIMER : k === "notify" ? () => {} : k === "then" ? undefined : ANY) });
+    // A watch's task never ends (WATCH never answers): each round waits for the tasks a while.
+    const settle = async () => {
+      for (let round = 0; round < 20 && tasks.length; round++) {
+        const now = tasks;
+        tasks = [];
+        await Promise.race([Promise.all(now), new Promise((go) => setTimeout(go, 500))]);
+      }
+    };
+
+    const { makeGit } = await import("../../out/git.js");
+    const { VCS_ACTIONS } = await import("../dialogs/view-vcs-ops.js");
+    const { default: Popup } = await import("../dialogs/view-vcs-popup.js");
+    const log = panel({ view: "log", folder: repo });
+    log.bus = bus;
+    log.repo = { git: makeGit((...a) => EXEC(...a), null), root: repo, on: null, folder: repo };
+    log.widget.repo = { root: repo, on: "vps" };
+    VCS_ACTIONS.branches.run(log, run, { kind: "log" });
+    const shown = opened.find((o) => o.props?.view === "vcs-popup")?.props;
+    assert.deepEqual([shown?.root, shown?.on], [repo, null], "the popup is on this computer's repository");
+
+    // The popup's own read answered first: a merge, a.txt in conflict. Abort is picked.
+    const popup = new Popup();
+    popup.bus = bus; popup.wait = () => () => {}; popup.lang = "en"; popup.t = translator("en");
+    popup.init({ ...shown, overlay: "o" }, run);
+    popup.op = { ok: true, kind: "merge", canSkip: false, conflicts: ["a.txt"] };
+    const abort = popup.rows().find((r) => r.id === "ops.abort");
+    assert.ok(abort, "the popup shows Abort for the merge");
+    popup.activate(abort, run);
+    await new Promise((go) => setTimeout(go, 0));
+    const asked = opened.find((o) => o.props?.mode === "abort")?.props;
+    assert.equal(asked?.kind, "merge", "Abort asks about the merge the popup showed, before the widget's own read answers");
+    assert.equal(ran, 0, "the widget's read was still held");
+    bus.answer(asked.key, null); // Cancel: nothing is aborted
+
+    release();
+    await settle();
+    assert.ok(ran > 0, "the widget's read ran");
+    assert.deepEqual(watched, [], "the widget made for the pick reads once and watches nothing");
+    assert.notEqual(git(repo, "rev-parse", "-q", "--verify", "MERGE_HEAD").status, 1, "the merge is still in progress");
+  } finally {
+    EXEC = never; WATCH = never; OVERLAY = () => {};
+    rmSync(base, { recursive: true, force: true });
+  }
 }
 
 console.log("log-wait: ok");

@@ -44,10 +44,14 @@ Herdr의 레이아웃 갤러리에서 받으면 이 저장소의 `layouts/git-to
 
 - **레이아웃이 모든 OS에서 같습니다.** `cloned_from`에 적힌 Herdr 버전의 `main` 레이아웃으로
   만든 것입니다.
-- **Git 버튼이 없습니다.** VCS widget은 Log panel 툴바에 있고, Log panel은 `cmd-shift-g`나
+- **Git 버튼이 없습니다.** VCS widget은 Log panel 툴바에 있고, Git panel은 `cmd-shift-g`나
   Commit panel 툴바로 보입니다.
 - **키가 더해지지 않습니다.** 이 저장소 `keys.json` 파일의 `layout:git-tools` 절을 내
   `keys.json`에 더하세요.
+- **다시 받아도 가진 것을 바꾸지 않습니다.** Herdr는 내 `git-tools` 레이아웃과 mod를 두고 새것을
+  다른 이름으로 옆에 둡니다. Git panel 전에 받은 것은 Log panel만 있고 Git 콘솔은 space 탭으로
+  열립니다. Git panel을 쓰려면 `node install.mjs`를 실행하거나, 내 `layouts/git-tools.json`과
+  `mods/git-tools/`를 이 저장소의 것으로 바꾸세요.
 
 나중에 `node install.mjs`를 실행하면 내 `main`으로 레이아웃을 다시 만듭니다.
 
@@ -56,7 +60,7 @@ Herdr의 레이아웃 갤러리에서 받으면 이 저장소의 `layouts/git-to
 | 키 | 하는 일 |
 |---|---|
 | `cmd-k` | Commit panel을 열고, 키 입력을 그 목록으로 보냅니다 |
-| `cmd-shift-g` | Log panel을 보이거나 숨깁니다 |
+| `cmd-shift-g` | Git panel을 보이거나 숨깁니다 |
 | `cmd-shift-v` | VCS 작업 팝업을 엽니다(Commit panel이나 Log panel이 보일 때) |
 
 세 키는 `git-tools` 레이아웃에서만 동작합니다. 이미 다른 기능에 쓰는 키는 건드리지
@@ -114,7 +118,10 @@ git update-ref -d refs/git-tools/deleted-branches
   - 경로의 일부로 파일을 찾는 찾기 칸이 있고, 파일을 누르면 읽기 전용 미리보기가 보입니다.
   - 줄을 우클릭하면 **경로 복사**, **상대 경로 복사**가 있고, 바뀐 파일에는 **Diff 표시**,
     macOS에서 이 컴퓨터의 space이면 **Finder에서 보기**도 있습니다.
-- **Log panel**(작업 영역 아래. Changes 옆의 Git 버튼, `cmd-shift-g`)
+- **Git panel**(작업 영역 아래. Changes 옆의 Git 버튼, `cmd-shift-g`): **로그** 탭과 **콘솔** 탭,
+  숨기기. 뒤에 있는 탭은 보던 자리 그대로이고, 콘솔이 앞에 있는 동안 로그 탭은 패널을 숨겼을
+  때처럼 주기 확인을 멈춥니다.
+- **Log panel**(Git panel의 로그 탭)
   - Branch tree: 현재 브랜치, 즐겨찾기, 이름순으로 놓습니다. 체크아웃, 새 브랜치, 병합,
     리베이스, 업데이트, 이름 변경, 비교, 삭제, 삭제된 브랜치, 페치, 즐겨찾기, 내 브랜치 표시.
   - 그래프와 함께 보는 모든 커밋. 글자나 해시로 찾기, Branch / User / Date / Path 필터, 그래프
@@ -211,8 +218,11 @@ git update-ref -d refs/git-tools/deleted-branches
   보입니다.
 - **새 워크트리**: 브랜치에서 만들어 새 space로 엽니다.
 - **Git 콘솔**: git-tools가 실행한, 저장소를 바꿀 수 있는 git 명령과 그 출력(긴 출력은 앞과 끝)을
-  날마다 날짜 줄 아래에 보이는 탭입니다. URL 안의 비밀번호와 토큰은 `***`로 가립니다. 콘솔에 그
-  실패가 있는 오류 띠에는 콘솔에서 보기가 있습니다.
+  날마다 날짜 줄 아래에 보이는 Git panel의 콘솔 탭입니다(다른 레이아웃에서는 space 탭). URL 안의
+  비밀번호와 토큰은 `***`로 가립니다. 콘솔에 그 실패가 있는 오류 띠에는 콘솔에서 보기가 있습니다.
+  모두 지우기는 그 콘솔에서만 비웁니다: 기록은 다른 콘솔을 위해 남고, Git 콘솔이나 콘솔에서 보기로 연
+  콘솔에는 다시 모두 보입니다. 예전 판이 연 콘솔 탭에서는 재시작 뒤 모두 지우기가 꺼져 있을 수 있습니다:
+  탭을 닫고 Git 콘솔을 다시 여세요.
 
 ### 롤백과 브랜치 삭제 되살리기
 
@@ -337,7 +347,8 @@ git update-ref -d refs/git-tools/deleted-branches
   빠집니다.** Herdr는 포커스된 pane의 터미널에서 브랜치를 읽는데, 이 pane들에는 터미널이
   없습니다. VCS 위젯은 그 화면이 보이는 저장소의 브랜치를 계속 보여 줍니다.
 - **메뉴 막대 메뉴가 없습니다.** Git 메뉴는 VCS 작업 팝업(`cmd-shift-v`)이고, **Commit panel이나
-  Log panel이 보일 때만 열립니다**.
+  Log panel이 보일 때만 열립니다**. Git panel에서 콘솔이 앞이고 Commit panel이 없으면 로그 탭을
+  고르거나 Commit panel을 연 뒤 씁니다.
 - **알림에는 버튼을 하나까지만** 달 수 있어서, 편집을 위해 멈춘 리베이스 알림은 계속·중단 버튼
   대신 어디서 이어 갈지(VCS 위젯이나 Commit panel)를 알려 줍니다.
 - **F2는 Herdr가 먼저 받습니다**(탭 이름 바꾸기). Branch tree는 받지 못하니, 브랜치 이름은
@@ -416,7 +427,7 @@ git update-ref -d refs/git-tools/deleted-branches
 - **다른 머신의 space에서는 파일을 감시하지 못합니다.** 작업 파일의 diff는 화면에 보이는
   동안 10초마다 다시 읽습니다.
 - **Git 버튼은 macOS에만 있습니다.** Windows와 Linux에서는 `cmd-shift-g`나 Commit panel의
-  **Git 로그** 버튼으로 Log panel을 열고, VCS 위젯은 그 툴바 왼쪽 끝에 있습니다.
+  **Git 로그** 버튼으로 Git panel을 열고, VCS 위젯은 Log panel 툴바 왼쪽 끝에 있습니다.
 - **화면 언어는 영어와 한국어뿐**이고, 시스템 설정으로만 정해집니다.
 - **실제 기기로 확인하지 못한 것**: Windows(언어 판정, 그곳에서의 Files panel 폴더 목록과
   찾기, git 동작의 화면), Linux, 영어 macOS.

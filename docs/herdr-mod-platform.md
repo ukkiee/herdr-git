@@ -30,6 +30,18 @@
 - **mod pane에는 폴더와 브랜치가 없다.** `panes()`의 mod pane에는 `pane`, `mod`, `tab`, `title`, `name`, `focused`, `zoomed`만 있고, mod pane이 자기 폴더를 알릴 명령이나 props도 없다(`tab.new`의 `folder`는 터미널 탭에만 쓰인다). [문서] `spaces()`의 `branch`는 그 space의 보이는 탭에서 포커스된 pane(없으면 첫 pane)의 터미널에서만 읽는다. `pane.split {mod}`는 새 pane에 포커스를 주고, `tab.new {mod}`는 mod pane 하나뿐인 탭을 보인다. [소스] 그래서 옆에 둔 Diff pane에 포커스가 있거나 git-tools 탭이 보이는 동안 `branch`가 `null`이고, Herdr 기본 상태 바(`workspace-status`)는 브랜치를 빼고 그린다. Herdr 기본 mod로 연 탭에서도 같았다. [실험: herdr-app 0.1.18, macOS]
 - space의 마지막 탭을 닫으면 space가 닫힌다고 보고, 탭을 바꿔 열 때는 새 탭을 먼저 열고 옛 탭을 닫는다. [미확인]
 - `space.new {folder, machine, name}`으로 mod가 다른 머신의 폴더에도 새 space를 연다. [문서]
+- **stack의 `header`는 구조체다**: `{content, height, position?, reveal?}`. 문자열 `"tabs"`는 `expected struct Header`로 거절된다. `{"content": "tabs"}`는 자식의 차례 번호("1", "2")만 그리고 노드의 `title`은 쓰지 않는다. [실험: herdr-app 0.1.18, macOS]
+- **mod header는 사본 하나다.** stack 크기 안에 stack 폭으로 그려지고, props는 레이아웃에 적은 것뿐이다(앞에 있는 자식 같은 값은 오지 않아 `layout()`으로 읽는다). stack을 숨기면 함께 숨는다. [실험]
+- `layout()`은 stack의 `active`와 `header`를 준다. `hidden: false`는 키가 없다. 알 수 없는 노드 필드(`"zzz": 1`)는 거절되지 않고, `title` 같은 필드는 `layout()`에 그대로 실려 온다. [실험]
+- mod가 부른 `layout.select`는 다음 그리기의 `layout()`에 보인다. 같은 호출 안에서 다시 읽으면 옛 값이다. [실험]
+- **저장된 상태는 노드 id로 붙는다.** `layouts/.state/<이름>.json`의 크기·숨김은 id로 기억돼, 같은 id의 블록을 stack으로 바꿔도 `size`·`hidden`이 이어진다. mod가 부른 `layout.show`·`resize`·`toggle`도 같이 저장되고, 파일의 값과 같아지면 그 항목이 빠진다. [실험]
+- **레이아웃 파일의 거절은 앱 홈의 `layout.error`에 남는다.** 내용은 `layouts/<이름>.json was not applied: <이유>` 한 줄이고, `herdr-app status`의 `errors`가 이 파일을 그대로 싣는다. `layouts/<이름>.error`는 생기지 않는다. 레이아웃이 적용되면 Herdr가 지운다. 레이아웃은 `layout.switch` 안에서 읽으므로 명령이 돌아올 때 이미 적혀 있고, 명령 자체는 `ok: true`다. [실험: herdr-app 0.1.18] [소스: 0.1.4부터 같은 파일·같은 문구]
+- **적용된 레이아웃에도 같은 꼴의 줄이 생긴다: look 문제.** 전환은 레이아웃을 읽은 다음 look(사람의 `settings.json`과 그것이 고른 테마)을 검사하고, 잘못된 것이 있으면 `; `로 이어 같은 `layouts/<이름>.json was not applied: …`로 쓴다. 레이아웃은 이미 적용된 뒤다. 꼴은 여섯 가지다: `theme "<이름>" is not one of …`, `themes/<이름>.json: …`, `colors.<키>: "<값>" is not #rrggbb or #rrggbbaa`, `minimum_contrast … is outside 1..21`, `font_weight… … is outside 100..900`, `font_size … is outside 6..72`. 깨진 테마 파일의 줄에는 serde의 `at line N column M` 꼬리가 붙어, 그 꼬리로는 레이아웃 거절과 가를 수 없다. 같은 전환에 레이아웃 거절과 look 문제가 함께 있으면 look 줄이 거절을 덮어쓴다. 설정을 고쳐도 줄은 다음 전환까지 남는다. 검사하는 look은 레이아웃 자신의 look(루트의 `theme`, `colors`, `font_size` 등)을 사람의 설정 위에 얹은 것이라, 레이아웃의 값도 같은 줄을 만든다. 값은 Rust의 `{:?}`로 인용된다(안의 `"`는 `\"`). [실험: herdr-app 0.1.18, `colors` 값으로 재현, 설정을 되돌린 뒤에도 남고 `layout.switch`로 사라짐] [소스: 0.1.18 `window.rs` `switch_layout`·`apply_look`, `settings.rs` `problems`·`Settings::compose`]
+- stack `header`의 `{"content": {"mod", "props"}}`(mod header)는 공개 태그 가운데 가장 옛 0.1.4부터 같은 꼴로 받고 그린다. [소스]
+- **레이아웃 파일을 다시 쓴 직후 시작한 사본의 `init`에서 `layout()`이 바로 전 트리일 수 있다.** 판단은 `init`에서 읽어 두지 않고 쓸 때마다 읽는다. [실험]
+- macOS 화면이 잠겨 있어도 창은 새로 그려지고 `herdr-app shot`이 새 그림을 준다. [실험]
+- **stack의 뒤 자식이 앞으로 와도 그 사본의 그리기가 그것을 알아채지 못했다.** Log panel이 render에서 `layout()`으로 앞에 왔는지 보고 밀린 읽기를 하게 두었더니, `layout.select`로 앞으로 온 뒤 읽기는 다음 10초 타이머 때에야 돌았다(세 번 재어 7~12초 안에 읽기 없음, 또는 10초 뒤). render가 불리지 않는 것인지, 불릴 때 `layout()`이 아직 옛 값인지는 [미확인]. 그래서 뒤에 있는 사본은 밀린 것이 있을 때 타이머로 `layout()`을 본다. [실험: herdr-app 0.1.18, macOS]
+- 사본 여럿이 함께 시작하는 동안 `cx.timer.after`가 예정보다 0.4~2.8초 늦게 불렸다. 화면 잠금 탓인지는 가르지 않았다. [관측]
 
 ## UI 부품
 

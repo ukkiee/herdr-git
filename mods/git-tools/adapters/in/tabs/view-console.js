@@ -1,53 +1,51 @@
-// Git console tab: every git command git-tools ran that may write (git.js records them,
+// Git console: every git command git-tools ran that may write (git.js records them,
 // app-files.js keeps them), oldest first: the time, repository, machine and command
 // line, then what git printed (a long output's start and end, with a row saying how much
 // of its middle was left out), then the exit code when it failed. A row with the day
 // (Today, Yesterday or the date) goes before each day's first command: the time alone
 // reads as today's. It is one row as high as the others, so the list's fixed row height
-// and the way to the end stay as they are. A space tab, one per space (openConsole):
+// and the way to the end stay as they are.
+// Two places show it (ui.js showConsole). In the git-tools layout it is the Git panel's
+// Console tab, a layout block (layout.mjs, props.panel). In other layouts it is a space
+// tab, one per space:
 //   herdr-app do tab.new '{"name":"Console","mod":"git-tools","props":{"view":"console"}}'
+// A tool strip on its left: Scroll to End, and Clear All, which hides the lines read so far
+// on this copy only (git-console.js afterClear): the log stays, since every console reads it.
+// Git Console and View in Console (ui.js showConsole) bring the whole log back on the console
+// they bring forward.
 // The log is read again when a copy says it grew (the bus's "console" event), or when
 // this copy missed events.
 
 import { div } from "gpui-kit";
-import { theme, settings, spaces, panes, run } from "herdr";
-import { panelFrame, toolbar, spacer, button, notice, skeleton, skeletonSize, WindowedList, MOD, CONSOLE_END, omittedText, readFailure, reworded } from "../shared/ui.js";
+import { h_flex, v_flex } from "gpui-base";
+import { theme, settings, panes } from "herdr";
+import { panelFrame, iconButton, notice, skeleton, skeletonSize, WindowedList, CONSOLE_END, activeSpaceId, omittedText, readFailure, reworded } from "../shared/ui.js";
 import { readConsole, CONSOLE_EVENT } from "../../out/app-files.js";
-import { consoleRows } from "../../out/git-console.js";
-import { en, ko } from "../../../core/i18n/messages-console.js";
+import { consoleRows, afterClear } from "../../out/git-console.js";
 import { formatDay } from "../../../core/i18n/i18n.js";
 import { spawnOrUndo } from "../logic/later.js";
+import { consoleEndFor } from "../logic/git-panel.js";
+import { TOOLS_WIDTH } from "../panels/log-branches.js";
 
-const VIEW = "console";
 const ROW_H = 20;
-// The tab's name in either language: how openConsole finds a console tab, since a tab
-// doesn't tell which screen its pane shows.
-const NAMES = new Set([en["console.title"], ko["console.title"]]);
 
 const pad2 = (n) => String(n).padStart(2, "0");
 const clock = (ms) => { const d = new Date(ms); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`; };
 const repoName = (root) => String(root ?? "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || String(root ?? "");
 
-// openConsole(t): shows the shown space's console tab, or opens one. One console per space:
-// a tab named Console | 콘솔 whose only pane is a git-tools screen counts as it.
-export function openConsole(t) {
-  const space = spaces().find((s) => s.active);
-  const ours = new Set(panes().filter((p) => p.mod === MOD).map((p) => p.tab));
-  const found = space?.tabs?.find((tab) => tab.panes === 1 && ours.has(tab.id) && NAMES.has(tab.name));
-  if (found) run("tab.select", { id: found.id });
-  else run("tab.new", { name: t("console.title"), mod: MOD, props: { view: VIEW } });
-}
-
 export default class Console {
-  init(_props, cx) {
+  init(props, cx) {
+    this.inPanel = Boolean(props?.panel);
     this.list = new WindowedList("console-list", { rowHeight: ROW_H });
     this.rows = [];
     this.loaded = false;
     this.error = null;
+    this.lastId = null; // the id of the log's last record in the last read
+    this.clearedAfter = null; // Clear All: what lastId was then; only records added later show
     this.load(cx);
   }
 
-  // The language changed (main.js): a failure the tab worded is worded again (ui.js reworded).
+  // The language changed (main.js): a failure the console worded is worded again (ui.js reworded).
   spoke() { this.error = reworded(this.error, this.t); }
 
   // The newest line is in view: new lines keep it so. Scrolled up, the view stays put.
@@ -61,8 +59,11 @@ export default class Console {
       this.loading = false;
       const follow = this.atEnd() || this.toEndNext;
       this.toEndNext = false;
-      if (r.ok) { this.rows = consoleRows(r.entries); this.error = null; }
-      else this.error = readFailure(this.t, { msg: { key: "console.readFailed", args: { err: r.err } } });
+      if (r.ok) {
+        this.lastId = r.entries.at(-1)?.id ?? null;
+        this.rows = consoleRows(afterClear(r.entries, this.clearedAfter));
+        this.error = null;
+      } else this.error = readFailure(this.t, { msg: { key: "console.readFailed", args: { err: r.err } } });
       this.loaded = true;
       if (follow) this.list.scrollTo(this.rows.length, this.rows.length);
       if (this.again) { this.again = false; this.load(cx); }
@@ -73,12 +74,42 @@ export default class Console {
   event(e, cx) {
     // A "changed" without a root stands for events that went unseen: one may be ours.
     if (e.type === CONSOLE_EVENT || (e.type === "changed" && !e.root)) this.load(cx);
-    // View in Console (ui.js errorStrip) brought this tab forward: the end, freshly read.
-    if (e.type === CONSOLE_END) { this.toEndNext = true; this.load(cx); }
+    // Git Console or View in Console (ui.js showConsole) brought this console forward: the
+    // whole log, freshly read, at its end. A tab's console that doesn't know its tab only goes
+    // to its end. Another console's is left alone.
+    const end = e.type === CONSOLE_END ? consoleEndFor(e, { panel: this.inPanel, tab: this.tab(), space: activeSpaceId() }) : null;
+    if (end) {
+      if (end === "own") this.clearedAfter = null;
+      this.toEndNext = true;
+      this.load(cx);
+    }
+  }
+
+  // The tab this console's pane is in, or null: the Git panel's block has none, and a tab's
+  // screen knows its pane once main.js has found it (claimTab).
+  tab() {
+    if (this.inPanel || !this.tabPane) return null;
+    return panes().find((p) => p.pane === this.tabPane)?.tab ?? null;
   }
 
   toEnd(cx) {
     this.list.scrollTo(this.rows.length, this.rows.length);
+    cx.notify();
+  }
+
+  // Whether Clear All can be used: with lines, and, in a space tab, once the console knows
+  // its pane (main.js claimTab), so its tab. One that doesn't (opened by an older version,
+  // its pane not given by Herdr after a restart) can't tell a console-end is for it
+  // (git-panel.js consoleEndFor): cleared, it would never show a failure again. Closed and
+  // opened again by Git Console it knows it.
+  clearable() { return this.rows.length > 0 && (this.inPanel || this.tabPane != null); }
+
+  // Clear All: the lines read so far go from this copy; what is recorded later shows.
+  clear(cx) {
+    if (this.lastId === null || !this.clearable()) return;
+    this.clearedAfter = this.lastId;
+    this.rows = [];
+    this.list.scrollTo(0, 0);
     cx.notify();
   }
 
@@ -102,15 +133,26 @@ export default class Console {
     return line.pl(26).text_color(t.dim).child(div().min_w(0).truncate().child(r.text || " "));
   }
 
+  // The vertical strip, as the Log panel's Branch tree has (log-branches.js tools).
+  tools(t) {
+    return v_flex().id("console-tools").flex_none().w(TOOLS_WIDTH).h_full().py(5).gap(2).items_center().border_r(1).border_color(t.border)
+      .child(iconButton("console-end", "scroll-end", t, { title: this.t("console.toEnd"), disabled: !this.rows.length || this.atEnd(), onClick: (_e, cx) => this.toEnd(cx) }))
+      .child(iconButton("console-clear", "clear", t, { title: this.t(this.rows.length && !this.clearable() ? "console.clearReopen" : "console.clear"), disabled: !this.clearable(), onClick: (_e, cx) => this.clear(cx) }));
+  }
+
   render() {
     const t = theme(), now = new Date();
     const body = !this.loaded ? skeleton(t, undefined, this.listSize ??= skeletonSize("console-wait"))
       : this.error ? notice(this.error, t)
-      : !this.rows.length ? notice(this.t("console.empty"), t)
+      : !this.rows.length ? notice(this.t(this.clearedAfter === null ? "console.empty" : "console.cleared"), t)
       : div().flex_1().min_h(0).w_full().font_family(settings().font_family ?? "JetBrains Mono").text_size(12)
         .child(this.list.render(this.rows.length, (i) => this.drawRow(this.rows[i], i, t, now), t));
-    const bar = toolbar(t).child(div().pl(4).text_color(t.dim).child(this.t("console.title"))).child(spacer())
-      .child(button("console-end", this.t("console.toEnd"), t, { disabled: !this.rows.length || this.atEnd(), onClick: (_e, cx) => this.toEnd(cx) }));
-    return panelFrame("console", t).child(bar).child(body);
+    const card = panelFrame("console", t)
+      .child(h_flex().id("console-body").flex_1().min_h(0).w_full().items_start()
+        .child(this.tools(t))
+        .child(v_flex().flex_1().min_w(0).h_full().min_h(0).child(body)));
+    // In the Git panel the layout pads the block left and right only: the gap to the status
+    // bar is this one, as under the Log panel (view-log.js render). A tab is padded by its pane.
+    return this.inPanel ? div().id("console-root").size_full().min_h(0).pb(8).child(card) : card;
   }
 }

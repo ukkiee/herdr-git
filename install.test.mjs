@@ -7,7 +7,7 @@ import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { install, mergeKeys, addKeys } from "./install.mjs";
+import { install, mergeKeys, addKeys, lookProblem } from "./install.mjs";
 import { LOG_ID } from "./layout.mjs";
 
 const tmp = realpathSync(mkdtempSync(`${tmpdir()}/git-tools-install-`));
@@ -58,11 +58,18 @@ const setup = ({ mainLayout = main(), keys = { global: { "cmd-q": "app.quit" } }
 const INSTALLED = ["adapters/herdr.js", "core/git.js", "icons/x.svg", "main.js", "mod.json"];
 
 // A stand-in for herdr-app: answers status, check and the two layout commands as Herdr does
-// and records each call with how its output was to be shown.
-const fakeHerdr = (home, { running = true, check = 0, refuse = null } = {}) => {
+// and records each call with how its output was to be shown. refuse: why layout.switch
+// doesn't apply the layout, said as Herdr says it, in status's errors and (unless
+// errorFile is false) in the app home's layout.error. errors: status's errors before that.
+// readable: false makes reading status fail.
+const fakeHerdr = (home, { running = true, check = 0, refuse = null, errorFile = true, errors = [], readable = true } = {}) => {
   const calls = [];
+  let refused = null;
   const herdr = (args, output) => {
     calls.push(`${args.join(" ")} [${output}]`);
+    if (args[0] === "status" && output === "read") {
+      return readable ? { code: 0, out: JSON.stringify({ layout: "git-tools", overlays: [], errors: [...errors, ...(refused ? [refused] : [])] }) } : { code: 1, out: "" };
+    }
     if (args[0] === "status") return running ? 0 : 1;
     if (args[0] === "check") return check;
     if (args[1] === "layout.clone") {
@@ -71,7 +78,10 @@ const fakeHerdr = (home, { running = true, check = 0, refuse = null } = {}) => {
       return 0;
     }
     if (args[1] === "layout.switch") {
-      if (refuse) fs.writeFileSync(`${home}/layouts/git-tools.error`, refuse);
+      if (refuse) {
+        refused = `layouts/git-tools.json was not applied: ${refuse}`;
+        if (errorFile) fs.writeFileSync(`${home}/layout.error`, refused);
+      }
       return 0;
     }
     return 2;
@@ -103,6 +113,7 @@ const snapshot = (dir) => Object.fromEntries(names(dir).map((n) => [n, fs.readFi
     `check ${paths.mod} [shown]`,
     'do layout.clone {"name":"main","as":"git-tools"} [errors]',
     'do layout.switch {"name":"git-tools"} [errors]',
+    "status [read]",
   ]);
   assert.deepEqual(names(paths.mod), INSTALLED, "the mod without its tests, subfolders included");
   assert.deepEqual(r.out, [
@@ -124,7 +135,7 @@ const snapshot = (dir) => Object.fromEntries(names(dir).map((n) => [n, fs.readFi
   const again = fakeHerdr(paths.home);
   const r2 = run(paths, again.herdr);
   assert.equal(r2.code, 0);
-  assert.deepEqual(again.calls, ["status [quiet]", `check ${paths.mod} [shown]`, 'do layout.switch {"name":"git-tools"} [errors]']);
+  assert.deepEqual(again.calls, ["status [quiet]", `check ${paths.mod} [shown]`, 'do layout.switch {"name":"git-tools"} [errors]', "status [read]"]);
   assert.deepEqual(r2.out, [
     "0 files updated, 5 already the same.",
     "Layout git-tools is shown. cmd-shift-l switches layouts; Herdr's main is unchanged.",
@@ -341,11 +352,69 @@ if (caseInsensitive) {
 {
   const paths = setup();
   const keysBefore = fs.readFileSync(`${paths.home}/keys.json`, "utf8");
-  const { herdr } = fakeHerdr(paths.home, { refuse: "node `git-log`: unknown field\n" });
+  const { herdr } = fakeHerdr(paths.home, { refuse: "unknown variant `deck`, expected one of `row`, `column`, `stack`, `block` at line 9 column 21\n" });
   const r = run(paths, herdr);
   assert.equal(r.code, 1);
-  assert.deepEqual(r.out.slice(1), ["Herdr refused the new layout:", "node `git-log`: unknown field"]);
+  assert.deepEqual(r.out.slice(1), ["Herdr refused the new layout:", "unknown variant `deck`, expected one of `row`, `column`, `stack`, `block` at line 9 column 21"]);
   assert.equal(fs.readFileSync(`${paths.home}/keys.json`, "utf8"), keysBefore);
+}
+
+// The refusal said in status only (no layout.error), or in layout.error only (status not
+// read): either one stops the install.
+for (const [what, options] of [["status", { errorFile: false }], ["layout.error", { readable: false }]]) {
+  const paths = setup();
+  const { herdr } = fakeHerdr(paths.home, { refuse: "invalid type: string \"top\", expected struct Header at line 9 column 14\n", ...options });
+  const r = run(paths, herdr);
+  assert.equal(r.code, 1, `refused, said in ${what} only`);
+  assert.deepEqual(r.out.slice(1), ["Herdr refused the new layout:", "invalid type: string \"top\", expected struct Header at line 9 column 14"], `refused, said in ${what} only`);
+}
+
+// Herdr's note on the look settings, written in the same form after the layout applied, is a
+// warning: the install goes on and adds the keys.
+{
+  const paths = setup();
+  const reason = 'colors.accent: "#000; #fff" is not #rrggbb or #rrggbbaa; font_size 5 is outside 6..72';
+  const r = run(paths, fakeHerdr(paths.home, { refuse: `${reason}\n` }).herdr);
+  assert.equal(r.code, 0, r.out.join("\n"));
+  assert.equal(r.out[1], "Layout git-tools is shown. cmd-shift-l switches layouts; Herdr's main is unchanged.");
+  assert.deepEqual(r.err, [
+    "Herdr says a look setting is wrong (this install adds none):",
+    reason,
+    "Look in Herdr's settings.json and the theme it names, and in the look settings of layouts/main.json (theme, colors, font_size…), which this layout copies.",
+    "Fix it there. Until then that note would also hide a refusal of this layout: if the Git panel doesn't show, run this again once it's fixed.",
+  ]);
+  assert.equal(JSON.parse(fs.readFileSync(`${paths.home}/keys.json`, "utf8"))["layout:git-tools"]["cmd-shift-g"], "layout.toggle:git-log");
+}
+
+// What a look note is made of: Herdr's look problems only. A broken theme file's part ends
+// in serde's tail as a refusal does; a part of any other form keeps the whole a refusal.
+for (const [reason, look] of [
+  ["font_size 100 is outside 6..72", true],
+  ["font_weight_bold 950 is outside 100..900", true],
+  ["minimum_contrast 0 is outside 1..21", true],
+  ['colors.k-check: "nothex" is not #rrggbb or #rrggbbaa', true],
+  // A value is quoted as Rust's {:?} writes it: "; " inside the quotes is the value's.
+  ['colors.accent: "#000; #fff" is not #rrggbb or #rrggbbaa', true],
+  ['colors.accent: "a\\"; b" is not #rrggbb or #rrggbbaa; font_size 5 is outside 6..72', true],
+  ['colors.accent: "a; b" is not #rrggbb or #rrggbbaa; expected value at line 1 column 1', false],
+  ['colors.accent: "a; b is not #rrggbb or #rrggbbaa', false],
+  ['theme "gone" is not one of light, dark and there is no themes/gone.json; themes/mine.json: expected value at line 1 column 1', true],
+  ["expected value at line 1 column 1", false],
+  ["missing field `type` at line 4 column 3", false],
+  ["font_size 5 is outside 6..72; unknown field `x` at line 3 column 5", false],
+  ["", false],
+]) {
+  assert.equal(lookProblem(reason), look, reason);
+}
+
+// Another layout's refusal, in status and left in layout.error, isn't this install's.
+{
+  const paths = setup();
+  const other = "layouts/win98.json was not applied: unknown field\n";
+  fs.writeFileSync(`${paths.home}/layout.error`, other);
+  const r = run(paths, fakeHerdr(paths.home, { errors: [other, "mod zz: reloading failed"] }).herdr);
+  assert.equal(r.code, 0, r.out.join("\n"));
+  assert.equal(r.out[1], "Layout git-tools is shown. cmd-shift-l switches layouts; Herdr's main is unchanged.");
 }
 
 // ---- keys

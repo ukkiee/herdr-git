@@ -10,12 +10,16 @@ Herdr 데스크톱 앱 안에서 변경을 커밋하고 기록을 살펴보는 G
 작업 트리의 변경을 골라 커밋하는 사이드 패널. 우상단 Changes 버튼이 연다.
 _Avoid_: Changes 창, 변경 창, 커밋 뷰
 
+**Git panel**:
+작업 영역 아래에서 Log panel과 Git console을 탭 두 개로 두는 자리. 머리의 탭 줄로 둘 가운데 하나를 앞에 내고, Git button이 통째로 보이고 숨긴다.
+_Avoid_: 하단 창, 아래 패널, Log 창(Log panel과 헷갈림)
+
 **Log panel**:
-브랜치와 커밋 기록을 보여 주는 하단 패널.
+브랜치와 커밋 기록을 보여 주는 패널. Git panel이 있는 레이아웃에서는 그 첫 탭이다.
 _Avoid_: Git 창, 히스토리, 로그 뷰
 
 **Git button**:
-탭 바의 Changes 버튼 오른쪽에서 Log panel을 보이고 숨기는 버튼. Commit panel 툴바의 Git Log 버튼과는 다른 것이다.
+탭 바의 Changes 버튼 오른쪽에서 Git panel을 보이고 숨기는 버튼. Commit panel 툴바의 Git Log 버튼과는 다른 것이다.
 _Avoid_: 로그 버튼, Git 탭
 
 **Files panel**:
@@ -67,7 +71,7 @@ Commit panel 머리에서 커밋 탭과 나란히 있는 탭. Stash 목록을 �
 _Avoid_: 스태시 창, 스태시 목록 창
 
 **Git console**:
-이 mod가 실행한 git 명령과 그 출력을 보여 주는 space의 탭.
+이 mod가 실행한 git 명령과 그 출력을 보여 주는 화면. Git panel이 있는 레이아웃에서는 Git panel의 탭, 다른 레이아웃에서는 space의 탭이다.
 _Avoid_: 출력 창, 로그(Log panel과 헷갈림)
 
 **Smart dialog**:
@@ -222,4 +226,4 @@ _Avoid_: 툴바 아이콘
 ### 배치
 
 **git-tools layout**:
-Herdr의 `main` 레이아웃을 복제해 Commit panel, Files panel, Log panel, Git button 자리를 넣은 레이아웃.
+Herdr의 `main` 레이아웃을 복제해 Commit panel, Files panel, Git panel, Git button 자리를 넣은 레이아웃.

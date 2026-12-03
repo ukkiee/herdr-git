@@ -117,17 +117,63 @@ function installPlace(fs, mod, source) {
 }
 
 // herdrApp(spawnSync) → herdr(args, output) → exit code: runs `herdr-app <args>`.
-//   output "quiet" shows nothing, "errors" only its stderr, "shown" all of it.
+//   output "quiet" shows nothing, "errors" only its stderr, "shown" all of it, and "read"
+//   shows its stderr and gives { code, out } instead, out being what it printed.
 //   A herdr-app that can't be started counts as failing (127, as a shell has it).
 export const herdrApp = (spawnSync) => (args, output) => {
-  const stdio = output === "quiet" ? "ignore" : output === "errors" ? ["ignore", "ignore", "inherit"] : "inherit";
-  const r = spawnSync("herdr-app", args, { stdio });
-  if (r.error) {
-    if (output !== "quiet") console.error(`Cannot run herdr-app: ${r.error.message}`);
-    return 127;
-  }
-  return r.status ?? 1;
+  const read = output === "read";
+  const stdio = output === "quiet" ? "ignore" : output === "errors" ? ["ignore", "ignore", "inherit"] : read ? ["ignore", "pipe", "inherit"] : "inherit";
+  const r = spawnSync("herdr-app", args, { stdio, encoding: "utf8" });
+  if (r.error && output !== "quiet") console.error(`Cannot run herdr-app: ${r.error.message}`);
+  const code = r.error ? 127 : r.status ?? 1;
+  return read ? { code, out: r.stdout ?? "" } : code;
 };
+
+// layoutRefusal({ fs, herdr, home }) → why Herdr didn't apply layouts/git-tools.json, or null.
+//   Herdr loads the layout during layout.switch. When it can't, it says
+//   "layouts/git-tools.json was not applied: <why>" among `herdr-app status`'s errors, from
+//   the app home's layout.error, which it removes once a layout applies. Both are read:
+//   status is the documented place, the file answers when status can't be read. A line
+//   about another layout is left alone: it was there before.
+export function layoutRefusal({ fs, herdr, home }) {
+  const said = `layouts/${MOD}.json was not applied: `;
+  let errors = [];
+  const status = herdr(["status"], "read");
+  if (status.code === 0) {
+    try { errors = JSON.parse(status.out).errors ?? []; } catch { errors = []; }
+  }
+  try { errors = [...errors, fs.readFileSync(`${home}/layout.error`, "utf8")]; } catch { /* none: nothing refused */ }
+  const line = errors.map((e) => String(e).replace(/\n$/, "")).find((e) => e.startsWith(said));
+  return line === undefined ? null : line.slice(said.length);
+}
+
+// lookProblem(reason) → whether a "was not applied" reason is Herdr's note on the look
+//   settings rather than a refusal of the layout. A switch reads the layout, then checks the
+//   look (the person's settings.json and the theme it names) and writes what is wrong there
+//   in the same form, the problems joined by "; ", over the layout's own line: the layout is
+//   applied. Only a reason whose every part has one of those forms is a look note. A form
+//   this doesn't know stays a refusal, so the install stops rather than claim a layout that
+//   didn't apply. serde's "at line N column M" tail can't tell them apart: a broken theme
+//   file's part ends with it too.
+const LOOK = /^(theme "|themes\/|colors\.|minimum_contrast |font_weight(_bold)? |font_size )/;
+export const lookProblem = (reason) => lookParts(reason)?.every((part) => LOOK.test(part)) ?? false;
+
+// lookParts(reason) → the parts Herdr joined with "; ", or null when a quote isn't closed.
+//   Herdr quotes a value as Rust's {:?} writes it (\" for a quote in it), so a "; " inside
+//   quotes is the value's: colors.accent: "#000; #fff" is one part.
+export function lookParts(reason) {
+  const parts = [];
+  let at = 0, quoted = false;
+  for (let i = 0; i < reason.length; i++) {
+    const c = reason[i];
+    if (quoted) { if (c === "\\") i++; else if (c === '"') quoted = false; }
+    else if (c === '"') quoted = true;
+    else if (reason.startsWith("; ", i)) { parts.push(reason.slice(at, i)); at = i + 2; i++; }
+  }
+  if (quoted) return null;
+  parts.push(reason.slice(at));
+  return parts;
+}
 
 // install({ fs, herdr, here, home, button, log, warn }) → exit code
 //   here: this repository's folder. home: the Herdr app's home. herdr: `herdrApp` or a
@@ -190,13 +236,20 @@ export function install({ fs, herdr, here, home, button, log = console.log, warn
   }
   const switched = herdr(["do", "layout.switch", JSON.stringify({ name: MOD })], "errors");
   if (switched !== 0) return switched;
-  const refused = `${home}/layouts/${MOD}.error`;
-  if (isFile(refused)) {
+  const refused = layoutRefusal({ fs, herdr, home });
+  if (refused !== null && !lookProblem(refused)) {
     log("Herdr refused the new layout:");
-    log(fs.readFileSync(refused, "utf8").replace(/\n$/, ""));
+    log(refused);
     return 1;
   }
   log("Layout git-tools is shown. cmd-shift-l switches layouts; Herdr's main is unchanged.");
+  if (refused !== null) {
+    warn("Herdr says a look setting is wrong (this install adds none):");
+    warn(refused);
+    // A layout's own look wins over the person's, and this one is built from main's.
+    warn("Look in Herdr's settings.json and the theme it names, and in the look settings of layouts/main.json (theme, colors, font_size…), which this layout copies.");
+    warn("Fix it there. Until then that note would also hide a refusal of this layout: if the Git panel doesn't show, run this again once it's fixed.");
+  }
 
   // keys.json holds every key, the defaults included, so it's only ever added to.
   const keys = `${home}/keys.json`;

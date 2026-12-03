@@ -47,6 +47,7 @@ import BranchNew from "./adapters/in/dialogs/view-branch-new.js";
 import Menu from "./adapters/in/dialogs/view-menu.js";
 import IconSheet from "./adapters/in/tabs/view-icon-sheet.js";
 import LogButton from "./adapters/in/panels/view-log-button.js";
+import PanelTabs from "./adapters/in/panels/view-panel-tabs.js";
 import DeletedBranches from "./adapters/in/dialogs/view-deleted-branches.js";
 import Files from "./adapters/in/panels/view-files.js";
 import { recordWith } from "./adapters/out/git.js";
@@ -98,8 +99,9 @@ const ASK_AGAIN = [1000, 3000, 10000];
 // The screen table: props.view → the screen's class.
 export const VIEWS = {
   "commit": Commit, // Commit panel: the `changes` block of the git-tools layout
-  "log": Log, // Log panel: the `git-log` block of the git-tools layout
+  "log": Log, // Log panel: the Log tab of the git-tools layout's Git panel (the `git-log` stack)
   "log-button": LogButton, // Git button: the `git-log-button` block right of the tab bar
+  "panel-tabs": PanelTabs, // Git panel tab line: the header of the `git-log` stack
   "diff": Diff, // a file's diff: Diff popup (openOverlay, the default), a pane beside (pane.split) or a Diff tab (tab.new), each { mod, props }
   "push": Push, // Push dialog
   "rollback": Rollback, // Rollback dialog
@@ -109,7 +111,7 @@ export const VIEWS = {
   "icon-sheet": IconSheet, // every Icon theme icon, for checking: tab.new { mod, props } only
   "deleted-branches": DeletedBranches, // Deleted Branches dialog
   "files": Files, // Files panel: the `files` block of the git-tools layout
-  "console": Console, // Git console tab: tab.new { mod, props } (view-console.js openConsole)
+  "console": Console, // Git console: the Git panel's Console tab (props.panel), else a space tab (ui.js showConsole)
   "compare-files": CompareFiles, // working tree, local and version compare tabs (space-tabs.js)
   "compare-diff": FileDiff, // one file between two revisions: opens as "diff" does
   "compare-file": FileView, // one file read only: tab.new { mod, props }
@@ -168,7 +170,7 @@ export default class GitTools extends View {
     this.turning = oneTimer();
     this.claiming = oneTimer();
     // Made here, per copy: the modules may be shared by every copy (ui.js).
-    this.events = subscribe();
+    this.events = subscribe(p.view === "log" && !isTabScreen(p));
     this.locks = lockSide(this.events.id);
     this.screen = new (VIEWS[p.view] ?? (p.view === undefined && p.overlay ? OpenCommitPanel : Unknown))();
     this.screen.bus = this.events;
@@ -275,7 +277,11 @@ export default class GitTools extends View {
   // In a timer: the shared value can't be set from inside render.
   claimTab(cx) {
     if (!isTabScreen(this.props)) return;
-    this.claiming.after(cx, 0, () => { this.tabPane = claimTab(this.props) ?? this.tabPane; });
+    this.claiming.after(cx, 0, () => {
+      this.tabPane = claimTab(this.props) ?? this.tabPane;
+      // The screen may ask which tab it is in (view-console.js).
+      this.screen.tabPane = this.tabPane;
+    });
   }
 
   async close(cx) {

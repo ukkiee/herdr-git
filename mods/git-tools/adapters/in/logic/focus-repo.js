@@ -123,7 +123,8 @@ export function noteOpened(record, { before = [], after = [], props = {} } = {})
   return { added, record: rememberTab(record, noted, { root: props?.root, on: props?.on ?? null, claim: props?.claim }, after) };
 }
 
-// The screens only ever opened as a tab of their own that have no repository.
+// The screens opened as a tab of their own that have no repository. The Git console is also
+// a layout block, the Git panel's (layout.mjs): its props say so (props.panel).
 const TAB_ONLY = new Set(["console", "icon-sheet"]);
 
 // The repository a tab's screen stands for: props.root, or the folder a Commit panel or
@@ -131,11 +132,13 @@ const TAB_ONLY = new Set(["console", "icon-sheet"]);
 const tabRoot = (p) => str(p?.root) ?? str(p?.folder);
 
 // isTabScreen(props) → whether a copy with these props is a tab's screen (or a pane's, as a
-// tab's screen split beside a terminal): no dialog, menu or Diff popup (props.overlay), and
-// either of a repository (a root or a chosen folder) or a tab-only screen. Layout blocks
-// (the panels) have none of these.
+// tab's screen split beside a terminal): no dialog, menu or Diff popup (props.overlay), no
+// layout block (props.panel), and either of a repository (a root or a chosen folder) or a
+// tab-only screen. The other layout blocks (the panels) have none of these. A block taken
+// for a tab would look for its pane on every draw, and could record a lone git-tools pane
+// that has the focus as its own.
 export function isTabScreen(p) {
-  return Boolean(p && !p.overlay && (tabRoot(p) || TAB_ONLY.has(p.view)));
+  return Boolean(p && !p.overlay && !p.panel && (tabRoot(p) || TAB_ONLY.has(p.view)));
 }
 
 // registerTab(record, { props, focused, panes }) → { pane, record } for a copy that is a

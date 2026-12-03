@@ -11,8 +11,8 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, theme, layout, run, openOverlay, closeOverlay } from "herdr";
-import { MOD, LOG_NODE, answerMenu, logPanelShown, openCommitPanel, serveRequest, uiGlyph, darkLook } from "../shared/ui.js";
+import { exec, theme, layout, openOverlay, closeOverlay } from "herdr";
+import { MOD, answerMenu, logPanelShown, openCommitPanel, showLogPanel, showConsole, serveRequest, uiGlyph, darkLook } from "../shared/ui.js";
 import { vcsOpsItems, numberedPick, takesVcsOps, commitPanelShown } from "../logic/vcs-ops.js";
 import { makeGit } from "../../out/git.js";
 import { fetchAll } from "../../../core/app/git-branch.js";
@@ -21,7 +21,6 @@ import { openPush } from "./view-push.js";
 import { openBranchNew } from "./view-branch-new.js";
 import { newTagAtHead } from "./view-tag.js";
 import { openResetHead } from "./view-reset-head.js";
-import { openConsole } from "../tabs/view-console.js";
 import { openStash } from "./view-stash.js";
 import { openUnstash } from "./view-unstash.js";
 import { listStashes } from "../../../core/app/git-stash.js";
@@ -57,7 +56,7 @@ export const VCS_ACTIONS = {
   "newTag": { run: (panel, cx, how) => newTagAtHead(panel, repoOf(panel), cx, WHO[how.kind]) },
   "resetHead": { run: (panel, _cx, how) => { const r = repoOf(panel); if (r) openResetHead({ root: r.root, on: r.on ?? null, owner: panel.bus.id, who: WHO[how.kind], lang: panel.lang }); } },
   "newWorktree": { run: (panel, _cx, how) => openNewWorktree(panel, repoOf(panel), null, WHO[how.kind]) },
-  "showLog": { run: () => run("layout.show", { id: LOG_NODE }) },
+  "showLog": { run: () => showLogPanel() },
   "stash": { run: (panel, _cx, how) => { const r = repoOf(panel); if (r) openStash({ root: r.root, on: r.on ?? null, owner: panel.bus.id, lang: panel.lang, who: WHO[how.kind] }); } },
   // The Unstash dialog is for one stash: the newest. Off while there is none.
   "unstash": {
@@ -70,7 +69,7 @@ export const VCS_ACTIONS = {
   },
   // The Commit panel's Rollback with nothing selected: every changed file, checked.
   "rollback": { by: ["commit"], run: (panel) => panel.rollback(null) },
-  "console": { run: (panel) => openConsole(panel.t) },
+  "console": { run: (panel) => showConsole(panel.t) },
   "updateProject": { run: (panel, cx, how) => startUpdateProject(panel, repoOf(panel), WHO[how.kind], cx) },
   "pull": { run: (panel, _cx, how) => { const r = repoOf(panel); if (r) openPull({ root: r.root, on: r.on ?? null, owner: panel.bus.id, lang: panel.lang, who: WHO[how.kind] }); } },
   "merge": { run: (panel, _cx, how) => { const r = repoOf(panel); if (r) openMerge({ root: r.root, on: r.on ?? null, owner: panel.bus.id, who: WHO[how.kind], lang: panel.lang }); } },

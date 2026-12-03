@@ -1,9 +1,9 @@
 # git-tools
 
 Git tools inside the Herdr desktop app, in a layout called `git-tools`: a Commit panel
-and a Files panel in the side panel, a Log panel with the branches and a colored commit
-graph under the work area, a VCS widget that shows the branch, and dialogs, popup menus
-and tabs for the rest of git.
+and a Files panel in the side panel, a Git panel under the work area with two tabs, a Log
+panel with the branches and a colored commit graph and the Git console, a VCS widget that
+shows the branch, and dialogs, popup menus and tabs for the rest of git.
 
 ![git-tools](preview.png)
 
@@ -20,10 +20,11 @@ are blocks of that layout, and every other screen opens from them.
 The tab bar's Changes button opens a **Commit panel**: the changed files as a checkbox
 tree, a message box, Commit and Commit and Push…, and while Amend is on the files of the
 last commit. The Files button opens a **Files panel**: the focused folder as a tree with
-git marks, a search box and a read-only preview. Under the work area a **Log panel**
-shows the branches, every commit with a colored graph, and the selected commit's files
-and message; a **Git button** beside the Changes button shows and hides it (without one, a button in the
-Commit panel's toolbar does). Diffs open
+git marks, a search box and a read-only preview. Under the work area a **Git panel** has
+two tabs: the **Log panel** shows the branches, every commit with a colored graph, and the
+selected commit's files and message, and the **Git console** the git commands git-tools
+ran that may write; a **Git button** beside the Changes button shows and hides the panel
+(without one, a button in the Commit panel's toolbar does). Diffs open
 as tabs; Push, Rollback, Restore, New Branch and Deleted Branches are dialogs;
 right-click opens small popup menus. A rollback is recorded first and can be restored,
 staging included; a deleted branch is recorded first and can be restored from a notice
@@ -33,7 +34,8 @@ the Git button (without one, at the left of the Log panel's toolbar) shows the b
 cherry-pick, revert, reset, history edits, tags, remotes and worktrees run from the
 menus, toolbars and dialogs; conflicts open the Conflicts and Merge Revisions dialogs,
 and local changes in the way open the Smart dialog. Comparisons, the repository at a
-revision, history, Update Info and the Git console open as space tabs. Files and folders
+revision, history and Update Info open as space tabs, and so does the Git console in a
+layout without the Git panel. Files and folders
 show Atom Material Icons, and buttons and menus their UI icons. The words are Korean
 when the computer's first preferred language is Korean, English otherwise. Spaces on
 another machine run git there.
@@ -90,7 +92,7 @@ The right side panel, in place of Herdr's own Changes. A card: 10px corners, 1px
   (`restore`, a bent arrow pointing right; off only outside a repository), Show Diff
   (`diff`, only with a file selected), View Options (`eye`, lit while grouped by directory), Expand All
   (`expand-all`), Collapse All (`collapse-all`); then on the right Git Log
-  (`panel-bottom`, lit while the Log panel shows; absent in a layout without the Log panel,
+  (`panel-bottom`, lit while the Git panel shows; absent in a layout without the Git panel,
   and where the tab bar's Git button stands, which does the same).
   Disabled buttons are `dim` at half opacity; a lit one has the `selected` background.
 - **File list**, the rest of the height. Two groups, **Changes** and **Unversioned
@@ -228,16 +230,44 @@ it, drawn as a continuation of it: `chrome` background, the 1px `border` line un
 no line between the two. In it, 10px from the right edge, one button drawn like the tab
 bar's own Files and Changes buttons: 26px tall, 8px side padding, 6px corners, the
 `branch-item` icon at 14px, a 5px gap, `Git` at 12px. `muted` on `chrome`; `foreground`
-on `selected` while the Log panel shows; `hover` under the pointer. Tooltip `Git Log`.
+on `selected` while the Git panel shows; `hover` under the pointer. Tooltip `Git Log`.
 It stands 13px from the Changes button (the tab bar's own 10px right padding and 3px);
 Files and Changes are 3px apart. Dragging the block around the button moves the window,
 as dragging the tab bar does.
 
+### Git panel
+
+A stack under the tab bar, the work area and the side panel, above the status bar, 8px
+in from both sides, with two tabs: the Log panel, in front at first, and the Git console.
+320px tall at first, hidden at first. The Git button shows and hides it whole, with the
+tab in front as it was. Its header, 28px, is the tab line: `Git` semibold, then `Log`
+and `Console` at 12.5px with 10px side padding (the tab in front `foreground`,
+semibold, a 2px `accent` line under it; the other `muted`, `foreground` under the
+pointer), and at the right Hide (`x`, 22px, tooltip `Hide`), which hides the panel.
+A press on a tab brings it to the front at once: the screen behind stays as it was (the
+Log panel's columns and place in its list, the console's scroll). Each tab is 8px above
+the status bar.
+
+In a `git-tools` layout written before the Git panel (see Layout below) the Log panel is
+the block itself: no tab line, its own Hide, and the Git console opens as a space tab.
+
+**Git console** (the `Console` tab, or a space tab `Console`): the same card as the
+Commit panel. On its left a vertical toolbar like the Branch tree's (30px, line on its
+right): Scroll to End (`scroll-end`, off at the end or with no lines) and Clear All
+(`clear`, off with no lines, and in a space tab `Console` that doesn't know its tab: one an
+older version opened, after a restart in which Herdr didn't give its pane; its tooltip
+then says `Clear All: close this tab and open Git Console again to use it`, since such a
+console can't tell View in Console picked it). Clear All hides the lines read so far on that console
+only, by the log's order (the records added after the last one read show, whenever their
+command started): the log file stays, so other consoles still show them, and so does this
+console once it starts again (a layout switch, Herdr restarted) or once Git Console or View
+in Console brings it forward, which shows the whole log at its end. Cleared, it says
+`Cleared. Commands run from now on show here.` until a command is recorded. Its rows are
+described under Space tabs below.
+
 ### Log panel
 
-A block under the tab bar, the work area and the side panel, above the status bar, 8px
-in from both sides and 8px above the status bar. 320px tall at first, hidden at first.
-The same card as the Commit panel. Three columns with 5px drag handles between them
+The Git panel's first tab. The same card as the Commit panel. Three columns with 5px drag handles between them
 (a 1px `border` line, `accent` while dragged, `hover` under the pointer):
 
 | column | width | min |
@@ -248,8 +278,8 @@ The same card as the Commit panel. Three columns with 5px drag handles between t
 
 When the panel is too narrow Commit details goes first (below 930px with the default
 widths), then the Branch tree (below 585px). Outside a repository, or on a folder that
-isn't there, the card holds a toolbar (`Git` semibold, `Log` 12px `muted`, Refresh, Hide)
-and the notice: `<folder> is not in a git repository.` or `<folder> no longer exists.`
+isn't there, the card holds a toolbar (`Git` semibold, `Log` 12px `muted`, Refresh, Hide;
+in the Git panel only Refresh, its tab line having the rest) and the notice: `<folder> is not in a git repository.` or `<folder> no longer exists.`
 
 While the panel looks for the folder's repository (from its first frame, and after a move
 until the search answers or a remembered view comes back) the three columns stand as they
@@ -311,7 +341,7 @@ shows.
 **Commit list** (the middle column):
 
 - **Toolbar**, 34px, holding the **filter row** (below), then Refresh, Fetch (`fetch`),
-  and Hide (`x`). The buttons keep their width in a narrow column, and the search box its
+  and Hide (`x`; not in the Git panel, whose tab line has it). The buttons keep their width in a narrow column, and the search box its
   least (96px): the VCS widget, where the toolbar has it, takes at most 260px of what
   those leave, and the filter row keeps 420px of the rest, all of it when that is less.
 - **Progress bar**, at the Log panel's bottom while a write runs on this repository: the
@@ -808,7 +838,7 @@ dialog's own (`openDialog` in its file).
 - **Space tabs**, one per kind (opening the kind again replaces it): `Compare: <a> and
   <b>`, `Changes Between <ref> and Current Working Tree`, `Changes Between <rev> and Local
   Version`, `Changes Between <a> and <b>`, `<folder> at <rev>`, `History up to <rev>`,
-  `Update Info`, `Console`. All but `Console` read as they open, also a tab opened in
+  `Update Info`, `Console` (only in a layout without the Git panel). All but `Console` read as they open, also a tab opened in
   place of the one before, and a first read still unanswered after 6 s is made again
   once. Those with Refresh (`Compare: <a> and <b>`, `Changes Between <rev> and Local
   Version`, `History up to <rev>`, `Update Info`) read again from the top on Refresh even
@@ -816,10 +846,11 @@ dialog's own (`openDialog` in its file).
   <rev>` keeps the first tree it shows, so folders opened in it stay open. The
   `History up to <rev>` and `Update Info` tabs' `Show more` asked again while its read went
   unanswered adds that page once, whichever answer lands first, and the next page starts
-  after the last commit shown. `Console` lists the commands oldest first, each with its
+  after the last commit shown. The Git console, tab or Git panel tab, lists the commands
+  oldest first, each with its
   time of day (`13:27:35`); a row before each day's first command gives the day:
-  `Today`, `Yesterday` or the date (`11/9/26`, `26. 11. 9.`), by the local day when the
-  tab is drawn. An output over 4,000 characters shows its start and its end with a row
+  `Today`, `Yesterday` or the date (`11/9/26`, `26. 11. 9.`), by the local day when
+  it is drawn. An output over 4,000 characters shows its start and its end with a row
   `… 1,234 characters left out …` (`… 1,234자 생략 …`) between them.
 
 ## How it behaves
@@ -868,12 +899,18 @@ Diff popup changes nothing: they follow what had the focus under it.
 - **`cmd-k`**: opens the Commit panel when the side panel is hidden or shows Files, and
   gives its list the keyboard. Pressing it again leaves it open.
 - **Git** button (right of Changes, macOS only), **`cmd-shift-g`**, the Commit panel's
-  Git Log button (only where the Git button isn't) and the Log panel's Hide: show and hide
-  the Log panel. Drag its top
-  edge to resize it (120 to 900px); Herdr keeps the height.
+  Git Log button (only where the Git button isn't) and the Git panel's Hide: show and hide
+  the Git panel, with the tab in front as it was. Drag its top
+  edge to resize it (120 to 900px); Herdr keeps the height and the tab in front.
+- **`Log`** and **`Console`** in the Git panel's tab line bring that tab to the front.
+  Show Git Log in the VCS Operations popup shows the Git panel with the Log panel in front;
+  Git Console there and an error strip's View in Console with the console in front, at its
+  end. In a layout without the Git panel those two open or pick the space's Console tab.
 - **`cmd-shift-v`**: the VCS Operations popup, opened by the Commit panel when it shows,
-  else by the Log panel; nothing when neither shows. In it 1–9 and 0 run the numbered
-  items, ↑ ↓ and Enter pick, Esc closes.
+  else by the Log panel; nothing when neither shows. Behind the console the Log panel
+  doesn't show: with `Console` in front and no Commit panel, pick `Log` or open the
+  Commit panel first. In it 1–9 and 0 run the numbered items, ↑ ↓ and Enter pick, Esc
+  closes.
 - In the Commit list, Shift-click picks a range, Cmd-click adds or takes off one,
   Cmd-Shift-click adds a range; ← goes to the child commit and → to the parent.
 - The keys work only while the `git-tools` layout shows. F2 is Herdr's (renaming a tab)
@@ -1039,9 +1076,13 @@ Diff popup changes nothing: they follow what had the focus under it.
 
 - **Reads**: on Refresh and when the folder changes; after that only when a branch, tag
   or HEAD moved: the panel watches the repository's git folder (this computer; a change
-  is checked at once and again 1 s later) and checks every 10 s (one `for-each-ref`). While the panel is hidden it doesn't check; it catches
-  up when it shows again. After a commit, checkout, branch, delete, fetch or push it reads
-  again without Refresh. While any screen writes to the repository it doesn't check; it
+  is checked at once and again 1 s later) and checks every 10 s (one `for-each-ref`). While the panel is hidden, or behind
+  the Git console in the Git panel (the same as hidden), it doesn't check, and a watch or
+  another screen's change only marks it behind; a move to another folder is still read, as
+  while hidden. Then one timer looks at the layout every second, all the while it stays
+  hidden or behind (the 10 s check alone marks it, also one a write held off), and the panel
+  catches up with one check within a second of being in front again. After a commit, checkout, branch, delete,
+  fetch or push it reads again without Refresh. While any screen writes to the repository it doesn't check; it
   catches up once the write lets go. Refresh and a move to another folder look for the
   repository again, also while a search is still going (on any space: the
   panel shows every space it follows): Refresh at once, a move once the folder has stayed
@@ -1465,9 +1506,16 @@ The rules and their reasons are in `docs/design.md` (section 4); what a person s
   characters is looked at in its first and last 4,000 only, as a panel's own strip may get
   megabytes. The console records
   no reads made with the `READ` flags, so such a read's failure, a check made before git
-  ran and the Files panel's own errors have none. It opens or picks the Git console tab; a console tab it
-  picks reads the log again and shows its end, where the failed command is, even if it
-  was scrolled up (it posts `{ type: "console-end" }`).
+  ran and the Files panel's own errors have none. It shows the Git panel with the console
+  in front (in a layout without the Git panel it opens or picks the space's Console tab); a
+  console it brings forward reads the log again and shows its end, where the failed command
+  is, even if it was scrolled up (it posts `{ type: "console-end" }` naming that console:
+  `panel: true` with the window's active `space`, or the `tab` it picked; other consoles
+  stay as they were, the Git panel's console in another window included; a console tab that
+  doesn't know its tab yet can't tell it was the one picked, so a tab's `console-end` takes
+  it to its end only, its Clear All not let go of; a console tab is opened as `newTab` opens
+  every tab, with a claim, so its screen finds its tab again after a restart). A console
+  cleared with Clear All shows the whole log again then, that failure included.
 - **git's words show with a URL's credentials hidden** as in the Git console: every error
   strip and a dialog's error text (`ui.js` `scrollText`), centered words (`ui.js` `notice`,
   which some screens show a read's failure in), a notification's title and body (`ui.js`
@@ -1547,9 +1595,18 @@ The rules and their reasons are in `docs/design.md` (section 4); what a person s
   content `{ "mod": "git-tools", "props": { "view": "files" } }`. On every OS, also with
   `button: false`; the stack's `active` and its children's order stay.
 - `work` (column, `resizable: false`): its child `work-body` is replaced by a column
-  `git-work` = `[work-body, git-log]`. `git-log`:
-  `{ "id": "git-log", "type": "block", "hidden": true, "size": { "px": 320 }, "min": 120, "max": 900, "padding": [0, 8], "content": { "mod": "git-tools", "props": { "view": "log" } } }`.
-  The Log panel's own view adds 8px at its bottom; `work-body` pads the top.
+  `git-work` = `[work-body, git-log]`. `git-log`, the Git panel:
+  `{ "id": "git-log", "type": "stack", "hidden": true, "size": { "px": 320 }, "min": 120, "max": 900, "padding": [0, 8], "header": { "content": { "mod": "git-tools", "props": { "view": "panel-tabs" } }, "height": 28 }, "active": "git-log-panel", "children": [...] }`
+  with the children
+  `{ "id": "git-log-panel", "type": "block", "content": { "mod": "git-tools", "props": { "view": "log" } } }` and
+  `{ "id": "git-console", "type": "block", "content": { "mod": "git-tools", "props": { "view": "console", "panel": true } } }`.
+  Each tab's own view adds 8px at its bottom; `work-body` pads the top. The header is a
+  git-tools screen because Herdr's own stack header (`"content": "tabs"`) names the tabs
+  only by number. `props.panel` tells the console it is a layout block, not a space tab.
+  The stack keeps the id an older layout's Log panel block had (`"type": "block"` with
+  the Log panel's content): the keys and the Git button name it, and the height and shown
+  state Herdr saved for that id carry over. Installing over such a layout puts the stack
+  in its place; a copy from the gallery keeps the block until it is replaced (README).
 - `work` > `tabs` (the tab bar's block) is replaced by a row `git-tabs` =
   `[tabs, git-vcs-widget, git-log-button]`, so `work` = `[git-tabs, git-work, status]`.
   The row takes the tab bar's `size` (its height) and is `resizable: false`; `tabs` keeps
@@ -1618,8 +1675,20 @@ nothing over. `layout.test.mjs` checks that file's shape, and where the app home
 6. The first time only: `herdr-app do layout.clone '{"name":"main","as":"git-tools"}'`
    (so the person's clicks and theme pick come along).
 7. Writes `layouts/git-tools.json` (`writeLayout` in `layout.mjs`), runs
-   `herdr-app do layout.switch '{"name":"git-tools"}'`, and stops if Herdr wrote
-   `layouts/git-tools.error`, printing it.
+   `herdr-app do layout.switch '{"name":"git-tools"}'`, and stops, printing Herdr's reason,
+   if Herdr says `layouts/git-tools.json was not applied: <why>` among `herdr-app status`'s
+   errors or in the app home's `layout.error` (`layoutRefusal`). Herdr loads the layout
+   during the switch and writes that line there when it can't; a line about another layout
+   doesn't stop it. Neither does a reason made only of Herdr's look problems (`lookProblem`:
+   `theme "…" is not one of …`, `themes/….json: …`, `colors.…: "…" is not #rrggbb or #rrggbbaa`,
+   `minimum_contrast … is outside 1..21`, `font_weight… … is outside 100..900`,
+   `font_size … is outside 6..72`, joined by `; `): Herdr writes those, in the same form,
+   after the layout applied. A value is quoted as Rust's `{:?}` writes it, so a `; ` inside
+   quotes is the value's (`lookParts`). The install prints `Herdr says a look setting is wrong (this install adds none):`, the reason,
+   `Look in Herdr's settings.json and the theme it names, and in the look settings of layouts/main.json (theme, colors, font_size…), which this layout copies.` (a layout's own look wins over the person's, and this one is built from
+   main's on every run) and `Fix it there. Until then that note would also hide a refusal
+   of this layout: if the Git panel doesn't show, run this again once it's fixed.` on
+   stderr, and goes on.
 8. Adds the keys of `keys.json` to the app home's `keys.json` (`addKeys`, which merges
    with the pure `mergeKeys`): a key already bound in the same section, `global` or
    `terminal` is left alone and reported. When it adds any, it writes
@@ -1649,7 +1718,8 @@ out adapters (`makeGit`, the locks, the bus) directly; an out adapter never impo
 screen. A file's name is unique across the folders, so the rest of this brief names files
 alone. Every `*.test.mjs` sits beside the module it tests; one that reads several
 files sits with them (`commit-move`, `commit-press`, `log-wait`, `vcs-widget-start` in `adapters/in/panels/`;
-`failure-fields`, `first-reads`, `screen-fields`, `tab-storage`, `ui-ids` in `adapters/in/shared/`).
+`console-view` in `adapters/in/tabs/`; `failure-fields`, `first-reads`, `screen-fields`, `tab-storage`, `ui-ids` in
+`adapters/in/shared/`).
 
 ```text
 mods/git-tools/
@@ -1666,7 +1736,7 @@ mods/git-tools/
     in/                     the Herdr screens
       panels/               view-commit, commit-form, commit-stash-tab, view-log, log-branches,
                             log-list, log-details, log-filters, log-pick, log-rewrite,
-                            view-files, view-vcs-widget, view-log-button
+                            view-files, view-vcs-widget, view-log-button, view-panel-tabs
       tabs/                 view-diff, view-console, view-compare-files, view-compare-branches,
                             view-revision-tree, view-history-tab, view-update-info, view-icon-sheet
       dialogs/              every other view-*.js: dialogs and popups
@@ -1691,8 +1761,9 @@ copy's locks (`locks.releaseAll()`) before the screen's own `close`:
 |---|---|---|
 | `commit` | `view-commit.js` (+ `commit-form.js`) | layout block `changes` |
 | `files` | `view-files.js` | layout block `files` |
-| `log` | `view-log.js` (+ `log-branches.js`, `log-filters.js`, `log-list.js`, `log-details.js`) | layout block `git-log` |
+| `log` | `view-log.js` (+ `log-branches.js`, `log-filters.js`, `log-list.js`, `log-details.js`) | layout block `git-log-panel` in the stack `git-log` (an older layout: the block `git-log`) |
 | `log-button` | `view-log-button.js` | layout block `git-log-button` |
+| `panel-tabs` | `view-panel-tabs.js` | the stack `git-log`'s header (the Git panel's tab line) |
 | `diff` | `view-diff.js` | Diff popup: dialog 0.8×0.8 of the window, not modal (`openDiffPopup` in `ui.js`); Keep Beside: `pane.split { pane, direction: "right", mod, props }`, then `pane.rename { pane, name }`; Open in New Tab and a dialog's Diff: `tab.new { name, mod, props }` |
 | `push` | `view-push.js` | modal dialog 760×480 |
 | `rollback` | `view-rollback.js` | modal dialog 520×460 |
@@ -1704,7 +1775,7 @@ copy's locks (`locks.releaseAll()`) before the screen's own `close`:
 | `vcs-widget` | `view-vcs-widget.js` | layout block `git-vcs-widget` (elsewhere drawn by the Log panel) |
 | `vcs-popup` | `view-vcs-popup.js` (`mode: "abort"`: the question before an abort) | popup 380×520, 2px below the widget part pressed and inside the block's right end (question: modal dialog 420×150) |
 | `vcs-ops` | `view-vcs-ops.js` | popup 300 wide, as tall as its rows |
-| `console` | `view-console.js` | space tab, one per space |
+| `console` | `view-console.js` | layout block `git-console` in the stack `git-log` (`props.panel`); in a layout without it a space tab, one per space |
 | `compare-files`, `compare-branches` | `view-compare-files.js`, `view-compare-branches.js` | space tab, one per kind (`space-tabs.js`) |
 | `compare-diff`, `compare-file` | `view-compare-files.js` | `compare-diff` as `diff`; `compare-file`: `tab.new { name, mod, props }` |
 | `revision-tree`, `history`, `update-info` | `view-revision-tree.js`, `view-history-tab.js`, `view-update-info.js` | space tab, one per kind |
@@ -2016,7 +2087,10 @@ waits for the answer. The owner copy takes it in its own timer, acks it, and run
 `serveRequest` as its own write under the lock. When no ack has come 3.25 s after asking
 (`ASK_WITHIN` plus 250 ms), the dialog drops the request and says
 `Nothing was started: the <Commit panel | Log panel> that opened this dialog didn't respond. Try again.`;
-the owner never runs a request after its `until`. An answer that never arrives says
+the owner never runs a request after its `until`. A copy takes requests as it draws, and the
+Git panel's Log panel behind the Git console isn't drawn: a dialog it opened (its copy id
+starts with `log-panel-`, `ui.js` `subscribe`) brings it to the front before asking, as
+the dialog's View in Console may have brought the console forward. An answer that never arrives says
 `The result didn't reach this dialog. The <who> shows how it ended.`. An owner copy that
 closes while it runs a request answers it in `close` (synchronously, `bus.stop(UNKNOWN)`),
 and the dialog says
@@ -2089,6 +2163,7 @@ repositories):
 | `git-patch.js` | `readPatchFiles(text)` (pure: a patch's files, statuses and names as `git apply -p1` takes them), `applyPatch(git, root, { file, paths })` (checked files only, always named with `--include`, in parts when there are many; a 3-way retry; conflicts from `ls-files -u`), `READ_LIMIT`, `readMayBeCut(text)` (the 1 MiB read limit in UTF-8 bytes), `homePath(typed, home)` (a leading `~` or `~/` as that machine's home), `changesCommit(git, root, { paths, message })` (a commit of the checked local changes on HEAD, no ref) |
 | `git-console.js`, `log-menus.js`, `log-select.js`, `log-options.js`, `branch-order.js`, `vcs-ops.js`, `ui-icons.js` | console records, with a URL's credentials hidden (`hideCredentials`, found from each "://", its @ looked for in its user part only and its scheme read back once), and a text cut to its two ends (`cutMiddle`, `keepEnds`, and `hideEnds`, which cuts first and hides what it keeps, what a cut leaves of a URL's user part too, and counts the gap in git's characters); the Log panel's menus; picking commits; graph and view options; branch order and favorites (the widget popup's favorites first) and the Branch tree's rows (`treeRows`, a tag's row made when asked for); the VCS Operations popup's items; UI icons |
 | `ui-size.js`, `focus-repo.js` | `textWidth`, `menuWidth`, `menuChecks`, `menuStates`, `MENU_TEXT`, `HINT_TEXT`, `MENU_GAP`, `MENU_CHECK`, `belowSpot`, `pressSpot`, `sideOf`, `dialogFills`, `dialogRoom`, `ERROR_BOX`, `ERROR_ROOM`, `widgetBlockWidth`; `whereFocused`, `layoutLoading({ space, machines })` (whether a missing folder is only Herdr still reading a layout: the active space's machine `loading`, or with no active space any machine `loading` or none listed), `newPanes`, `rememberTab`, `noteOpened(record, { before, after, props })` → `{ added, record }` (the new panes' ids, and the record with the pane noted under `props.claim` when they hold exactly one), `isTabScreen`, `registerTab` (→ `{ pane, record }`, `record` null when nothing changes), `paneRename(added, name)` → `{ pane, name }` for `pane.rename` when the new panes' ids hold exactly one and the name isn't empty, else null, `ownPaneRename(props, pane, panes, tabs)` → the same for a screen naming the pane it found, only while `panes()` lists that pane with no name: a Diff kept beside (`props.beside`) after its file, any other after its tab when the tab is named, else null |
+| `git-panel.js` | `gitPanel(tree)` → `{ id, stack, hidden, log, console, active }` or null (the Git panel in Herdr's `layout()`: the stack `git-log` with its children found by the screen they show, or an older layout's Log panel block; `active` is the child Herdr shows: the stack's `active` while that child is there and not hidden, else its first child not hidden), `logInFront(tree)` (whether the Log panel shows: false behind the console, null with no Log panel), `pickSteps(tree, view)` → the `layout.select` that brings `"log"` or `"console"` to the front of the stack, and `layout.show` of that child when it is hidden itself (`[]` for an older layout's block, null with no place for it; the tab line picks with it), `showSteps(tree, view)` → `pickSteps` and then `layout.show` of the panel, or null when the layout has no place for it (the console opens as a space tab), `consoleEndFor(e, { panel, tab, space })` → `"own"` for the console a `console-end` brought forward, `"end"` for a space tab's console that doesn't know its tab (to its end only), else null, `panelTabs(tree)` → `{ id, tabs, active }` for the tab line |
 | `log-frame.js` | `logFrame({ repo, notRepo, read })` → `{ columns, waiting, empty }` (what the Log panel draws while it looks for the folder's repository: `columns`, the three columns, unless the folder is outside any repository; `waiting`, no repository yet, so the filter rows are faded and Fetch and Go to Hash off; `empty`, the search ended without a repository, so no skeleton), `inRepo({ folder, on }, repo)` (the folder is the repository's root or below it, on the same machine: a move the Log panel doesn't draw at once; Windows paths compared with `/` for `\` and in one case) |
 | `recent.js` | `keepRecent(map, key, value, limit)` (the newest last; past `limit` the oldest go: what a panel keeps of the folders it left), `takeRecent(map, key)` (taken out as it is used), `moveRecent(map, from, kept, to, limit)` (a move: the folder come back to is taken out before the one left goes in, so `limit` folders are kept besides the one shown), `firstBatch({ commits, seen, through }, batch)` → the Commit list's first `batch` commits, or null under No Merges with merges left out past one batch (where they end in git's order is lost) |
 | `shared-text.js` | `SHARED_CHARS` (4000), `SHOWN_CHARS` (100000), `shareText(text, mark, max?)` (a failure's text for a shared value: a URL's credentials hidden and the text within `max`; a longer one cut to its two ends first, then hidden, `hideEnds`, and so is one hiding takes over `max`, its gap counted in git's characters), `shareAnswer(err, msg, mark, max?)` → `{ err, msg? }` (a dialog's answer: the msg's key kept, its words hidden and cut with err so all of it fits in `max`; err cut once, as it came), `shownText(text, mark)` and `shownNote(n, mark)` (git's words and a notification as a screen shows them: shareText within `SHOWN_CHARS`), `prepared(text, inConsole, mark)` → `{ text, shown, inConsole }` (an error strip's failure, made once where it comes in: the words whole, as shown, and whether the Git console has them, exactly as told) |
@@ -3260,8 +3335,9 @@ in English.
 
 - A column drag that ends outside the Log panel doesn't end; the next press inside it
   does.
-- The Log panel skips its 10 s check while hidden (Herdr keeps a hidden copy's timers
-  running) and catches up when shown.
+- The Log panel skips its 10 s check while hidden or behind the Git console (Herdr keeps a
+  hidden copy's timers running, and a stack's child behind another keeps its copy) and
+  catches up when shown.
 - A panel moving to another repository is noticed in `render`, which can't start
   anything: the move happens in a `cx.timer.after(0, …)` of that copy. Starting the
   read from render throws at its `cx.notify()` and leaves the Log panel loading. The
@@ -3536,7 +3612,7 @@ Each line is one check: do what it says, see what follows.
 **Offline**
 
 1. Run `bun layout.test.mjs` and `bun install.test.mjs` at the root, `bun <file>` for
-   every `*.test.mjs` in `mods/git-tools` (81 files), `bun tools/gen-icon-theme.test.mjs`
+   every `*.test.mjs` in `mods/git-tools` (83 files), `bun tools/gen-icon-theme.test.mjs`
    and `bun tools/docs.test.mjs`: each exits 0 and prints `ok` (`docs: pass` for the last; the
    icon theme's after `skip: …` unless `ICON_THEME_SOURCE` is set). `node layout.test.mjs`
    and `node install.test.mjs` pass too: the install runs on node.
@@ -4324,17 +4400,19 @@ commit `main` lacks)
      folder.
 234. Press `cmd-shift-v` with the Commit panel showing: a `VCS Operations` popup with
      group Git and numbered items; press a number to run one, Esc closes it. With only the
-     Files panel showing, nothing opens.
-235. Pick Git Console: a `Console` tab lists the git commands git-tools ran with time,
+     Files panel showing, nothing opens; with `Console` in front of the Git panel and the
+     Commit panel closed, nothing opens either, and nothing opens later on its own.
+235. Pick Git Console: the Git panel shows with `Console` in front (in a layout without
+     the Git panel, a `Console` space tab); it lists the git commands git-tools ran with time,
      repository, command and output, a failure with `Exit code N`; a new commit's commands
      follow at once. A `Today` row stands over today's commands, and records from earlier
      days sit under a row with their date (`Yesterday` for the day before).
 236. Make a git-tools write fail (a commit whose pre-commit hook prints a line and exits
      1, or a push from the Push dialog whose pre-push hook prints 80 lines of 60 characters
      and exits 1):
-     its error strip has View in Console, which opens or picks
-     the Console tab, scrolled to its end: the failed command and its exit code show even
-     if the tab had been scrolled up. A read's failure (Refresh a `Compare` tab after
+     its error strip has View in Console, which brings the Git panel's Console tab to the
+     front, scrolled to its end: the failed command and its exit code show even
+     if the console had been scrolled up. A read's failure (Refresh a `Compare` tab after
      deleting one of its branches) shows git's words without View in Console. For that
      push the console shows the hook's first lines, a row `… N characters left out …`, the
      hook's last lines and `error: failed to push some refs to …`; the Push dialog's error
@@ -4504,3 +4582,26 @@ and `b.txt` and a new file `c.txt`)
      write buttons write there. In the round trip of 273 the panel shows the three columns
      from its first frame. On a folder outside any repository it ends on the toolbar and
      the notice.
+
+**Git panel**
+
+275. Show the Git panel (Git button): `Git`, `Log` underlined and `Console` above the
+     Log panel, Hide at the right; the Log panel's toolbar has no Hide of its own. Press
+     `Console`: the console shows at once, underlined; press `Log`: the Log panel is back
+     at once as it was (no skeleton, the same commit picked and the list where it was).
+276. With `Console` in front, commit from a terminal in the repository the Log panel
+     shows and wait 15 s: the Log panel stops its checks meanwhile, as with the panel
+     hidden (no `for-each-ref` in a `ps` loop); press `Log`: the new commit shows within a
+     second, after one check.
+277. Hide the panel with its Hide, `cmd-shift-g` and the Git button: each hides and shows
+     it whole, with the tab in front as it was. Show Git Log (`cmd-shift-v`) shows it with
+     `Log` in front; Git Console there and View in Console on a failure with `Console` in
+     front, at the end. Switch to `main` and back: the tab in front and the height stay.
+278. In the console, Clear All: the lines go, `Cleared. Commands run from now on show
+     here.`; a commit's commands then show alone under a day row. A `Console` space tab
+     opened in another layout still shows the older lines; View in Console on an earlier
+     failure shows the whole log again, at its end, and that space tab doesn't move.
+279. Over a `git-tools` layout from before the Git panel (`git-log` a block), the Log
+     panel shows and hides as before, its own Hide included, and Git Console opens a
+     `Console` space tab. `node install.mjs` makes it the Git panel with the height and
+     shown state kept.

@@ -13,7 +13,7 @@
 
 import { div } from "gpui-kit";
 import { v_flex } from "gpui-base";
-import { exec, theme, settings } from "herdr";
+import { exec, theme, settings, layout } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { repoRoot } from "../../../core/app/git-root.js";
 import { readTurns, STUCK } from "../logic/read-turns.js";
@@ -23,7 +23,7 @@ import { readRefsState, readGitDir, refsChanged, resolveCommit } from "../../../
 import { factsCache } from "../logic/facts-cache.js";
 import { fetchAll, restoreBranch, trackedBranch } from "../../../core/app/git-branch.js";
 import { remoteFailure } from "../../../core/app/git-remote.js";
-import { location, watchSettled, panelFrame, toolbar, spacer, iconButton, notice, notRepository, errorStrip, noteBar, sentence, toggleLogPanel, logPanelShown, broadcast, scriptedRepo, takeWrite, releaseWrite, writeBlock, writeName, writingOn, readBlocked, fromRepo, gitButtonPlaced, openMenu, progressBar, TOOLBAR_PAD, TOOLBAR_GAP, ICON_BUTTON, failure } from "../shared/ui.js";
+import { location, watchSettled, panelFrame, toolbar, spacer, iconButton, notice, notRepository, errorStrip, noteBar, sentence, toggleLogPanel, logInFront, broadcast, scriptedRepo, takeWrite, releaseWrite, writeBlock, writeName, writingOn, readBlocked, fromRepo, gitButtonPlaced, openMenu, progressBar, TOOLBAR_PAD, TOOLBAR_GAP, ICON_BUTTON, failure } from "../shared/ui.js";
 import { sameRepo } from "../../out/lock.js";
 import { serveBranch } from "../dialogs/view-branch-new.js";
 import { serveDeletedBranches } from "../dialogs/view-deleted-branches.js";
@@ -37,6 +37,7 @@ import LogList from "./log-list.js";
 import LogDetails, { copyRevision, checkoutCommit, newBranchAt, DETAILS_EVENT } from "./log-details.js";
 import { menuItems } from "../logic/log-menus.js";
 import { logFrame, inRepo } from "../logic/log-frame.js";
+import { gitPanel } from "../logic/git-panel.js";
 import { NONE, pickCommit, pickForMenu, keepPicked, pickedInOrder } from "../logic/log-select.js";
 import { commitWithLocal, commitVersions, fileWithLocal, beforeWithLocal, editSource, repositoryVersion, getFromCommit, changesToParents } from "../tabs/view-compare-files.js";
 import { compareWithCurrent, diffWithWorkingTree } from "../tabs/view-compare-branches.js";
@@ -71,6 +72,7 @@ const FILTERS_MIN = 420, WIDGET_MAX = 260;
 const SHORT = 7; // a hash as Commit details and the Branch tree's HEAD row show it
 const FIRST_LOOK = 6000; // ms after the panel starts: what is still unread then is read again once
 const FIRST_DRAW = 100; // ms between the looks of the panel's own timer at what landed (redraw)
+const FRONT_LOOK = 1000; // ms between looks at the layout while behind with something unread (lookForFront)
 // How many folders besides the one shown the panel keeps the last view of (see remember).
 // Fewer than the Commit panel: a big repository's first 1,000 commits, branches and tags
 // are about 2 MB a folder, and every mod shares one heap.
@@ -300,7 +302,12 @@ export default class LogView {
 
   where() { return this.fixed ?? location(); }
   contextKey() { const { folder, on } = this.where(); return JSON.stringify([folder, on]); }
-  shown() { return this.fixed ? true : logPanelShown() !== false; }
+  // Behind the Git console the panel is not shown: it reads nothing until it is in front
+  // again, and then catches up once (catchUp).
+  shown() { return this.fixed ? true : logInFront() !== false; }
+  // In the Git panel stack, whose tab line has Hide (view-panel-tabs.js); not in a Log tab
+  // or an older layout's Log panel block.
+  inPanel() { return !this.fixed && gitPanel(layout())?.stack === true; }
   // What the panel draws for its search for the folder's repository (log-frame.js): the
   // parts read it too.
   get frame() { return logFrame({ repo: this.repo, notRepo: this.notRepo, read: this.read }); }
@@ -766,7 +773,15 @@ export default class LogView {
     // no folder among them): a hold there whose timer the host refused would leave late()
     // on, and refresh, which returns before hold with no folder, would never take it off.
     if ((repo || lost) && this.stay.hold(cx, (cx) => this.refresh(cx))) return;
-    if (this.readBlocked() || !this.shown()) { this.stale = Boolean(repo) || lost; return; }
+    // Asked apart: a check that met a write while hidden or behind the console still sets the
+    // look for the front, so the panel catches up within a second of coming back, also when
+    // the lock was let go of meanwhile and no "changed" came.
+    const blocked = this.readBlocked(), front = this.shown();
+    if (blocked || !front) {
+      this.stale = Boolean(repo) || lost;
+      if (this.stale && !front) this.lookForFront(cx);
+      return;
+    }
     // Not beside a search still going: on a slow machine the checks would pile them up.
     if (lost) { this.stale = false; if (!this.finding.busy()) this.refresh(cx); return; }
     if (!repo) { this.stale = false; return; }
@@ -890,7 +905,7 @@ export default class LogView {
   body(cx, t) {
     const c = this.columns(), loading = this.list.loading || this.finding.busy(), writing = this.writeBlock();
     this.listWidth = c.list;
-    const tools = this.items("logTools", { writing, picked: this.picks.picked.size, repo: Boolean(this.repo) }), widget = this.drawsWidget();
+    const tools = this.items("logTools", { writing, picked: this.picks.picked.size, repo: Boolean(this.repo), inPanel: this.inPanel() }), widget = this.drawsWidget();
     // The buttons keep their room first, then the search box its least (SEARCH_MIN). The
     // widget takes at most WIDGET_MAX of what those leave, and the filter row keeps
     // FILTERS_MIN of the rest, so the search box stays wide enough to read, or all of it in a
@@ -945,21 +960,39 @@ export default class LogView {
     });
   }
 
+  // Coming back to the front (the Git panel's Log tab picked, the panel shown) has been seen
+  // to draw the panel without its render's catchUp taking up what came meanwhile: that
+  // waited for the next 10 s poll (docs/herdr-mod-platform.md). So while hidden or behind
+  // the console with something unread, one timer looks at the layout every FRONT_LOOK and
+  // takes it up once the panel is in front.
+  lookForFront(cx) {
+    if (this.fronting) return;
+    try {
+      this.fronting = cx.timer.every(FRONT_LOOK, (cx) => {
+        if (this.stale && !this.shown()) return;
+        this.fronting?.cancel();
+        this.fronting = null;
+        if (this.stale) this.catchUp(cx);
+      });
+    } catch { this.fronting = null; }
+  }
+
   render(cx) {
     this.catchUp(cx);
     const t = theme();
     const card = panelFrame("log-panel", t);
     // The columns from the first frame, each waiting on its own (log-frame.js). Only a
     // folder outside any repository has the panel's own toolbar over the notice instead.
+    // In the Git panel its tab line names the panel and has Hide.
+    const titled = !this.frame.columns && !this.inPanel();
     const filled = this.frame.columns
       ? card.child(this.body(cx, t))
       : card
         .child(toolbar(t)
-          .child(div().px(6).font_semibold().child("Git"))
-          .child(div().text_size(12).text_color(t.muted).child(this.t("log.title")))
+          .when(titled, (el) => el.child(div().px(6).font_semibold().child("Git")).child(div().text_size(12).text_color(t.muted).child(this.t("log.title"))))
           .child(spacer())
           .child(iconButton("log-refresh", "refresh", t, { title: this.t("log.refresh"), busy: this.finding.busy() && this.read, onClick: (_e, cx) => this.refresh(cx) }))
-          .when(!this.fixed, (el) => el.child(iconButton("log-hide", "x", t, { title: this.t("log.hide"), onClick: () => toggleLogPanel() }))))
+          .when(titled && !this.fixed, (el) => el.child(iconButton("log-hide", "x", t, { title: this.t("log.hide"), onClick: () => toggleLogPanel() }))))
         .child(div().flex_1().min_h(0).child(notice(notRepository(this.folder, this.t, { gone: this.missing }), t)));
     const gone = this.deleted && sameRepo(this.deleted.repo, this.repo) ? this.deleted : null;
     // Any write on this repository (or this panel's elsewhere): its name over a moving bar.

@@ -9,7 +9,7 @@ import { mkdtempSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
-import { toMainGit, toPortable, herdrVersion, carryOver, writeWhole, copyChanged, copyReport, readMain, LOG_ID, MOD, TABS_ROW_ID, BUTTON_ID, BUTTON_WIDTH, WIDGET_ID, WIDGET_WIDTH } from "./layout.mjs";
+import { toMainGit, toPortable, herdrVersion, carryOver, writeWhole, copyChanged, copyReport, readMain, LOG_ID, LOG_CHILD_ID, CONSOLE_CHILD_ID, TAB_LINE_HEIGHT, MOD, TABS_ROW_ID, BUTTON_ID, BUTTON_WIDTH, WIDGET_ID, WIDGET_WIDTH } from "./layout.mjs";
 
 // The parts of Herdr's shipped `main` the transform touches, plus a field of each
 // kind it must leave alone.
@@ -78,15 +78,23 @@ const parentOf = (node, id) => {
   assert.deepEqual(find(toMainGit(input).layout, "files"), { id: "files", type: "block", padding: 4, hidden: false, content: { mod: MOD, props: { view: "files" } } });
 }
 
-// Log panel: under everything right of the sidebar's work area (tab bar above, status bar
-// below), hidden, 320px, behind a boundary that can be dragged.
+// Git panel: under everything right of the sidebar's work area (tab bar above, status bar
+// below), hidden, 320px, behind a boundary that can be dragged. A stack: the Log panel in
+// front, the Git console behind it (a block, props.panel), the tab line in its header.
 {
   const { layout } = toMainGit(main());
   const log = find(layout, LOG_ID);
-  assert.equal(log.type, "block");
-  assert.deepEqual(log.content, { mod: MOD, props: { view: "log" } });
+  assert.equal(log.type, "stack");
+  assert.deepEqual(log.children, [
+    { id: LOG_CHILD_ID, type: "block", content: { mod: MOD, props: { view: "log" } } },
+    { id: CONSOLE_CHILD_ID, type: "block", content: { mod: MOD, props: { view: "console", panel: true } } },
+  ]);
+  assert.equal(log.active, LOG_CHILD_ID);
+  assert.deepEqual(log.header, { content: { mod: MOD, props: { view: "panel-tabs" } }, height: TAB_LINE_HEIGHT });
+  assert.equal("content" in log, false, "a stack has children, no content");
   assert.equal(log.hidden, true);
   assert.deepEqual(log.size, { px: 320 });
+  assert.deepEqual([log.min, log.max, log.padding], [120, 900, [0, 8]]);
   const wrap = parentOf(layout, LOG_ID);
   assert.equal(wrap.type, "column");
   assert.notEqual(wrap.resizable, false, "the Log panel's boundary can be dragged");
@@ -404,7 +412,9 @@ const shipped = JSON.parse(shippedText);
 {
   assert.deepEqual(find(shipped, "changes")?.content, { mod: MOD, props: { view: "commit" } });
   assert.deepEqual(find(shipped, "files")?.content, { mod: MOD, props: { view: "files" } });
-  assert.deepEqual(find(shipped, LOG_ID)?.content, { mod: MOD, props: { view: "log" } });
+  assert.deepEqual(find(shipped, LOG_CHILD_ID)?.content, { mod: MOD, props: { view: "log" } });
+  assert.deepEqual(find(shipped, CONSOLE_CHILD_ID)?.content, { mod: MOD, props: { view: "console", panel: true } });
+  assert.equal(find(shipped, LOG_ID)?.type, "stack");
   assert.equal(find(shipped, TABS_ROW_ID), null, "no row beside the tab bar");
   assert.equal(find(shipped, WIDGET_ID), null);
   assert.equal(find(shipped, BUTTON_ID), null);

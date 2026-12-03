@@ -97,6 +97,9 @@ const tab = (pane) => ({ pane, terminal: null, mod: "git-tools", tab: `tab-${pan
   assert.equal(isTabScreen({ view: "push", root: "/r", overlay: "o1" }), false);
   assert.equal(isTabScreen({ view: "console", overlay: "o1" }), false);
   assert.equal(isTabScreen({ view: "log" }), false);
+  // The Git panel's console block (layout.mjs) is no tab: it never takes the focused pane.
+  assert.equal(isTabScreen({ view: "console", panel: true }), false);
+  assert.equal(registerTab({}, { props: { view: "console", panel: true }, focused, panes }), null);
   assert.equal(isTabScreen(undefined), false);
   assert.equal(isTabScreen({ view: "update-info", root: "/r", on: null }), true);
 }

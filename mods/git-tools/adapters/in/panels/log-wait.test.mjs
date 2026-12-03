@@ -4,8 +4,10 @@
 // place, elements that take any call and note what they are given, and the panel is
 // drawn as it is before its first search answers, after one that couldn't reach git, and
 // outside a repository; at a zoom; in a narrow column. And which moves are drawn at once,
-// what a folder left keeps, how Collapse All holds while the panel looks, and how often a
-// frame reads where it is. Nothing is read: the timers and tasks it asks for never run.
+// what a folder left keeps, how Collapse All holds while the panel looks, how often a
+// frame reads where it is, and how a panel behind the Git console takes up what came
+// meanwhile. Nothing is read: the timers and tasks it asks for run only when a check calls
+// them.
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -60,13 +62,15 @@ function inputState({ value = "" } = {}) {
 const never = () => new Promise(() => {});
 let SETTINGS = {}; // what herdr's settings() gives: a test sets the zoom
 let looked = 0; // calls to herdr's spaces(): each location() reads it
+let LAYOUT = null; // what herdr's layout() gives: a check sets the Git panel
+let SPACES = []; // what herdr's spaces() gives: a check sets the shown space's folder
 const FAKES = {
   "gpui-kit": { div: element, svg: element, image: element, list: element, View: class {} },
   "gpui-base": { h_flex: element, v_flex: element, InputState: { new: inputState }, Input: { new: (state) => { const el = element(); nodes.get(el).input = state; return el; } } },
   herdr: {
     theme: () => new Proxy({}, { get: () => "#808080" }),
     props: () => ({ view: "log" }), settings: () => SETTINGS, shared: () => null,
-    spaces: () => { looked++; return []; }, panes: () => [], focused: () => null, layout: () => null,
+    spaces: () => { looked++; return SPACES; }, panes: () => [], focused: () => null, layout: () => LAYOUT,
     exec: never, run: never, readTextFile: never, writeTextFile: never, appHome: never, home: never,
     pickFolder: never, watchFolder: never, notify: () => {}, setShared: () => {},
     openOverlay: () => {}, closeOverlay: () => {}, nextCommand: () => null,
@@ -91,9 +95,11 @@ Bun.plugin({
 const { default: Log } = await import("./view-log.js");
 const { translator } = await import("../../../core/i18n/i18n.js");
 
-// The host's context: timers and tasks are taken and never run; anything else is ANY.
-// notify counts the redraws asked for.
-const TIMER = { after: () => ANY, every: () => ANY };
+// The host's context: timers and tasks are taken, and run only when a check calls them
+// (afters, everies: [ms, fn]); anything else is ANY. notify counts the redraws asked for.
+let afters = [], everies = [];
+const handle = (fn) => new Proxy({ cancel: () => { everies = everies.filter((e) => e[1] !== fn); } }, { get: (t, k) => (k in t ? t[k] : k === "then" ? undefined : ANY) });
+const TIMER = { after: (ms, fn) => { afters.push([ms, fn]); return ANY; }, every: (ms, fn) => { everies.push([ms, fn]); return handle(fn); } };
 let notified = 0;
 const cx = new Proxy({}, { get: (_t, k) => (k === "timer" ? TIMER : k === "notify" ? () => { notified++; } : k === "then" ? undefined : ANY) });
 function panel(props) {
@@ -347,6 +353,110 @@ for (const state of ["waiting", "found"]) {
   assert.equal(log.context, JSON.stringify(["/b", null]), "the move is taken up");
   assert.ok(notified > 0, "a move with nothing remembered asks for a redraw");
   assert.deepEqual(has(draw(log), [...COLUMNS, "commit-list-wait"]), [], "and draws the columns waiting");
+}
+
+// Behind the Git console a poll reads nothing and only marks the panel behind. One timer
+// then looks at the layout each second, and once the Log tab is in front it takes up what
+// came meanwhile at once, not at the next 10 s poll.
+{
+  const gitPanel = (active) => ({ id: "root", type: "column", children: [{ id: "git-log", type: "stack", active, children: [
+    { id: "git-log-panel", type: "block", content: { mod: "git-tools", props: { view: "log" } } },
+    { id: "git-console", type: "block", content: { mod: "git-tools", props: { view: "console", panel: true } } },
+  ] }] });
+  LAYOUT = gitPanel("git-console");
+  const log = panel({ view: "log" });
+  found(log, "/b");
+  afters = []; everies = [];
+  let polled = 0;
+  const poll = log.poll.bind(log);
+  log.poll(cx);
+  log.poll(cx);
+  assert.equal(log.stale, true, "behind the console a poll marks the panel behind");
+  const looks = () => everies.filter(([ms]) => ms === 1000);
+  assert.equal(looks().length, 1, "and one timer looks for the front, however many polls");
+  log.poll = (cx) => { polled++; poll(cx); };
+  looks()[0][1](cx);
+  assert.equal(looks().length, 1, "still behind: it keeps looking");
+  assert.equal(polled, 0, "and reads nothing");
+  LAYOUT = gitPanel("git-log-panel");
+  afters = [];
+  looks()[0][1](cx);
+  assert.equal(looks().length, 0, "in front: the look stops");
+  const took = afters.find(([ms]) => ms === 0);
+  assert.ok(took, "and the catch-up is set at once");
+  took[1](cx);
+  assert.equal(polled, 1, "which reads once");
+  LAYOUT = null;
+}
+
+// Behind the console while another screen writes: the check waits for the lock and still
+// sets the look for the front, so the panel catches up once in front, though the lock was
+// let go of meanwhile and no "changed" came.
+{
+  const tree = (active) => ({ id: "root", type: "column", children: [{ id: "git-log", type: "stack", active, children: [
+    { id: "git-log-panel", type: "block", content: { mod: "git-tools", props: { view: "log" } } },
+    { id: "git-console", type: "block", content: { mod: "git-tools", props: { view: "console", panel: true } } },
+  ] }] });
+  LAYOUT = tree("git-console");
+  const log = panel({ view: "log" });
+  found(log, "/b");
+  let held = true;
+  log.locks = new Proxy({}, { get: (_t, k) => (k === "holder" ? () => (held ? "another" : null) : k === "then" ? undefined : ANY) });
+  afters = []; everies = [];
+  log.poll(cx);
+  const looks = everies.filter(([ms]) => ms === 1000);
+  assert.ok(log.stale && looks.length === 1, "a write and behind: marked behind, and the look for the front set");
+  held = false;
+  LAYOUT = tree("git-log-panel");
+  let polled = 0;
+  const poll = log.poll.bind(log);
+  log.poll = (cx) => { polled++; poll(cx); };
+  afters = [];
+  looks[0][1](cx);
+  afters.find(([ms]) => ms === 0)?.[1](cx);
+  assert.equal(polled, 1, "in front, the lock let go of: one check");
+  LAYOUT = null;
+}
+
+// Behind the Git console the panel does what it does with the Git panel hidden, no more and
+// no less: a move to another folder, held DWELL ms, is still read; a poll and another
+// screen's "changed" only mark it behind. The same scene in both asks for the same tasks
+// and timers and leaves the same repository, in the panel and in its toolbar's VCS widget.
+{
+  const { dwell } = await import("../logic/later.js");
+  const tree = (active, hidden) => ({ id: "root", type: "column", children: [{ id: "git-log", type: "stack", active, hidden, children: [
+    { id: "git-log-panel", type: "block", content: { mod: "git-tools", props: { view: "log" } } },
+    { id: "git-console", type: "block", content: { mod: "git-tools", props: { view: "console", panel: true } } },
+  ] }] });
+  const spaceAt = (folder) => [{ id: "s1", active: true, folder, machine: null }];
+  const scene = (behind) => {
+    let clock = 0, spawned = 0;
+    const timers = [];
+    const timer = { after: (ms, fn) => { timers.push(ms); return TIMER.after(ms, fn); }, every: (ms, fn) => { timers.push(ms); return TIMER.every(ms, fn); } };
+    const spy = new Proxy({}, { get: (_t, k) => (k === "spawn" ? () => { spawned++; } : k === "timer" ? timer : cx[k]) });
+    LAYOUT = tree("git-log-panel", false);
+    SPACES = spaceAt("/b");
+    const log = panel({ view: "log" });
+    log.stay = dwell({ now: () => clock });
+    found(log, "/b");
+    widgetOn(log, log.contextKey(), "main");
+    afters = []; everies = [];
+    LAYOUT = behind;
+    SPACES = spaceAt("/c");
+    log.refresh(spy);
+    clock = 1000;
+    afters.find(([ms]) => ms > 0)?.[1](spy);
+    const searched = spawned;
+    log.poll(spy);
+    log.event({ type: "changed", root: "/b" }, spy);
+    const seen = { searched, spawned, timers, context: log.context, repo: log.repo?.root ?? null, stale: log.stale, widget: log.widget.repo?.root ?? null };
+    LAYOUT = null; SPACES = [];
+    return seen;
+  };
+  const hidden = scene(tree("git-log-panel", true)), behind = scene(tree("git-console", false));
+  assert.deepEqual(behind, hidden, "behind the console the panel does what it does hidden");
+  assert.ok(hidden.searched >= 1, "a move held DWELL ms is read in both: the repository search starts");
+  assert.equal(hidden.context, JSON.stringify(["/c", null]), "and the move is taken up");
 }
 
 console.log("log-wait: ok");

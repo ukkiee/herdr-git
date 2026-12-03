@@ -379,6 +379,18 @@ export function consoleRows(entries) {
   return rows;
 }
 
+// afterClear(entries, last) → the records a console shows after its Clear All: those after
+// `last`, the id of the last record it had read when it was pressed, in the log's order.
+// That is the order records were added (appendEntries), not their time: a record's time is
+// when its command started, so one that started earlier and ended later still shows. `last`
+// gone from the log (the oldest were dropped to keep it within LOG_BYTES, it among them):
+// all of them. last null: all of them.
+export function afterClear(entries, last) {
+  if (last == null) return entries;
+  const i = entries.findIndex((e) => e.id === last);
+  return i < 0 ? entries : entries.slice(i + 1);
+}
+
 // updateText(io, change, { tries? }) → { ok: true, text } | { ok: false, err }: writes
 // change(text) over the file's text. io: { read() → text | null, write(text, expected) }
 // where write refuses (rejects) when the file no longer holds `expected` (Herdr's

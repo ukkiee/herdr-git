@@ -1,7 +1,7 @@
 // Turns Herdr's `main` layout into the `git-tools` layout: the Changes button opens the Commit panel,
-// the Files button the Files panel, a Log panel sits under the work area, and a Git
-// button beside the Changes button shows and hides it, with the VCS widget left of it. See
-// docs/adr/0001-clone-main-layout.md.
+// the Files button the Files panel, a Git panel (the Log panel and the Git console as tabs)
+// sits under the work area, and a Git button beside the Changes button shows and hides it,
+// with the VCS widget left of it. See docs/adr/0001-clone-main-layout.md.
 //
 //   node layout.mjs <main.json>              check only: exit 1 and the reason if it can't be done
 //   node layout.mjs <main.json> <out.json>   write the transformed layout to out.json
@@ -14,6 +14,13 @@
 
 export const MOD = "git-tools";
 export const LOG_ID = "git-log";
+// The Git panel is a stack under LOG_ID, the id an older layout's Log panel block had: the
+// keys, the Git button and the height and shown state Herdr saved for that id carry over.
+// Its children show the Log panel and the Git console; its header is the tab line between
+// them. Herdr's own header ("tabs") names the children only by number.
+export const LOG_CHILD_ID = "git-log-panel";
+export const CONSOLE_CHILD_ID = "git-console";
+export const TAB_LINE_HEIGHT = 28;
 // `work` is not resizable, so the Log panel's boundary needs a column of its own.
 export const WRAP_ID = "git-work";
 export const LOG_HEIGHT = 320;
@@ -80,10 +87,16 @@ export function toMainGit(main, { button = true } = {}) {
   files.content = { mod: MOD, props: { view: "files" } };
 
   const log = {
-    id: LOG_ID, type: "block", hidden: true, size: { px: LOG_HEIGHT }, min: 120, max: 900,
+    id: LOG_ID, type: "stack", hidden: true, size: { px: LOG_HEIGHT }, min: 120, max: 900,
     // work-body pads its own bottom; these line the panel up with the cards above it.
     padding: [0, 8],
-    content: { mod: MOD, props: { view: "log" } },
+    header: { content: { mod: MOD, props: { view: "panel-tabs" } }, height: TAB_LINE_HEIGHT },
+    active: LOG_CHILD_ID,
+    children: [
+      { id: LOG_CHILD_ID, type: "block", content: { mod: MOD, props: { view: "log" } } },
+      // panel: a layout block, not the space tab the console otherwise is (focus-repo.js isTabScreen).
+      { id: CONSOLE_CHILD_ID, type: "block", content: { mod: MOD, props: { view: "console", panel: true } } },
+    ],
   };
   const wrap = { id: WRAP_ID, type: "column", children: [body, log] };
   work.children[work.children.indexOf(oldWrap ?? body)] = wrap;

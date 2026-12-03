@@ -1,6 +1,6 @@
 // bun mods/git-tools/adapters/in/logic/git-panel.test.mjs
 import assert from "node:assert/strict";
-import { gitPanel, logInFront, showSteps, panelTabs, consoleEndFor, PANEL_ID } from "./git-panel.js";
+import { gitPanel, logInFront, showSteps, pickSteps, panelTabs, consoleEndFor, PANEL_ID } from "./git-panel.js";
 
 const block = (id, view, extra = {}) => ({ id, type: "block", content: { mod: "git-tools", props: { view, ...extra } } });
 // The layout's work area with `git` under it, as layout() gives it (hidden: false has no key).
@@ -68,6 +68,18 @@ const stack = (extra = {}) => ({
   assert.equal(showSteps({ id: "root", children: [] }, "console"), null, "another layout");
   assert.equal(showSteps({ id: "root", children: [] }, "log"), null);
   assert.equal(showSteps(tree(stack({ children: [block("git-log-panel", "log")] })), "console"), null, "a stack without a console");
+  // A child hidden itself is shown too: select only moves the stack's active. The tab line
+  // picks with pickSteps, the same steps without the panel's show.
+  const hid = tree(stack({ active: "git-log-panel", children: [block("git-log-panel", "log"), { ...block("git-console", "console", { panel: true }), hidden: true }] }));
+  assert.deepEqual(showSteps(hid, "console"), [
+    { name: "layout.select", args: { stack: PANEL_ID, child: "git-console" } },
+    { name: "layout.show", args: { id: "git-console" } },
+    { name: "layout.show", args: { id: PANEL_ID } },
+  ]);
+  assert.deepEqual(pickSteps(hid, "console"), showSteps(hid, "console").slice(0, 2));
+  assert.deepEqual(pickSteps(hid, "log"), [{ name: "layout.select", args: { stack: PANEL_ID, child: "git-log-panel" } }]);
+  assert.deepEqual(pickSteps(old, "log"), [], "an older layout's block: nothing to pick");
+  assert.equal(pickSteps({ id: "root", children: [] }, "log"), null);
 }
 
 // panelTabs: the Log tab, then the console's, and which is in front.
@@ -83,14 +95,15 @@ const stack = (extra = {}) => ({
 
 // A console-end reaches the console it brought forward only: the Git panel's in the window it
 // was sent from (that window's active space), or the one in the space tab it picked. A
-// console tab that doesn't know its tab can't tell it is the one picked, so it takes none.
+// console tab that doesn't know its tab may be the one picked: a tab's console-end takes it
+// to its end ("end"), never letting go of a Clear All.
 {
   const panel = { panel: true, tab: null, space: "s1" }, elsewhere = { panel: true, tab: null, space: "s2" };
   const tabA = { panel: false, tab: "tA" }, tabB = { panel: false, tab: "tB" }, unknown = { panel: false, tab: null };
   const toPanel = { type: "console-end", panel: true, space: "s1" }, toA = { type: "console-end", tab: "tA" };
-  assert.deepEqual([panel, elsewhere, tabA, tabB, unknown].map((c) => consoleEndFor(toPanel, c)), [true, false, false, false, false], "the panel's console in another window: none");
-  assert.deepEqual([panel, tabA, tabB, unknown].map((c) => consoleEndFor(toA, c)), [false, true, false, false]);
-  assert.deepEqual([panel, tabA, unknown].map((c) => consoleEndFor({ type: "console-end" }, c)), [false, false, false], "one that names neither: none");
+  assert.deepEqual([panel, elsewhere, tabA, tabB, unknown].map((c) => consoleEndFor(toPanel, c)), ["own", null, null, null, null], "the panel's console in another window: none");
+  assert.deepEqual([panel, tabA, tabB, unknown].map((c) => consoleEndFor(toA, c)), [null, "own", null, "end"]);
+  assert.deepEqual([panel, tabA, unknown].map((c) => consoleEndFor({ type: "console-end" }, c)), [null, null, null], "one that names neither: none");
 }
 
 // The child in front is the one Herdr shows: the stack's active while that child is there and

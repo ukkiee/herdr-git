@@ -181,9 +181,11 @@ export default class Console {
     if (e.type === CONSOLE_EVENT || (e.type === "changed" && !e.root)) this.load(cx);
     if (e.type === WRAP_EVENT || (e.type === "changed" && !e.root)) this.loadWrap(cx);
     // Git Console or View in Console (ui.js showConsole) brought this console forward: the
-    // whole log, freshly read, at its end. Another console's is left alone.
-    if (e.type === CONSOLE_END && consoleEndFor(e, { panel: this.inPanel, tab: this.tab(), space: activeSpaceId() })) {
-      this.clearedAfter = null;
+    // whole log, freshly read, at its end. A tab's console that doesn't know its tab only goes
+    // to its end. Another console's is left alone.
+    const end = e.type === CONSOLE_END ? consoleEndFor(e, { panel: this.inPanel, tab: this.tab(), space: activeSpaceId() }) : null;
+    if (end) {
+      if (end === "own") this.clearedAfter = null;
       this.toEndNext = true;
       this.load(cx);
     }
@@ -202,13 +204,14 @@ export default class Console {
     cx.notify();
   }
 
-  // Clear All: the lines read so far go from this copy; what is recorded later shows.
   // Whether Clear All can be used: with lines, and, in a space tab, once the console knows
-  // its tab. One that doesn't (opened by an older version, its pane not given by Herdr after
-  // a restart) can't tell a console-end is for it (git-panel.js consoleEndFor): cleared, it
-  // would never show a failure again. Closed and opened again by Git Console it knows it.
-  clearable() { return this.rows.length > 0 && (this.inPanel || this.tab() !== null); }
+  // its pane (main.js claimTab), so its tab. One that doesn't (opened by an older version,
+  // its pane not given by Herdr after a restart) can't tell a console-end is for it
+  // (git-panel.js consoleEndFor): cleared, it would never show a failure again. Closed and
+  // opened again by Git Console it knows it.
+  clearable() { return this.rows.length > 0 && (this.inPanel || this.tabPane != null); }
 
+  // Clear All: the lines read so far go from this copy; what is recorded later shows.
   clear(cx) {
     if (this.lastId === null || !this.clearable()) return;
     this.clearedAfter = this.lastId;

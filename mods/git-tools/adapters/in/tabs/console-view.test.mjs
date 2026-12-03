@@ -31,6 +31,7 @@ let HOLD = false;
 let PANES = []; // what herdr's panes() gives
 let SPACES = []; // what herdr's spaces() gives: the window's active space
 let RUNS = []; // the app commands run: [name, args]
+let LAYOUT = null; // what herdr's layout() gives
 const FAKES = {
   herdr: {
     readTextFile: async (path) => {
@@ -44,7 +45,7 @@ const FAKES = {
       SAVES.push(JSON.parse(text)["console.softWrap"]);
     },
     appHome: () => "/home", panes: () => PANES,
-    settings: () => ({}), layout: () => null, shared: () => null, spaces: () => SPACES, focused: () => null,
+    settings: () => ({}), layout: () => LAYOUT, shared: () => null, spaces: () => SPACES, focused: () => null,
     run: (name, args) => { RUNS.push([name, args]); },
   },
 };
@@ -63,7 +64,7 @@ Bun.plugin({
 });
 
 const { default: Console } = await import("./view-console.js");
-const { CONSOLE_END, showConsole } = await import("../shared/ui.js");
+const { CONSOLE_END, showConsole, askOwner, subscribe, LOG_PANEL } = await import("../shared/ui.js");
 const { CONSOLE_EVENT } = await import("../../out/app-files.js");
 const { wrapRows, rowOf } = await import("../logic/console-wrap.js");
 const { translator } = await import("../../../core/i18n/i18n.js");
@@ -140,16 +141,30 @@ const T = Date.UTC(2026, 0, 5, 12);
   await settle();
   assert.deepEqual(commands(tab), ["git push"], "the tab picked shows the whole log");
   assert.deepEqual(commands(other), [], "another tab's console stays cleared");
-  // A console tab whose pane isn't known (its tab unknown) can't tell it was picked, so
-  // Clear All is off there: cleared, it would never show a failure again.
-  const lost = await open({ view: "console" }, "pane-x");
+  // A console tab whose pane isn't known (so its tab) can't tell it was picked: Clear All is
+  // off there (cleared, it would never show a failure again), and a tab's console-end takes it
+  // to its end only, as it may be the one picked.
+  const lost = await open({ view: "console" }, null);
   assert.equal(lost.clearable(), false, "Clear All is off in a console that doesn't know its tab");
   lost.clear(cx);
   assert.deepEqual(commands(lost), ["git push"], "and does nothing there");
   assert.ok(tab.clearable() && panel.clearable(), "a console tab that knows its tab, and the Git panel's, can clear");
+  const up = (c) => { c.list.scrollTo(0, c.rows.length); assert.equal(c.atEnd(), false); };
+  up(lost);
   lost.event({ type: CONSOLE_END, tab: "tab-t" }, cx);
   await settle();
-  assert.equal(lost.toEndNext, false, "nor takes a console-end");
+  assert.equal(lost.atEnd(), true, "a tab's console-end takes it to its end");
+  up(lost);
+  lost.event({ type: CONSOLE_END, panel: true, space: null }, cx);
+  await settle();
+  assert.equal(lost.atEnd(), false, "the Git panel's leaves it");
+  // One that knows its pane but finds no tab for it can clear, and such a console-end keeps
+  // it cleared.
+  const astray = await open({ view: "console" }, "pane-x");
+  astray.clear(cx);
+  astray.event({ type: CONSOLE_END, tab: "tab-t" }, cx);
+  await settle();
+  assert.deepEqual(commands(astray), [], "a console-end it can't tell is its own lets go of no Clear All");
   PANES = [];
 }
 
@@ -331,6 +346,30 @@ const placed = (w) => w.shown.map((_r, k) => [rowOf(w, k), w.at[k]]);
   await settle();
   assert.deepEqual(SAVES, [true, false], "the last press saved last");
   assert.equal(JSON.parse(SETTINGS_TEXT)["console.softWrap"], c.wrap);
+}
+
+// A dialog the Git panel's Log panel opened asks it to run its write. Behind the Git console
+// that copy isn't drawn and takes no request, so the dialog brings it forward first. A
+// dialog another copy opened leaves the panel as it is.
+{
+  const kid = (id, view, extra = {}) => ({ id, type: "block", content: { mod: "git-tools", props: { view, ...extra } } });
+  const panelWith = (active) => ({ id: "root", type: "column", children: [{ id: "git-log", type: "stack", active, children: [kid("git-log-panel", "log"), kid("git-console", "console", { panel: true })] }] });
+  const asked = [];
+  const dialog = (owner) => ({ t: translator("en"), owner, bus: { request: (to, action) => { asked.push([to, action, RUNS.length]); return { key: "k", reply: Promise.resolve({ ok: true }) }; }, acked: () => true, drop: () => {} } });
+  const { id } = subscribe(true);
+  assert.ok(id.startsWith(LOG_PANEL) && !subscribe(false).id.startsWith(LOG_PANEL), "the Log panel's copy is told by its id");
+  LAYOUT = panelWith("git-console"); RUNS = [];
+  askOwner(dialog(id), "push", {}, "ui.logPanel", cx, () => {});
+  assert.deepEqual(RUNS, [["layout.select", { stack: "git-log", child: "git-log-panel" }], ["layout.show", { id: "git-log" }]], "the Log panel brought forward");
+  assert.deepEqual(asked.at(-1), [id, "push", 2], "before the request is posted");
+  RUNS = [];
+  askOwner(dialog("another-copy"), "push", {}, "ui.commitPanel", cx, () => {});
+  assert.deepEqual(RUNS, [], "another copy's dialog: the panel stays");
+  LAYOUT = panelWith("git-log-panel");
+  askOwner(dialog(id), "push", {}, "ui.logPanel", cx, () => {});
+  assert.deepEqual(RUNS, [], "the Log panel in front: nothing to do");
+  await settle();
+  LAYOUT = null; RUNS = [];
 }
 
 // In a layout without the Git panel, Git Console and View in Console open the space's console

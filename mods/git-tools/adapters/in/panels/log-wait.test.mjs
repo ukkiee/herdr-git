@@ -2172,6 +2172,46 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
       assert.equal(l.rows.length, 2000, "scrolled to row 1,500 while the read ran: two batches, the rows in view kept");
       await same(l, "scrolled while the read ran");
     }
+    // A read again of several batches still marks where each batch ends: back at the top,
+    // the next read again is one batch, not all it read before.
+    for (const noMerges of [false, true]) {
+      const what = noMerges ? "No Merges" : "every commit";
+      const l = make();
+      l.host.options = readOptions({ noMerges });
+      await l.fetch(true);
+      while (l.more && l.rows.length < 2900) await l.fetch(false);
+      l.list.top = l.rows.length - 1;
+      onTop();
+      await l.fetch(true);
+      assert.ok(l.seen >= 3000, `${what}: read again deep, three batches or more in one go`);
+      l.list.top = 0;
+      onTop();
+      await l.fetch(true);
+      assert.equal(l.seen, 1000, `${what}: back at the top after a deep read again, one batch read`);
+    }
+    // Commits added on top push a commit picked, or the rows in view, past what their old
+    // place said the read again needs: it reads on until they are in it.
+    {
+      const l = await threeBatches();
+      l.list.top = 0;
+      const picked = l.rows[999].commit.hash;
+      l.host.picks = { picked: new Set([picked]), anchor: picked, lead: picked };
+      onTop();
+      await l.fetch(true);
+      assert.ok(l.index.has(picked), "the 1,000th commit picked, one commit added on top: still a row");
+      await same(l, "a commit picked pushed past a batch");
+    }
+    {
+      const l = await threeBatches();
+      // 30 rows tall at row 900: with the 60 below, the old places all sit in the first batch.
+      l.list.fit = 30;
+      l.list.top = 900;
+      const inView = l.rows.slice(900, 930).map((m) => m.commit.hash);
+      for (let k = 0; k < 200; k++) onTop();
+      await l.fetch(true);
+      for (const hash of inView) assert.ok(l.index.has(hash), "200 commits added on top: the rows in view are still rows");
+      await same(l, "rows in view pushed past a batch");
+    }
   } finally {
     rmSync(base, { recursive: true, force: true });
   }

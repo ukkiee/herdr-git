@@ -198,10 +198,13 @@ export default class LogList {
   // may make one above it a fork); else the new rows go on from the carry.
   add(r, fresh) {
     if (fresh) { this.commits = []; this.loaded = new Set(); this.seen = 0; this.through = []; this.ends = []; this.carry = null; this.previewed = false; this.clearRows(); }
+    const shown = this.commits.length, seen = this.seen;
     this.commits.push(...r.commits);
     for (const c of r.commits) this.loaded.add(c.hash);
     this.seen += r.read ?? r.commits.length;
-    this.ends.push([this.commits.length, this.seen]);
+    // An answer of several batches (a read again) marks each batch's end, so the next read
+    // again can stop at the first one that holds what it needs.
+    for (const [s, n] of r.ends?.length ? r.ends : [[r.commits.length, r.read ?? r.commits.length]]) this.ends.push([shown + s, seen + n]);
     if (r.through?.length) this.through.push(...r.through);
     if (this.collapsed && this.graphed()) this.relayout();
     else this.place(r.commits);
@@ -310,6 +313,32 @@ export default class LogList {
     return this.commits.findIndex((c) => c.hash === hash) + 1;
   }
 
+  // The commits a read again must hold before it replaces the rows: every one picked and
+  // every one in view, by hash. One missing from the answer r is let go (gone from history,
+  // or moved further down than the answer reaches, which only a reorder of commits of the
+  // same second does) when r holds a commit that was below it.
+  missing(r) {
+    const was = new Map(this.commits.map((c, i) => [c.hash, i]));
+    const got = new Set(), keep = new Set();
+    let reached = -1;
+    for (const c of r.commits) {
+      got.add(c.hash);
+      const at = was.get(c.hash);
+      if (at !== undefined && at > reached) reached = at;
+    }
+    for (const hash of this.host.picks.picked) keep.add(hash);
+    for (let i = this.list.top; i < Math.min(this.rows.length, this.list.top + this.list.fit); i++) keep.add(this.rows[i].commit.hash);
+    return [...keep].filter((hash) => !got.has(hash) && was.has(hash) && was.get(hash) > reached);
+  }
+
+  // How far a read again goes looking for the commits missing(): the commits held plus the
+  // new ones its first answer r brought, in whole batches. Fixed for the read, so the
+  // search (one batch more each try) ends there or at git's end.
+  limit(r) {
+    const added = r.commits.filter((c) => !this.loaded.has(c.hash)).length;
+    return Math.ceil((this.seen + added) / BATCH) * BATCH;
+  }
+
   // One read. `fresh`: from the top again, as far as reach() needs (reread.js; `top`: the
   // first batch alone, for another view, shown from its top); else the next batch. The rows
   // past that are let go. Resolves when the rows are in place. A newer reload makes an
@@ -318,20 +347,25 @@ export default class LogList {
     const { host } = this, repo = host.repo, turn = fresh ? ++this.turn : this.turn;
     const skip = fresh ? 0 : this.seen;
     const needed = () => (top ? BATCH : rereadCount(this.ends, this.reach(), BATCH));
-    let count = fresh ? needed() : BATCH;
+    // `top` is shadowed below by the commit kept on top over a preview.
+    const one = top;
+    let count = fresh ? needed() : BATCH, limit = null;
     this.loading = true;
     const work = (async () => {
       let r;
       for (;;) {
-        r = await readLog(repo.git, repo.root, { skip, count, branch: host.branch, extra: host.filterArgs, ...readArgs(host.options) });
+        r = await readLog(repo.git, repo.root, { skip, count, batch: BATCH, branch: host.branch, extra: host.filterArgs, ...readArgs(host.options) });
         if (turn !== this.turn) return null;
+        if (!fresh || one || !r.ok || (r.read ?? r.commits.length) < count) break;
         // Scrolled or picked past what this read reaches while git answered: read that far,
-        // else the rows in view would be gone when it lands. Each try reaches further and
-        // stops at the rows held, so this ends.
-        if (!fresh || !r.ok || (r.read ?? r.commits.length) < count) break;
+        // else the rows in view would be gone when it lands.
         const now = needed();
-        if (now <= count) break;
-        count = now;
+        if (now > count) { count = now; continue; }
+        // Commits added on top push the ones below down: a commit picked or in view may now
+        // sit past this answer, while its old place said it was in it.
+        limit ??= this.limit(r);
+        if (count >= limit || !this.missing(r).length) break;
+        count += BATCH;
       }
       this.loading = false; this.read = true; this.pending = null;
       // The full read is here (or failed): a preview that lands after it is void, also

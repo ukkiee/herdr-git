@@ -118,11 +118,81 @@ import { EDIT_CHARS, SHOW_LINES, NOTES, joinPath, touchesFile, readOf, readRefus
   assert.deepEqual({ ...long }, { start: top.length, end: top.length + 4, text: "new one\n", cursor: top.length + bottom.length + 4 });
 }
 
-// The same, over many texts: the stretch makes the new text, its edges and the cursor never
-// fall inside "\r\n" or a surrogate pair, and a cursor before the first difference stays.
+// Changed above and below the cursor at once (a formatter, a checkout): the cursor stays on
+// its line's text, wherever that line went.
 {
-  let seed = 7;
-  const rand = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  const rows = (n, end = "\n") => Array.from({ length: n }, (_, i) => `row ${i + 1} abcdef${end}`).join("");
+  for (const end of ["\n", "\r\n"]) {
+    const old = rows(8, end);
+    const next = `new top${end}` + old.replace("row 6 abcdef", "row 6 CHANGED");
+    const at = old.indexOf("row 4 abcdef") + 9;
+    assert.equal(reloadEdit(old, next, at).cursor, next.indexOf("row 4 abcdef") + 9, JSON.stringify(end));
+  }
+  // A line taken out above and one put in below.
+  const old = "a1\na2\nmid line\nb1\nb2\n", next = "a2\nmid line\nb1\nnew\nb2\n";
+  assert.equal(reloadEdit(old, next, old.indexOf("mid line") + 3).cursor, next.indexOf("mid line") + 3);
+  // A line written more than once (a closing brace): the line diff tells which one.
+  const braces = "f() {\n  x\n}\ng() {\n  y\n}\n";
+  const moved = "// top\nf() {\n  x\n}\ng() {\n  Y\n}\n";
+  assert.equal(reloadEdit(braces, moved, braces.indexOf("}\ng")).cursor, moved.indexOf("}\ng"));
+  // The cursor's line itself changed: the same column in the line it became, after the lines
+  // put in above it.
+  const changed = "top\nkeep\nold line here\nend\n", into = "new\ntop\nkeep\nNEW LINE\nend!\n";
+  assert.equal(reloadEdit(changed, into, changed.indexOf("old line") + 5).cursor, into.indexOf("NEW LINE") + 5);
+  // The cursor's line went, with the lines around it changed too: the line after.
+  const gone = "x\ny\ncursor here\nz\nw\n", without = "X\ny\nz\nW\n";
+  assert.equal(reloadEdit(gone, without, gone.indexOf("cursor") + 2).cursor, without.indexOf("z\n"));
+}
+
+// rand(n): a whole number below n, the same ones every run (mulberry32; a plain linear
+// congruential one repeats in its low bits, so `% n` of it walks a short cycle).
+function seeded(seed) {
+  let s = seed >>> 0;
+  return (n) => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * n);
+  };
+}
+
+// Over many texts: a cursor line whose text stays, with lines above and below it changed,
+// put in or taken out, keeps the cursor on that text at the same column.
+{
+  const rand = seeded(11);
+  const lineOf = () => ["", "a", "b", "a b", "}", "x = 1"][rand(6)];
+  // One to three lines put in, taken out or rewritten; at least one changed.
+  const mutate = (lines) => {
+    const out = [...lines];
+    for (let n = 1 + rand(3); n > 0; n--) {
+      const i = rand(out.length + 1), what = rand(3);
+      if (what === 0) out.splice(i, 0, lineOf());
+      else if (what === 1 && i < out.length) out.splice(i, 1);
+      else if (i < out.length) out[i] = lineOf();
+    }
+    if (out.join("\n") === lines.join("\n") && out.length === lines.length) out.splice(rand(out.length + 1), 0, "new");
+    return out;
+  };
+  for (let n = 0; n < 2000; n++) {
+    const end = rand(2) ? "\n" : "\r\n";
+    const cursorLine = `C${"xyz".slice(0, rand(4))}`;
+    const above = Array.from({ length: rand(6) }, lineOf), below = Array.from({ length: rand(6) }, lineOf);
+    const join = (lines) => lines.map((l) => l + end).join("");
+    const old = join([...above, cursorLine, ...below]), next = join([...mutate(above), cursorLine, ...mutate(below)]);
+    const column = rand(cursorLine.length + 1);
+    const at = join(above).length + column;
+    const r = reloadEdit(old, next, at);
+    const want = next.indexOf(`${end === "\n" ? "\n" : "\r\n"}${cursorLine}${end}`);
+    const expected = (next.startsWith(`${cursorLine}${end}`) ? 0 : want + end.length) + column;
+    assert.equal(r ? r.cursor : at, expected, JSON.stringify({ old, next, at }));
+  }
+}
+
+// The same, over many texts: the stretch makes the new text, its edges and the cursor never
+// fall inside "\r\n" or a surrogate pair, and a cursor whose whole line comes before the first
+// difference stays.
+{
+  const rand = seeded(7);
   const parts = ["a", "b", "\n", "\r\n", "😀", "é"];
   const make = () => Array.from({ length: rand(9) }, () => parts[rand(parts.length)]).join("");
   const inside = (s, i) => i > 0 && i < s.length && ((s[i - 1] === "\r" && s[i] === "\n") || (s.charCodeAt(i - 1) >= 0xd800 && s.charCodeAt(i - 1) <= 0xdbff));
@@ -140,7 +210,8 @@ import { EDIT_CHARS, SHOW_LINES, NOTES, joinPath, touchesFile, readOf, readRefus
     if (old.slice(0, at) === next.slice(0, at)) assert.equal(r.start, at, where);
     let p = 0;
     while (p < old.length && p < next.length && old[p] === next[p]) p += 1;
-    if (at <= p && !inside(next, at)) assert.equal(r.cursor, at, where);
+    const lineEnd = old.indexOf("\n", at);
+    if (lineEnd >= 0 && lineEnd < p) assert.equal(r.cursor, at, where);
   }
 }
 

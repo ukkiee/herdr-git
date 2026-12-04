@@ -183,9 +183,14 @@ export function lineStart(text, line) {
 // at or after it, else at the start of the line where they first differ. It ends after the
 // line where they last differ. No edge falls inside a "\r\n" or a surrogate pair, which the
 // editor would widen.
-//   cursor: before the first difference it stays; after the last one it moves with the text;
-//   between them it keeps its line and column in the stretch (cut to the line's length), or,
-//   with that line gone, goes to the stretch's end. A cursor past the text counts as its end.
+//   cursor: it follows its line through a line diff of the two texts (carried): where that
+//   line's text is still there, to the same text and column; where the line changed, to the
+//   line it became, at the same column cut to that line's length; with the line gone, to the
+//   start of the line after. A cursor past the text counts as its end. Past the diff's
+//   limits it goes by characters instead: before the first difference it stays, after the
+//   last one it moves with the text, and between them it keeps its line and column in the
+//   stretch. (Characters alone can't tell lines apart: a line put in below the cursor's line
+//   can end with the same characters as that line.)
 export function reloadEdit(old, next, cursor) {
   if (old === next) return null;
   const p = commonStart(old, next);
@@ -198,10 +203,12 @@ export function reloadEdit(old, next, cursor) {
     end = nl < 0 ? old.length : nl + 1;
   }
   const text = next.slice(start, next.length - (old.length - end));
-  let to;
-  if (at <= p) to = at;
-  else if (at >= old.length - s) to = at + next.length - old.length;
-  else to = start + sameLine(old.slice(start, at), text);
+  let to = carried(old, next, at, p, s);
+  if (to === null) {
+    if (at <= p) to = at;
+    else if (at >= old.length - s) to = at + next.length - old.length;
+    else to = start + sameLine(old.slice(start, at), text);
+  }
   if (splits(next, to)) to -= 1;
   return { start, end, text, cursor: to };
 }
@@ -211,6 +218,109 @@ function splits(text, i) {
   if (i <= 0 || i >= text.length) return false;
   const before = text.charCodeAt(i - 1), after = text.charCodeAt(i);
   return (before === 13 && after === 10) || (before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff);
+}
+
+// Where the cursor `at` in `old` goes in `next`, following its line, or null when lineWent
+// has no answer. p and s: the characters both texts start and end with. The lines before p's
+// line, and those that start after old.length - s, are the same in both, so only the lines
+// between are read; there the lines both start and end with stay as they are, and lineWent
+// looks among the rest. The cursor goes to the same column on the line it went to (cut to
+// that line's length, without its line end), or that line's start when its line went.
+function carried(old, next, at, p, s) {
+  const from = p === 0 ? 0 : old.lastIndexOf("\n", p - 1) + 1;
+  const nl = old.indexOf("\n", old.length - s);
+  const to = nl < 0 ? old.length : nl + 1, shift = next.length - old.length;
+  if (at < from) return at;
+  if (nl >= 0 && at >= to) return at + shift;
+  const a = old.slice(from, to).split("\n"), b = next.slice(from, to + shift).split("\n");
+  let line = 0;
+  for (let i = old.indexOf("\n", from); i >= 0 && i < at; i = old.indexOf("\n", i + 1)) line += 1;
+  const column = at === 0 ? 0 : at - (old.lastIndexOf("\n", at - 1) + 1);
+  let top = 0;
+  while (top < a.length && top < b.length && a[top] === b[top]) top += 1;
+  let bottom = 0;
+  while (bottom < a.length - top && bottom < b.length - top && a[a.length - 1 - bottom] === b[b.length - 1 - bottom]) bottom += 1;
+  let went;
+  if (line < top) went = { line };
+  else if (line >= a.length - bottom) went = { line: line + b.length - a.length };
+  else {
+    const between = lineWent(a.slice(top, a.length - bottom), b.slice(top, b.length - bottom), line - top);
+    if (!between) return null;
+    went = { ...between, line: between.line + top };
+  }
+  if (went.line >= b.length) return to + shift;
+  let pos = from;
+  for (let i = 0; i < went.line; i++) pos += b[i].length + 1;
+  if (went.gone) return pos;
+  const target = b[went.line];
+  return pos + Math.min(column, target.endsWith("\r") ? target.length - 1 : target.length);
+}
+
+// lineWent(a, b, line) → where line `line` of `a` is in `b` (lines without their "\n"):
+// { line } where its text is (the only line so written on both sides, else the line diff's
+// match), { line, changed: true } for the line it became (the same place among the lines
+// that replaced its block), { line, gone: true } for the line after when its block lost it,
+// or null when the diff would cost more than its limits.
+function lineWent(a, b, line) {
+  const text = a[line];
+  if (a.indexOf(text) === line && a.lastIndexOf(text) === line) {
+    const there = b.indexOf(text);
+    if (there >= 0 && b.lastIndexOf(text) === there) return { line: there };
+  }
+  const runs = sameRuns(a, b);
+  if (!runs) return null;
+  let x0 = 0, y0 = 0;
+  for (const [x, y, length] of [...runs, [a.length, b.length, 0]]) {
+    if (line < x) {
+      const into = y0 + (line - x0);
+      return into < y ? { line: into, changed: true } : { line: y, gone: true };
+    }
+    if (line < x + length) return { line: y + (line - x) };
+    x0 = x + length; y0 = y + length;
+  }
+  return { line: b.length, gone: true };
+}
+
+// The lines `a` and `b` share, as runs [x, y, length] in order (Myers' diff: the fewest lines
+// put in and taken out), or null past DIFF_STEPS: the lines read and compared, about 0.5 µs a
+// step in the app's engine, so the diff stops within about 40 ms (a text can be 400,000
+// characters). The cursor then goes by characters.
+const DIFF_STEPS = 80000;
+function sameRuns(a, b) {
+  if (a.length + b.length > DIFF_STEPS) return null;
+  const ids = new Map(), id = (s) => { let v = ids.get(s); if (v === undefined) ids.set(s, v = ids.size); return v; };
+  const A = Int32Array.from(a, id), B = Int32Array.from(b, id);
+  const n = A.length, m = B.length, off = n + m + 1;
+  const v = new Int32Array(2 * off + 2);
+  // trace[d]: v for the diagonals -d..d as it was when round d began.
+  const trace = [];
+  let steps = n + m, end = -1;
+  for (let d = 0; d <= n + m && end < 0; d++) {
+    trace.push(v.slice(off - d, off + d + 1));
+    for (let k = -d; k <= d; k += 2) {
+      let x = k === -d || (k !== d && v[off + k - 1] < v[off + k + 1]) ? v[off + k + 1] : v[off + k - 1] + 1;
+      let y = x - k;
+      while (x < n && y < m && A[x] === B[y]) { x += 1; y += 1; steps += 1; }
+      steps += 1;
+      if (steps > DIFF_STEPS) return null;
+      v[off + k] = x;
+      if (x >= n && y >= m) { end = d; break; }
+    }
+  }
+  if (end < 0) return null;
+  const runs = [];
+  let x = n, y = m;
+  for (let d = end; d > 0; d--) {
+    const t = trace[d], at = (k) => t[k + d];
+    const k = x - y;
+    const down = k === -d || (k !== d && at(k - 1) < at(k + 1));
+    const px = at(down ? k + 1 : k - 1), py = px - (down ? k + 1 : k - 1);
+    const sx = down ? px : px + 1;
+    if (x > sx) runs.push([sx, sx - k, x - sx]);
+    x = px; y = py;
+  }
+  if (x > 0) runs.push([0, 0, x]);
+  return runs.reverse();
 }
 
 // Where, in `text`, the line and column at the end of `before` are (cut to that line's

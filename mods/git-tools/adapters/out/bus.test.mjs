@@ -371,6 +371,32 @@ for (const [before, after] of [[1, 0], [2, 1], [1, 1], [1, 3], [2, 0]]) {
   assert.equal(await settled(later.reply), "pending", "a stopped copy never took it");
 }
 
+// A copy closes while its menu and its request wait (the dialog went with Esc): both end
+// with null, so what awaits them finishes. Only that copy's: another copy's menu still waits
+// and gets its own answer. Asked after the close, a wait ends at once and the request is
+// never posted, so no copy runs a write nobody is there to hear about.
+{
+  const slot = sharedSlot(), now = clock();
+  const panel = makeCopy(slot, { now }), dialog = makeCopy(slot, { now });
+  const panelCx = fakeCx();
+  const menu = dialog.wait("menu-dialog"), asked = dialog.request(panel.id, "push", {}, 3000);
+  const other = panel.wait("menu-panel");
+  dialog.stop();
+  assert.deepEqual(await settled(menu), { value: null });
+  assert.deepEqual(await settled(asked.reply), { value: null });
+  assert.equal(await settled(other), "pending", "the panel's menu is not the closed copy's");
+  panel.answer("menu-panel", "checkout");
+  panel.pump(panelCx); await panelCx.run();
+  assert.deepEqual(await settled(other), { value: "checkout" });
+  const posts = latest(slot.read());
+  const late = dialog.request(panel.id, "push", {}, 3000);
+  assert.deepEqual(await settled(dialog.wait("menu-late")), { value: null });
+  assert.deepEqual(await settled(late.reply), { value: null });
+  assert.equal(latest(slot.read()), posts, "a stopped copy posts no request");
+  assert.equal(dialog.stopped(), true);
+  assert.equal(panel.stopped(), false);
+}
+
 // The host refuses the pump's timer (past its limit of outstanding tasks): nothing counts as
 // scheduled, and the next render's pump delivers. Taken for scheduled, the copy would never
 // hear another event (Herdr refuses a task past 1024 outstanding for every mod together).

@@ -284,6 +284,9 @@ export default class LogBranches {
     return this.rows;
   }
 
+  // The panel closes: the rows' functions hold the whole tree, out of letGo's reach.
+  release() { this.rows = treeRows(null); }
+
   at(key) { return key ? this.rows.index(key) : -1; }
   cursorRow() { const i = this.at(this.cursor); return i < 0 ? null : this.rows.row(i) ?? null; }
 

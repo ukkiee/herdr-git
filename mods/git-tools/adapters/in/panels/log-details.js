@@ -41,7 +41,7 @@ export const DETAILS_EVENT = "log-details-options";
 const INDENT = 14;
 const SHORT = 7; // as the Branch tree's HEAD row and the Diff tab's header show a hash
 const MAX_BRANCHES = 12;
-// The share of the column's height the file tree may take when it has that many files.
+// The share of the column's height below the toolbar the file tree takes, whatever it holds.
 const TREE_SHARE = 0.5;
 
 const short = (hash) => String(hash ?? "").slice(0, SHORT);
@@ -657,12 +657,14 @@ export default class LogDetails {
     // once git couldn't be reached it is empty, like the other columns.
     if (host.frame.waiting || (!this.commit && !this.many) || !this.text) return div().id("log-details-notice").size_full().child(notice(host.frame.empty ? "" : tr("log.selectCommit"), t));
     const n = this.rows.length, loading = !this.info;
-    // The tree is as tall as its rows, up to its share of the column; the message takes
-    // the rest. Before the column is measured: a guess that the first frame corrects.
-    // Whole rows only: a tree that scrolls shouldn't end on half a row.
+    // The tree keeps its share of the column whatever the commit, its number of files or
+    // whether they are still read, so neither it nor the message under it moves while
+    // commits are picked: the skeleton, No changes and the rows are drawn inside it, and
+    // the message takes the rest. Before the column is measured: a guess that the first
+    // frame corrects. Whole rows only: a tree that scrolls shouldn't end on half a row.
     const room = Math.max(2, Math.floor((((this.height || 300) - 34) * TREE_SHARE) / ROW)) * ROW;
     // One more px for the line under it: without it the last row would not fit whole.
-    const treeHeight = (n ? Math.min(n * ROW, room) : ROW * 2) + 1;
+    const treeHeight = room + 1;
     // The toolbar's items act on the repository they were drawn on (view-log.js run).
     const drawnOn = host.repo;
     return v_flex().id("log-detail").size_full().min_h(0).min_w(0).text_size(12.5)

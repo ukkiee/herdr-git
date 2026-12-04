@@ -490,8 +490,10 @@ the one it has found.
 - The changed files as a folder tree (compact folders as in the Commit panel), indent 6px
   plus 14px per level, Icon theme folder and file icons at 13px, status colors: modified and
   renamed `ansi4`, added `ansi2`, deleted `muted` struck through. A file's tooltip is its
-  path (`<path> (renamed from <old>)` for a rename). The tree is as tall as its rows, up
-  to half the column (whole rows), with a line under it. No files: `No changes`.
+  path (`<path> (renamed from <old>)` for a rename). The tree always takes half the
+  column below the toolbar (whole rows, at least 2), with a line under it, whatever the
+  commit, its number of files or whether they are still read: the loading skeleton,
+  `No changes` (no files) and the rows are drawn inside it, and more rows scroll.
 - The message area, 10px by 8px padding, the rest of the column, one list that scrolls
   as a whole with a scrollbar on its right: the subject in semibold, the whole body
   however long, then at 12px `muted`:

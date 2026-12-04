@@ -671,13 +671,17 @@ export default class LogFilters {
   }
 
   // One filter's button, with its popup. value: what is in force, "" when nothing (always
-  // while waiting: render).
+  // while waiting: render). content: a function that builds the popup's content, called only
+  // while it is open: closed, the popup gets an empty element, so a frame builds none of the
+  // rows and inputs of the popups not shown. show() gives the keyboard to the popup's input
+  // before the frame that first draws it, and again 150 ms later.
   // tip: the tooltip's text after the label, when the value is only a summary. folded: drawn
   // in ⋯'s popup (more), whose popup stays when this one closes: a press elsewhere in ⋯'s
   // popup (another button, this one's x) closes only this one, and one outside both closes
   // both (pressOut).
   filter(name, label, value, content, t, narrow, tip = value, folded = false) {
     const waiting = this.host.frame.waiting, open = this.open === name && !waiting, set = Boolean(value);
+    const body = open ? content() : div();
     const chip = h_flex().id(`log-filter-${name}`).h(24).flex_none().pl(CHIP.left).pr(set ? CHIP.rightSet : CHIP.right).gap(CHIP.gap).items_center().rounded(5).text_size(CHIP.text)
       .text_color(set ? t.foreground : t.muted)
       // Faded while waiting: no hand and no hover look over the cover (ui.js faded).
@@ -697,7 +701,7 @@ export default class LogFilters {
           else if (this.open === name) { if (folded) this.open = null; else this.shut(); cx.notify(); }
         })
         .trigger(chip)
-        .content(folded && open ? content.on_mouse_down_out((e, cx) => this.pressOut("inner", e, cx)) : content))
+        .content(folded && open ? body.on_mouse_down_out((e, cx) => this.pressOut("inner", e, cx)) : body))
       // Beside the trigger, not inside it: a press on the x must not open the popup.
       .when(set, (el) => el.child(iconButton(`log-filter-${name}-clear`, "x", t, { title: this.host.t("log.clearFilter", { label }), size: CHIP.clear, onClick: (_e, cx) => this.clear(name, cx) })));
   }
@@ -772,10 +776,10 @@ export default class LogFilters {
     const narrow = (host.listWidth ?? 9999) < 760, clearing = !waiting && this.any();
     // tip: the tooltip's text after the label, when the value is only a summary (filter).
     const chips = [
-      { name: "branch", label: tr("log.branch"), value: waiting ? "" : host.branch ?? "", content: this.branchPopup(t) },
-      { name: "user", label: tr("filters.user"), value: waiting ? "" : this.userValue(), tip: v.users.map((e) => this.entryLabel(e)).join(", "), content: this.userPopup(t) },
-      { name: "date", label: tr("log.date"), value: dateText(tr, v), content: this.datePopup(t) },
-      { name: "path", label: tr("log.path"), value: v.path, content: this.pathPopup(t) },
+      { name: "branch", label: tr("log.branch"), value: waiting ? "" : host.branch ?? "", content: () => this.branchPopup(t) },
+      { name: "user", label: tr("filters.user"), value: waiting ? "" : this.userValue(), tip: v.users.map((e) => this.entryLabel(e)).join(", "), content: () => this.userPopup(t) },
+      { name: "date", label: tr("log.date"), value: dateText(tr, v), content: () => this.datePopup(t) },
+      { name: "path", label: tr("log.path"), value: v.path, content: () => this.pathPopup(t) },
     ].map((f) => ({ ...f, tip: f.tip ?? f.value }));
     const fit = foldFilters(room, {
       keep: SEARCH_KEEP, least: SEARCH_MIN, chips: chips.map((f) => chipWidth(f.label, f.value, narrow)),

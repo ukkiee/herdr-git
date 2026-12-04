@@ -2,8 +2,12 @@
 // right-click on the same commits opens with its items settled. Pure: no herdr import
 // (facts-cache.test.mjs).
 //
-// Facts are kept with the refs' state they were read at (git-log.js readRefsState, which
-// the Log panel reads on every poll): they hold while no branch, tag or HEAD has moved.
+// Facts are kept for the refs' present state only (git-log.js readRefsState, which the Log
+// panel reads on every poll and tells the cache, at): they hold while no branch, tag or HEAD
+// has moved. The facts read no tag (readEditFacts looks at HEAD, branches and remote
+// branches), so a tag rename the state can miss leaves no stale fact. A big repository's
+// state is hundreds of kilobytes, so the cache holds none but the present one: facts read at
+// an older state are dropped, also when their read ends after the move.
 // What that state doesn't show (an operation begun, files changed) git-tools' own writes
 // announce, and the panel clears the cache then; the menu also reads again behind every
 // opening and corrects what changed.
@@ -18,24 +22,32 @@ export function factsKey(repo, hashes) {
   return `${repo.on ?? ""}\0${repo.root}\0${hashes.join(" ")}`;
 }
 
-// factsCache(max) → { get(key, refs), put(key, refs, facts), clear(), size() }
-//   get: the facts kept for `key` at the refs' state `refs`, or null (none, another state,
-//   or no state known). put: keeps facts that were read (ok) at a known state, replacing the
-//   key's older ones; past `max` keys the one used longest ago goes.
+// factsCache(max) → { at(refs), get(key, refs), put(key, refs, facts), clear(), size() }
+//   at: the refs' present state, or null (none known, the panel closed). Facts kept at
+//   another state go; the same state keeps them (and holds the string given last).
+//   get: the facts kept for `key`, when `refs` is the present state; else null.
+//   put: keeps facts that were read (ok) at the present state, replacing the key's older
+//   ones; facts read at another state are dropped. Past `max` keys the one used longest ago
+//   goes. clear: forgets the facts, the present state stays.
 export function factsCache(max = CACHE_MAX) {
   const kept = new Map();
+  let present = null;
   return {
+    at(refs) {
+      if (refs !== present) kept.clear();
+      present = refs ?? null;
+    },
     get(key, refs) {
-      const entry = key == null || refs == null ? null : kept.get(key);
-      if (!entry || entry.refs !== refs) return null;
+      const facts = key == null || refs == null || refs !== present ? null : kept.get(key);
+      if (!facts) return null;
       kept.delete(key);
-      kept.set(key, entry);
-      return entry.facts;
+      kept.set(key, facts);
+      return facts;
     },
     put(key, refs, facts) {
-      if (key == null || refs == null || !facts?.ok) return;
+      if (key == null || refs == null || refs !== present || !facts?.ok) return;
       kept.delete(key);
-      kept.set(key, { refs, facts });
+      kept.set(key, facts);
       while (kept.size > max) kept.delete(kept.keys().next().value);
     },
     clear() { kept.clear(); },

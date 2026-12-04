@@ -82,7 +82,8 @@ const all = (name, ctx = {}, t = ko) => look(menuItems(name, everything, ctx), t
     local: [{ name: "topic", current: true, upstream: "origin/topic", gone: true, ahead: 0, behind: 0 }],
     remote: [], recent: ["topic"], tags: [],
   };
-  const rows = popupRows({ heads, op: null, query: "topic" }, ko).filter((r) => r.kind === "branch");
+  const list = popupRows({ heads, op: null, query: "topic" }, ko);
+  const rows = Array.from({ length: list.length }, (_, i) => list.row(i)).filter((r) => r.kind === "branch");
   assert.equal(rows.length, 2);
   for (const r of rows) {
     const target = popupTarget(r);

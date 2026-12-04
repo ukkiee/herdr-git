@@ -628,6 +628,35 @@ assert.equal(INPUT_LEAST, 40, "the search box's input keeps about six Latin lett
   assert.equal(log.filters.values.since, "", "and clears it");
 }
 
+// A filter's popup is built only while it is open: closed, its content is an empty element, so
+// a frame with every popup closed builds none of their rows and inputs. The first frame after
+// it opens draws the input show() gave the keyboard, so typing lands there at once.
+{
+  const log = panel({ view: "log", folder: "/a" });
+  found(log, "/a");
+  log.width = 2000;
+  const f = log.filters;
+  const FIELDS = { branch: ["log-filter-branch-search", "branchInput"], user: ["log-filter-user-input", "userInput"], date: ["log-filter-date-since", "sinceInput"], path: ["log-filter-path-input", "pathInput"] };
+  const find = (node, id) => (node.ids.includes(id) ? node : [...node.kids, ...node.content].map((k) => find(k, id)).find(Boolean));
+  const inputsIn = (node, out = []) => { if (node.input) out.push(node.input); for (const k of [...node.kids, ...node.content]) inputsIn(k, out); return out; };
+  draw(log);
+  for (const name of Object.keys(FIELDS)) {
+    assert.equal(popovers.get(`log-filter-${name}-popup`)?.open, false, `${name}: drawn closed`);
+    assert.deepEqual([...(contents.get(`log-filter-${name}-popup`) ?? ["no content"])], [], `${name}: closed, its popup's content is empty`);
+  }
+  for (const [name, [id, key]] of Object.entries(FIELDS)) {
+    let focused = null;
+    for (const k of ["branchInput", "userInput", "sinceInput", "pathInput"]) { const state = f[k]; state.focus = () => { focused = state; }; }
+    popovers.get(`log-filter-${name}-popup`).onOpen(true, cx);
+    assert.equal(focused, f[key], `${name}: show() gives its input the keyboard`);
+    const popup = find(nodes.get(log.render(cx)), `log-filter-${name}-popup`);
+    assert.ok(popup && find({ ids: [], kids: popup.content, content: [] }, id), `${name}: the first frame open draws ${id}`);
+    assert.ok(inputsIn({ ids: [], kids: popup.content, content: [] }).includes(focused), `${name}: the input drawn is the one with the keyboard`);
+    for (const other of Object.keys(FIELDS).filter((n) => n !== name)) assert.deepEqual([...(contents.get(`log-filter-${other}-popup`) ?? [])], [], `${name} open: ${other}'s popup stays empty`);
+    f.shut();
+  }
+}
+
 // ⋯'s popup open when ⋯ goes (its last folded filter cleared) comes back closed with it. In
 // English at 820px a Path set folds behind ⋯, as Clear all filters takes a share of the row.
 {
@@ -903,7 +932,8 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
     popup.bus = bus; popup.wait = () => () => {}; popup.lang = "en"; popup.t = translator("en");
     popup.init({ ...shown, overlay: "o" }, run);
     popup.op = { ok: true, kind: "merge", canSkip: false, conflicts: ["a.txt"] };
-    const abort = popup.rows().find((r) => r.id === "ops.abort");
+    const rows = popup.rows();
+    const abort = Array.from({ length: rows.length }, (_, i) => rows.row(i)).find((r) => r.id === "ops.abort");
     assert.ok(abort, "the popup shows Abort for the merge");
     popup.activate(abort, run);
     await new Promise((go) => setTimeout(go, 0));
@@ -919,6 +949,134 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
     assert.notEqual(git(repo, "rev-parse", "-q", "--verify", "MERGE_HEAD").status, 1, "the merge is still in progress");
   } finally {
     EXEC = never; WATCH = never; OVERLAY = () => {};
+    rmSync(base, { recursive: true, force: true });
+  }
+}
+
+// A folder left keeps none of its Branch tree's tags (a repository can have tens of
+// thousands). Back there the branches show at once, and the read once the folder has stayed
+// brings the tags back: with Tags open (as it starts) and the tree left scrolled into them,
+// the list is scrolled where it was left, unless its rows changed meanwhile. git runs here,
+// in a repository of its own with more tags than the list shows at once.
+{
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "git-tools-log-tags-")));
+  const repo = join(base, "repo");
+  try {
+    git(base, "init", "-q", "-b", "main", repo);
+    git(repo, "config", "user.email", "t@t");
+    git(repo, "config", "user.name", "Test Person");
+    writeFileSync(join(repo, "a.txt"), "1\n");
+    git(repo, "add", "-A");
+    git(repo, "commit", "-q", "-m", "first");
+    git(repo, "branch", "side");
+    const head = git(repo, "rev-parse", "HEAD").stdout.trim();
+    spawnSync("git", ["update-ref", "--stdin"], { cwd: repo, env: gitEnv, input: Array.from({ length: 40 }, (_, i) => `create refs/tags/v${String(i).padStart(2, "0")} ${head}\n`).join("") });
+    const TAGS = git(repo, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/tags/").stdout.split("\n").filter(Boolean);
+    assert.equal(TAGS.length, 40, "the repository has its tags");
+
+    EXEC = realExec;
+    let tasks = [];
+    const run = new Proxy({}, { get: (_t, k) => (k === "spawn" ? (fn) => { tasks.push(fn(run)); return ANY; } : k === "timer" ? TIMER : k === "notify" ? () => {} : k === "then" ? undefined : ANY) });
+    const settle = async () => { while (tasks.length) { const now = tasks; tasks = []; await Promise.all(now); } };
+    // A move reads nothing until the folder has stayed: what it would start is dropped.
+    const still = new Proxy({}, { get: (_t, k) => (k === "spawn" ? () => ANY : cx[k]) });
+    const { makeGit } = await import("../../out/git.js");
+    const log = panel({ view: "log" });
+    const go = (folder) => { log.fixed = { folder, on: null }; log.refresh(still); };
+    // Each string a kept value holds, in its objects, arrays, Sets and Maps.
+    const strings = (v, out = new Set(), met = new Set()) => {
+      if (typeof v === "string") out.add(v);
+      if (!v || typeof v !== "object" || met.has(v)) return out;
+      met.add(v);
+      for (const x of v instanceof Map ? [...v.keys(), ...v.values()] : v instanceof Set ? [...v] : Object.values(v)) strings(x, out, met);
+      return out;
+    };
+    log.fixed = { folder: repo, on: null };
+    found(log, repo);
+    log.repo = { ...log.repo, git: makeGit((...a) => EXEC(...a), null) };
+    const tree = log.branches, inTree = () => TAGS.filter((name) => tree.rows.index(`tags:${name}`) >= 0).length;
+    tree.reload(run);
+    await settle();
+    assert.equal(inTree(), 40, "read: Tags is open with every tag");
+    tree.list.fit = 5;
+    const top = tree.rows.length - 5;
+    tree.list.top = top;
+
+    go("/elsewhere");
+    const kept = log.seen.get(JSON.stringify([repo, null]))?.branches;
+    assert.ok(kept, "the folder left keeps its Branch tree");
+    assert.deepEqual(TAGS.filter((name) => strings(kept).has(name)), [], "what the folder left keeps of its Branch tree holds none of its tag names");
+
+    go(repo);
+    assert.ok(tree.read && ["local:main", "local:side"].every((k) => tree.rows.index(k) >= 0), "back: the branches show at once");
+    tree.reload(run);
+    await settle();
+    assert.equal(inTree(), 40, "back, the folder stayed: the read brings every tag back");
+    assert.equal(tree.list.top, top, "back with Tags open, scrolled into them: the read that brings them back scrolls the list where it was left");
+
+    // Left again while the read that brings the tags back is on the way, nothing scrolled or
+    // changed since the return: the folder keeps where it was left before.
+    go("/elsewhere");
+    go(repo);
+    tree.reload(run);
+    go("/elsewhere");
+    assert.equal(log.seen.get(JSON.stringify([repo, null]))?.branches?.top, top, "left again before the tags came back: the folder keeps where the list was left before");
+    go(repo);
+    tree.reload(run);
+    await settle();
+    assert.equal(tree.list.top, top, "back again: the read that brings the tags back scrolls the list where it was left before");
+
+    go("/elsewhere");
+    go(repo);
+    tree.setFold("local", true, run);
+    const folded = tree.list.top;
+    tree.reload(run);
+    await settle();
+    assert.ok(folded < top && tree.list.top === folded, "back, a group folded before the tags came: the list stays where it is");
+
+    // Left again before the tags came back, the list scrolled or a group folded since the
+    // return: the folder keeps where the list is.
+    tree.list.fit = 1; // the tree without its tags, Local folded, scrolls a row or more
+    for (const moved of ["scrolled", "folded"]) {
+      const deep = tree.rows.length - 5;
+      tree.list.top = deep;
+      go("/elsewhere");
+      go(repo);
+      const shown = tree.list.top;
+      assert.ok(shown > 0 && shown < deep, `back with the tags still to come: the list stops short of where it was left (${shown} of ${deep})`);
+      if (moved === "scrolled") tree.list.top = shown - 1;
+      else tree.setFold("local", false, run);
+      const now = tree.list.top;
+      go("/elsewhere");
+      assert.equal(log.seen.get(JSON.stringify([repo, null]))?.branches?.top, now, `left again, ${moved} since the return: the folder keeps where the list is`);
+      go(repo);
+      tree.reload(run);
+      await settle();
+    }
+
+    // Scrolled a row and back before the tags came: the place restore left short of goes at
+    // the first move, and a list back where restore left it does not bring it back.
+    for (const after of ["left", "read"]) {
+      const deep = tree.rows.length - 5;
+      tree.list.top = deep;
+      go("/elsewhere");
+      go(repo);
+      const shown = tree.list.top;
+      assert.ok(shown > 0 && shown < deep, `back with the tags still to come: the list stops short of where it was left (${shown} of ${deep})`);
+      assert.ok(tree.list.scrollBy(-1, tree.rows.length) && tree.list.scrollBy(1, tree.rows.length) && tree.list.top === shown, "scrolled a row up and back down");
+      if (after === "left") {
+        go("/elsewhere");
+        assert.equal(log.seen.get(JSON.stringify([repo, null]))?.branches?.top, shown, "left again, scrolled there and back since the return: the folder keeps where the list is");
+        go(repo);
+        assert.equal(tree.list.top, shown, "back once more: the list is where it was left, not where it was before");
+      }
+      tree.reload(run);
+      await settle();
+      assert.equal(inTree(), 40, `${after}: the read brings every tag back`);
+      assert.equal(tree.list.top, shown, `${after}, scrolled there and back: the read that brings the tags back leaves the list where it is`);
+    }
+  } finally {
+    EXEC = never;
     rmSync(base, { recursive: true, force: true });
   }
 }
@@ -1476,6 +1634,62 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
   } finally {
     EXEC = never; OVERLAY = () => {};
   }
+}
+
+// The commit menus' facts are kept for the refs' present state only (facts-cache.js), since a
+// big repository's state is megabytes: a ref moved in a terminal (the poll) lets go of every
+// set read before, and a read ahead begun before the move keeps nothing when it ends after it.
+// Facts read at the present state still open the menu at once.
+{
+  const { factsKey } = await import("../logic/facts-cache.js");
+  const log = panel({ view: "log", folder: "/a" });
+  found(log, "/a");
+  let head = "1".repeat(40);
+  log.repo.git = { read: async (_root, args) => ({ ok: true, err: "", out: args[0] === "for-each-ref" ? `${head} refs/heads/main *\n` : `${head}\n` }) };
+  const tasks = [];
+  const runs = new Proxy({}, { get: (_t, k) => (k === "spawn" ? (fn) => { tasks.push(fn(runs)); } : cx[k]) });
+  log.stay = { moved() {}, hold: () => false, late: () => false };
+  log.reload = () => {}; log.shown = () => true; log.readBlocked = () => false;
+  log.note(runs);
+  await Promise.all(tasks.splice(0));
+  const first = log.refs, key = (hash) => factsKey(log.repo, [hash]);
+  const read = { ok: true, head, branch: "main", operation: null, commits: [] };
+  assert.ok(first, "the refs' state is read");
+  log.facts.put(key("a"), log.refs, read); // as the read ahead does (log-details.js warm)
+  assert.equal(log.facts.get(key("a"), log.refs), read, "read at the present state: the menu opens with it");
+  head = "2".repeat(40);
+  log.poll(runs);
+  await Promise.all(tasks.splice(0));
+  assert.notEqual(log.refs, first, "the poll takes the moved ref up");
+  assert.equal(log.facts.size(), 0, "a ref moved: no facts read at the older state stay");
+  log.facts.put(key("b"), first, read);
+  assert.equal(log.facts.size(), 0, "a read begun before the move, ending after it: dropped");
+  log.facts.put(key("b"), log.refs, read);
+  assert.equal(log.facts.get(key("b"), log.refs), read, "read at the moved state: kept");
+}
+
+// A closed Log panel holds no facts and no Branch tree rows: both live in closures, which
+// letGo can't empty (main.js close calls the screen's close, then letGo).
+{
+  const { letGo } = await import("../logic/let-go.js");
+  const { factsKey } = await import("../logic/facts-cache.js");
+  const log = panel({ view: "log", folder: "/a" });
+  found(log, "/a");
+  log.branches.reload(cx);
+  log.branches.took({ ok: true, head: { branch: "main" }, local: [{ name: "feature/new" }, { name: "main" }], remote: [{ name: "origin/feature/new" }], tags: [] });
+  log.branches.read = true;
+  log.branches.build();
+  assert.ok(log.branches.rows.length >= 3, "the tree has its rows");
+  log.repo.git = { read: async (_root, args) => ({ ok: true, err: "", out: args[0] === "for-each-ref" ? "1 refs/heads/main *\n" : "1\n" }) };
+  const tasks = [];
+  log.note(new Proxy({}, { get: (_t, k) => (k === "spawn" ? (fn) => { tasks.push(fn(cx)); } : cx[k]) }));
+  await Promise.all(tasks);
+  log.facts.put(factsKey(log.repo, ["a"]), log.refs, { ok: true, commits: [] });
+  assert.equal(log.facts.size(), 1);
+  log.close?.(cx);
+  letGo(log);
+  assert.equal(log.facts.size(), 0, "closed: no facts kept");
+  assert.ok(log.branches.rows.length === 0 && !log.branches.rows.row(0), "closed: no Branch tree rows");
 }
 
 console.log("log-wait: ok");

@@ -10,6 +10,7 @@ const facts = (head, more = {}) => ({ ok: true, head, branch: "main", operation:
 {
   const cache = factsCache();
   const key = factsKey({ root: "/r", on: null }, ["a"]);
+  cache.at("refs-1");
   assert.equal(cache.get(key, "refs-1"), null);
   cache.put(key, "refs-1", facts("h1"));
   assert.deepEqual(cache.get(key, "refs-1"), facts("h1"));
@@ -17,15 +18,40 @@ const facts = (head, more = {}) => ({ ok: true, head, branch: "main", operation:
   assert.equal(cache.get(key, null), null, "the refs' state isn't known");
   cache.put(key, null, facts("h1"));
   assert.equal(cache.get(key, null), null, "nothing is kept without a refs state");
-  cache.put(key, "refs-2", facts("h2"));
-  assert.deepEqual(cache.get(key, "refs-2"), facts("h2"), "a newer read replaces the older");
-  assert.equal(cache.get(key, "refs-1"), null);
+  cache.put(key, "refs-1", facts("h2"));
+  assert.deepEqual(cache.get(key, "refs-1"), facts("h2"), "a newer read replaces the older");
+  assert.equal(cache.size(), 1);
+}
+
+// Only the present state's facts are kept (a big repository's state is megabytes): a move
+// lets go of every older set, and a read begun before the move that ends after it keeps
+// nothing. The same state told again keeps what was read at it.
+{
+  const cache = factsCache();
+  const k = (h) => factsKey({ root: "/r" }, [h]);
+  cache.at("refs-1");
+  cache.put(k("a"), "refs-1", facts("a"));
+  cache.put(k("b"), "refs-1", facts("b"));
+  cache.at("refs-" + 1);
+  assert.equal(cache.size(), 2, "the same state, told again: both stay");
+  cache.at("refs-2");
+  assert.equal(cache.size(), 0, "a ref moved: nothing read at the older state stays");
+  cache.put(k("a"), "refs-1", facts("a"));
+  assert.equal(cache.size(), 0, "a read begun before the move, ending after it: dropped");
+  assert.equal(cache.get(k("a"), "refs-1"), null);
+  cache.put(k("a"), "refs-2", facts("a2"));
+  assert.deepEqual(cache.get(k("a"), "refs-2"), facts("a2"), "read at the present state: kept");
+  cache.at(null);
+  assert.equal(cache.size(), 0, "no state known (the panel closed): nothing stays");
+  cache.put(k("a"), "refs-2", facts("a2"));
+  assert.equal(cache.size(), 0, "a read ending after the close keeps nothing");
 }
 
 // Only facts that were read: a failed read is not kept.
 {
   const cache = factsCache();
   const key = factsKey({ root: "/r" }, ["a"]);
+  cache.at("refs");
   cache.put(key, "refs", { ok: false, err: "fatal" });
   assert.equal(cache.get(key, "refs"), null);
   cache.put(key, "refs", undefined);
@@ -48,15 +74,19 @@ const facts = (head, more = {}) => ({ ok: true, head, branch: "main", operation:
 {
   const cache = factsCache();
   const key = factsKey({ root: "/r" }, ["a"]);
+  cache.at("refs");
   cache.put(key, "refs", facts("h"));
   cache.clear();
   assert.equal(cache.get(key, "refs"), null);
+  cache.put(key, "refs", facts("h"));
+  assert.deepEqual(cache.get(key, "refs"), facts("h"), "the present state stays: what is read next is kept");
 }
 
 // At most CACHE_MAX sets of commits; the one used longest ago goes first.
 {
   const cache = factsCache(3);
   const k = (h) => factsKey({ root: "/r" }, [h]);
+  cache.at("refs");
   for (const h of ["a", "b", "c"]) cache.put(k(h), "refs", facts(h));
   assert.ok(cache.get(k("a"), "refs"), "a is used: b is now the oldest");
   cache.put(k("d"), "refs", facts("d"));

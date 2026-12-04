@@ -16,6 +16,12 @@
 //   popupRight(origin)?           the rightmost window px the popup may reach (origin: the
 //                                 widget's top left), or undefined
 //   popupSide()?                  where a branch's menu opens beside the popup: "right" (default) or "left"
+//   holdRead(cx, ask?)? → bool    true when the widget is not to read now: under a peek, or
+//                                 once it closed with reads put off; the host reads then,
+//                                 the widget included (later.js peekHold). ask: "widget"
+//                                 (default), or "widget-look" from firstLook: a host that
+//                                 times the widget's first look (the block) answers it with
+//                                 firstLook once the peek is over
 // and the host's copy serves the dialogs the widget opens with it as owner: New Branch,
 // Delete Branch (view-branch-new.js serveBranch) and Push (view-push.js servePush).
 //
@@ -31,7 +37,7 @@ import { exec, theme, run } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { repoRoot } from "../../../core/app/git-root.js";
 import { readTurns } from "../logic/read-turns.js";
-import { oneTimer, dwell, each, spawnOrUndo } from "../logic/later.js";
+import { oneTimer, dwell, peekHold, each, spawnOrUndo } from "../logic/later.js";
 import { popupPress } from "../logic/popup-press.js";
 import { readHeads, widgetFace, faceOf } from "../../../core/app/git-heads.js";
 import { moveRecent } from "../logic/recent.js";
@@ -40,7 +46,7 @@ import { readOperation, continueOperation, abortOperation, skipOperation, operat
 import { checkout, deleteBranch, readFavorites } from "../../../core/app/git-branch.js";
 import { pressSpot, widgetBlockWidth, widgetWidth, TAB_BAND } from "../logic/ui-size.js";
 import { openConflicts, openConflictsIfStopped } from "../dialogs/view-conflicts.js";
-import { location, watchSettled, uiGlyph, iconButton, darkLook, skeleton, broadcast, openCommitPanel, openMenu, takeWrite, releaseWrite, writeBlock, readBlocked, sentence, notify } from "../shared/ui.js";
+import { location, peeking, watchSettled, uiGlyph, iconButton, darkLook, skeleton, broadcast, openCommitPanel, openMenu, takeWrite, releaseWrite, writeBlock, readBlocked, sentence, notify } from "../shared/ui.js";
 import { writeTarget } from "../../out/lock.js";
 import { openPush, servePush } from "../dialogs/view-push.js";
 import { openBranchNew, openBranchDelete, serveBranch } from "../dialogs/view-branch-new.js";
@@ -93,7 +99,12 @@ export class VcsWidget {
     const { folder, on, loading } = this.host.where(), context = this.contextKey();
     // A change that lands while this folder is read is read once that read ends. Another
     // folder doesn't wait, nor does anything once the read in flight is stuck (read-turns.js).
-    if (context === this.context && this.reads.busy()) { this.again = true; return; }
+    // The host takes it first when it holds reads (a peek): the read it makes once the peek
+    // is over stands for this one, instead of one more after it.
+    if (context === this.context && this.reads.busy()) {
+      if (!this.once && this.host.holdRead?.(cx)) return;
+      this.again = true; return;
+    }
     if (context !== this.context) {
       const left = this.context, kept = this.remember();
       this.context = context; this.repo = null; this.heads = null; this.prefs = null; this.op = null; this.reads.drop(); this.again = false;
@@ -112,6 +123,10 @@ export class VcsWidget {
     // yet: the block keeps its waiting bar at the width it had instead of shrinking to
     // nothing until the folder comes (catchUp asks again once the reading is over).
     this.pending = !folder && Boolean(loading);
+    // Under a peek nothing is read (holdRead), asked before the folder: one started under a
+    // peek has none until it closes (ui.js location). A widget made for one popup (once)
+    // reads now: the host's read once it closes reads its own widget, not this one.
+    if (!this.once && this.host.holdRead?.(cx)) return;
     // Once Herdr is done without a folder, that is the answer, drawn now: the folder never
     // came, so the context is unchanged and nothing else redraws the waiting bar.
     if (!folder) { if (!this.pending && !this.read) { this.read = true; cx.notify(); } return; }
@@ -172,10 +187,14 @@ export class VcsWidget {
   // (docs/herdr-mod-platform.md), and while that read counts as going (read-turns.js STUCK)
   // every poll waits for it and the widget stays empty. The block's first read starts from a
   // timer for that; should it still go unanswered, it is given up and made again once.
+  // Under a peek the read going is kept, as it may still answer: the host asks again once
+  // the peek is over (holdRead "widget-look"). → whether it read; a read it makes stands for
+  // any that waited for the one given up.
   firstLook(cx) {
-    if (!this.reads.busy()) return;
-    this.reads.drop();
+    if (!this.reads.busy() || (!this.once && this.host.holdRead?.(cx, "widget-look"))) return false;
+    this.reads.drop(); this.again = false;
     this.refresh(cx);
+    return true;
   }
 
   // On this computer: read again when a terminal's git moves a ref or HEAD, starts or
@@ -432,6 +451,12 @@ export default class VcsWidgetBlock {
   init(_p, cx) {
     this.busy = null; // the work of this copy's git write (ui.js takeWrite)
     this.held = null;
+    // The widget's read under a peek waits for it to close (holdRead): a first look then
+    // stands for it when it reads.
+    this.peek = peekHold(peeking, (cx, asks) => {
+      if (asks.has("widget-look") && this.widget.firstLook(cx)) return;
+      if (asks.has("widget")) this.widget.refresh(cx);
+    });
     this.widget = new VcsWidget();
     this.widget.init(this, { who: "vcs.widget" });
     // From a timer, not from init: see VcsWidget.firstLook. The widget's catchUp (render) sets
@@ -444,6 +469,7 @@ export default class VcsWidgetBlock {
 
   get repo() { return this.widget?.repo ?? null; }
   where() { return location(); }
+  holdRead(cx, ask = "widget") { return this.peek.hold(cx, ask); }
 
   // The block is the window's top right corner, so its popup keeps inside the block's right
   // edge and a branch's menu opens on the popup's left. origin: the widget's top left,

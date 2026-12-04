@@ -6,7 +6,8 @@
 // outside a repository; at a zoom; in a narrow column. And which moves are drawn at once,
 // what a folder left keeps, how Collapse All holds while the panel looks, how often a
 // frame reads where it is, how a panel behind the Git console takes up what came
-// meanwhile, and where a write goes: a menu picked after the screen moved, a remembered
+// meanwhile, how the four screens that follow the focus hold still under a peek (the
+// Commit panel, the Files panel and the VCS widget block made here too), and where a write goes: a menu picked after the screen moved, a remembered
 // folder before its repository is found again, a button drawn before the screen moved.
 // Nothing is read: the timers and tasks it asks for run only when a check calls them.
 // Branches… from the panel, the VCS widget's read of a remembered folder and the Commit
@@ -77,6 +78,7 @@ let SETTINGS = {}; // what herdr's settings() gives: a test sets the zoom
 let looked = 0; // calls to herdr's spaces(): each location() reads it
 let LAYOUT = null; // what herdr's layout() gives: a check sets the Git panel
 let SPACES = []; // what herdr's spaces() gives: a check sets the shown space's folder
+let FOCUSED = null; // what herdr's focused() gives: a check opens a peek
 // What herdr's exec, watchFolder and openOverlay do: a check that runs git sets them.
 let EXEC = never, WATCH = never, OVERLAY = () => {};
 const FAKES = {
@@ -88,7 +90,7 @@ const FAKES = {
   herdr: {
     theme: () => new Proxy({}, { get: () => "#808080" }),
     props: () => ({ view: "log" }), settings: () => SETTINGS, shared: () => null,
-    spaces: () => { looked++; return SPACES; }, panes: () => [], focused: () => null, layout: () => LAYOUT,
+    spaces: () => { looked++; return SPACES; }, panes: () => [], focused: () => FOCUSED, layout: () => LAYOUT,
     exec: (...a) => EXEC(...a), run: never, readTextFile: never, writeTextFile: never, appHome: never, home: never,
     pickFolder: never, watchFolder: (...a) => WATCH(...a), notify: () => {}, setShared: () => {},
     openOverlay: (...a) => OVERLAY(...a), closeOverlay: () => {}, nextCommand: () => null,
@@ -818,6 +820,377 @@ for (const [name, kept] of [["main", 4], ["feature/a-branch-name-much-wider-than
   afters.find(([ms]) => ms === 0)?.[1](cx);
   assert.equal(polled, 1, "in front, the lock let go of: one check");
   LAYOUT = null;
+}
+
+// A peek (a sub-agent clicked in the sidebar: Herdr's dialog over most of the window, its
+// terminal holding the keyboard) moves none of the four screens that follow the focus to
+// the folder of the terminal peeked at, and their polls read nothing under it. One look a
+// second then reads once after it closes, and only on a screen whose read was put off.
+{
+  const { dwell } = await import("../logic/later.js");
+  const { default: Commit } = await import("./view-commit.js");
+  const { default: Files } = await import("./view-files.js");
+  const { default: WidgetBlock } = await import("./view-vcs-widget.js");
+  const PEEK = { space: "s1", tab: "c1", pane: null, terminal: "t9", cwd: "/elsewhere", shown: null, agent: null };
+  const HERE = JSON.stringify(["/b", null]);
+  let spawned = 0;
+  const spy = new Proxy({}, { get: (_t, k) => (k === "spawn" ? () => { spawned++; } : cx[k]) });
+  const screen = (S) => {
+    const s = new S();
+    s.bus = ANY; s.locks = new Proxy({}, { get: (_t, k) => (k === "holder" ? () => null : k === "then" ? undefined : ANY) });
+    s.wait = () => () => {}; s.lang = "en"; s.t = translator("en");
+    s.init({}, spy);
+    return s;
+  };
+  // Each screen on /b, its folder taken up long ago (no DWELL wait). A poll here is its 10 s
+  // timer's call, and for the panels another screen's "changed" too (on another worktree
+  // for the Commit panel: its Stash tab reads that one).
+  const screens = [
+    ["the Log panel", () => { const log = panel({ view: "log" }); found(log, "/b"); log.stay = dwell(); return { s: log, poll: (cx) => { log.poll(cx); log.event({ type: "changed", root: "/b" }, cx); }, at: () => log.contextKey() }; }],
+    ["the Commit panel", () => {
+      const c = screen(Commit); c.context = c.contextKey(); c.stay = dwell(); c.repo = { git: ANY, root: "/b", on: null, folder: "/b" };
+      return { s: c, poll: (cx) => { c.refresh(cx); c.event({ type: "changed", root: "/b-worktree" }, cx); }, at: () => c.contextKey() };
+    }],
+    ["the Files panel", () => { const f = screen(Files); f.stay = dwell(); return { s: f, poll: (cx) => f.refresh(cx), at: () => f.root }; }],
+    ["the VCS widget block", () => { const b = screen(WidgetBlock); b.widget.context = b.widget.contextKey(); b.widget.stay = dwell(); return { s: b, poll: (cx) => b.widget.refresh(cx), at: () => b.widget.contextKey() }; }],
+  ];
+  for (const [what, make] of screens) {
+    SPACES = [{ id: "s1", active: true, folder: "/b", machine: null }];
+    FOCUSED = null;
+    const { poll, at } = make();
+    const before = at();
+    assert.ok(before === HERE || before === "/b", `${what} follows /b`);
+    FOCUSED = PEEK;
+    assert.equal(at(), before, `${what}: the peek moves it nowhere`);
+    afters = []; everies = []; spawned = 0;
+    poll(spy);
+    poll(spy);
+    const looks = () => everies.filter(([ms]) => ms === 1000);
+    assert.equal(spawned, 0, `${what}: a poll under the peek reads nothing`);
+    assert.equal(looks().length, 1, `${what}: one look, however many polls`);
+    looks()[0][1](spy);
+    assert.equal(spawned, 0, `${what}: still open, still nothing`);
+    FOCUSED = null;
+    looks()[0][1](spy);
+    assert.equal(looks().length, 0, `${what}: closed, the look stops`);
+    assert.ok(spawned > 0, `${what}: and reads at once`);
+    assert.equal(at(), before, `${what}: on the folder it showed`);
+  }
+  const looks = () => everies.filter(([ms]) => ms === 1000);
+  const fresh = () => { afters = []; everies = []; spawned = 0; };
+  const soon = () => { const due = afters.filter(([ms]) => ms === 0); afters = afters.filter(([ms]) => ms !== 0); for (const [, fn] of due) fn(spy); };
+  // The Commit panel's read put off, the peek closed, and a "changed" on another worktree
+  // before the look: the Stash tab's read of its list alone makes the panel's refresh, which
+  // reads the list too. Its list read asked apart under a peek (one that waited for another
+  // to end) reads nothing.
+  {
+    const c = screens[1][1]().s;
+    FOCUSED = PEEK; fresh();
+    c.refresh(spy);
+    c.stashTab.refresh(spy);
+    assert.deepEqual([spawned, looks().length], [0, 1], "the Stash tab's own read waits too");
+    FOCUSED = null;
+    c.event({ type: "changed", root: "/b-worktree" }, spy);
+    assert.equal(spawned, 0, "not the list alone");
+    soon();
+    assert.equal(c.reads.busy(), true, "the panel's refresh runs");
+    assert.deepEqual([spawned, looks().length], [1, 0]);
+  }
+  // A Log panel drawing the toolbar widget, its poll put off: a "changed" on its repository
+  // after the peek, before the look, reaches the widget and the panel, and makes one poll,
+  // the widget's read with it. A Refresh pressed then makes the search, and the widget's read
+  // the poll would have made.
+  {
+    const log = panel({ view: "log" }); found(log, "/b"); log.stay = dwell();
+    const widgetReads = () => log.widget.reads.busy();
+    assert.equal(log.drawsWidget(), true);
+    FOCUSED = PEEK; fresh();
+    log.poll(spy);
+    FOCUSED = null;
+    log.event({ type: "changed", root: "/b" }, spy);
+    assert.equal(spawned, 0);
+    soon();
+    assert.deepEqual([log.polls.busy(), Boolean(log.again), Boolean(log.widget.again), widgetReads()], [true, false, false, true], "one poll and the widget's read");
+    const log2 = panel({ view: "log" }); found(log2, "/b"); log2.stay = dwell();
+    FOCUSED = PEEK; fresh();
+    log2.poll(spy);
+    FOCUSED = null;
+    log2.refresh(spy, true);
+    soon();
+    assert.deepEqual([log2.finding.busy(), log2.polls.busy(), log2.widget.reads.busy()], [true, false, true], "the search and the widget's read");
+  }
+  // A first look under the peek looks again once it closes, with its own checks: behind the
+  // Git console by then, it reads nothing.
+  {
+    const log = panel({ view: "log" }); found(log, "/b"); log.stay = dwell(); log.list.read = false;
+    FOCUSED = PEEK; fresh();
+    log.firstLook(spy);
+    assert.deepEqual([spawned, looks().length], [0, 1]);
+    const shown = log.shown;
+    log.shown = () => false;
+    FOCUSED = null;
+    looks()[0][1](spy);
+    assert.deepEqual([spawned, looks().length], [0, 0], "hidden by then: no read");
+    log.shown = shown;
+  }
+  // A Log panel still looking for its repository: a "changed" (a write anywhere) under the
+  // peek starts no search; the look makes it once the peek is over.
+  {
+    const log = panel({ view: "log" });
+    FOCUSED = PEEK; fresh();
+    log.event({ type: "changed" }, spy);
+    assert.deepEqual([spawned, looks().length], [0, 1], "no search under the peek");
+    FOCUSED = null;
+    looks()[0][1](spy);
+    assert.equal(log.finding.busy(), true, "the search once it closes");
+  }
+  // A Log tab on a folder outside a repository has nothing to poll: no look under the peek.
+  {
+    const log = panel({ view: "log", folder: "/plain" });
+    log.context = log.contextKey(); log.read = true; log.notRepo = true;
+    FOCUSED = PEEK; fresh();
+    log.poll(spy);
+    assert.deepEqual([spawned, looks().length], [0, 0], "nothing to read: no look");
+  }
+  // A screen started under a peek in a space with no place kept for it (another space, a
+  // copy started after a reload) waits with no folder rather than take the peek's, and the
+  // look reads the folder once the peek is over.
+  {
+    SPACES = [{ id: "s2", active: true, folder: "/c", machine: null }];
+    FOCUSED = { ...PEEK, space: "s2" }; fresh();
+    const f = screen(Files);
+    let now = 0;
+    f.stay = dwell({ now: () => now });
+    f.refresh(spy);
+    assert.deepEqual([f.root, spawned, looks().length], [null, 0, 1], "no folder under the peek, and a look");
+    FOCUSED = null;
+    looks()[0][1](spy);
+    assert.equal(f.root, "/c", "the space's folder once it closes");
+    // A folder moved to is read once it has stayed DWELL ms.
+    const stayed = afters.filter(([ms]) => ms === 500);
+    assert.equal(stayed.length, 1, "the look takes the folder up");
+    now += 500;
+    stayed[0][1](spy);
+    assert.ok(spawned > 0, "and reads it");
+    SPACES = [{ id: "s1", active: true, folder: "/b", machine: null }];
+  }
+  // The Commit list's next batch waits under the peek.
+  {
+    const log = panel({ view: "log" }); found(log, "/b"); log.list.more = true;
+    FOCUSED = PEEK; fresh();
+    log.list.loadMore(spy);
+    assert.deepEqual([spawned, Boolean(log.list.loading)], [0, false], "no next batch under the peek");
+    FOCUSED = null;
+    log.list.loadMore(spy);
+    assert.equal(spawned, 1, "once it closes");
+  }
+  // Asked together under the peek: a first look that reads stands for the poll's list read
+  // (the widget is still read), but not while the repository is lost: the poll looks for it
+  // again. A search reads the widget too, also one that checks the repository kept.
+  {
+    const log = panel({ view: "log" }); found(log, "/b"); log.stay = dwell(); log.list.read = false;
+    FOCUSED = PEEK; fresh();
+    log.firstLook(spy); log.poll(spy);
+    let reloads = 0;
+    log.reload = () => { reloads++; };
+    FOCUSED = null;
+    looks()[0][1](spy);
+    assert.deepEqual([reloads, log.polls.busy(), log.widget.reads.busy()], [1, false, true], "one list read, the widget's too");
+    const kept = panel({ view: "log" }); found(kept, "/b"); kept.stay = dwell(); kept.checkOnly = true;
+    FOCUSED = PEEK; fresh();
+    kept.refresh(spy); kept.poll(spy);
+    FOCUSED = null;
+    looks()[0][1](spy);
+    assert.deepEqual([kept.finding.busy(), kept.widget.reads.busy()], [true, true], "the search and the widget's read");
+    const lost = panel({ view: "log" }); found(lost, "/b"); lost.stay = dwell(); lost.list.read = false;
+    FOCUSED = PEEK; fresh();
+    lost.firstLook(spy); lost.poll(spy);
+    lost.reload = () => {};
+    lost.lost = true;
+    FOCUSED = null;
+    looks()[0][1](spy);
+    assert.equal(lost.finding.busy(), true, "lost: the poll looks for the repository");
+  }
+  // What the peek leaves alone: the Stash step of a Commit panel read already under way, and
+  // a VCS widget made for one Branches… popup (the host's read once the peek closes reads
+  // its own widget, not that one).
+  {
+    const c = screens[1][1]().s;
+    FOCUSED = PEEK; fresh();
+    c.stashTab.refresh(spy, true);
+    assert.deepEqual([spawned, looks().length], [1, 0], "the Stash step goes on");
+    const { VcsWidget } = await import("./view-vcs-widget.js");
+    const log = panel({ view: "log" }); found(log, "/b");
+    const once = new VcsWidget();
+    once.init(log, { who: "test", once: true });
+    fresh();
+    once.refresh(spy);
+    assert.deepEqual([once.reads.busy(), looks().length], [true, 0], "a popup's widget reads");
+  }
+  // Another screen's options under the peek are taken at once, and what they make read
+  // waits: the list reads them once it closes, a repository only checked meanwhile too.
+  {
+    const log = panel({ view: "log" }); found(log, "/b"); log.checkOnly = true;
+    let reloads = 0, restyles = 0;
+    log.list.reload = () => { reloads++; };
+    log.list.restyle = () => { restyles++; };
+    const was = log.options, next = { ...was, firstParent: !was.firstParent };
+    FOCUSED = PEEK; fresh();
+    log.useOptions(next, spy);
+    assert.deepEqual([log.options, reloads, restyles, looks().length], [next, 0, 0, 1], "taken, nothing read under the peek");
+    FOCUSED = null;
+    looks()[0][1](spy);
+    assert.equal(reloads, 1, "read once it closes");
+  }
+  // The first look under the peek keeps the read going, which may still answer.
+  {
+    const c = screens[1][1]().s;
+    c.read = false;
+    FOCUSED = PEEK; fresh();
+    const turn = c.reads.start();
+    c.firstLook(spy);
+    assert.deepEqual([spawned, c.reads.use(turn), looks().length], [0, true, 1], "kept, and a look");
+  }
+  // A move the look takes up in the Files panel is drawn at once.
+  {
+    SPACES = [{ id: "s3", active: true, folder: "/d", machine: null }];
+    FOCUSED = { ...PEEK, space: "s3" }; fresh();
+    const f = screen(Files);
+    f.refresh(spy);
+    let drawn = 0;
+    const draws = new Proxy({}, { get: (_t, k) => (k === "notify" ? () => { drawn++; } : spy[k]) });
+    FOCUSED = null;
+    looks()[0][1](draws);
+    assert.deepEqual([f.root, drawn > 0], ["/d", true], "the folder taken up, and drawn");
+    SPACES = [{ id: "s1", active: true, folder: "/b", machine: null }];
+  }
+  // An option pressed after the peek closed, before what waits is read, is pressed on the
+  // options taken under it, which the menu shows: both are kept.
+  {
+    const log = panel({ view: "log" }); found(log, "/b");
+    log.list.reload = () => {}; log.list.restyle = () => {};
+    const was = log.options;
+    FOCUSED = PEEK; fresh();
+    log.useOptions({ ...was, firstParent: !was.firstParent }, spy);
+    FOCUSED = null;
+    log.setOption("noMerges", spy);
+    soon();
+    assert.deepEqual([log.options.firstParent, log.options.noMerges], [!was.firstParent, !was.noMerges], "both options");
+  }
+  // With every host timer refused, the hold makes what waits at once: the newest options
+  // are among them.
+  {
+    const log = panel({ view: "log" }); found(log, "/b");
+    log.list.reload = () => {}; log.list.restyle = () => {};
+    const refused = { after: () => { throw new Error("refused"); }, every: () => { throw new Error("refused"); } };
+    const refusing = new Proxy({}, { get: (_t, k) => (k === "timer" ? refused : spy[k]) });
+    const was = log.options, a = { ...was, firstParent: !was.firstParent }, b = { ...a, noMerges: !was.noMerges };
+    FOCUSED = PEEK;
+    log.useOptions(a, refusing);
+    FOCUSED = null;
+    log.useOptions(b, refusing);
+    assert.deepEqual([log.options, log.optionsFrom], [b, null], "the newest taken, nothing left waiting");
+  }
+  // Options and a first look asked together, the list's first read not over: the list reads
+  // once, with the new options, and the branches too.
+  {
+    const log = panel({ view: "log" }); found(log, "/b"); log.stay = dwell(); log.list.read = false;
+    let lists = 0, branches = 0;
+    log.list.reload = () => { lists++; };
+    log.branches.reload = () => { branches++; };
+    const next = { ...log.options, firstParent: !log.options.firstParent };
+    FOCUSED = PEEK; fresh();
+    log.useOptions(next, spy);
+    log.firstLook(spy);
+    FOCUSED = null;
+    looks()[0][1](spy);
+    assert.deepEqual([log.options, lists, branches], [next, 1, 1], "one list read, the branches' too");
+  }
+  // A first look under the peek finds the read it kept still unanswered once it closes: it
+  // is given up and made again, once. One answered meanwhile is left as it is.
+  {
+    const c = screens[1][1]().s;
+    c.read = false;
+    FOCUSED = PEEK; fresh();
+    const turn = c.reads.start();
+    c.firstLook(spy);
+    c.refresh(spy);
+    FOCUSED = null;
+    looks()[0][1](spy);
+    assert.deepEqual([spawned, c.reads.use(turn)], [1, false], "made again once");
+    const d = screens[1][1]().s;
+    d.read = false;
+    FOCUSED = PEEK; fresh();
+    d.reads.start();
+    d.firstLook(spy);
+    d.read = true;
+    FOCUSED = null;
+    looks()[0][1](spy);
+    assert.equal(spawned, 0, "answered: nothing");
+  }
+  // The same for the VCS widget block.
+  {
+    const b = screens[3][1]().s;
+    FOCUSED = PEEK; fresh();
+    const turn = b.widget.reads.start();
+    b.widget.firstLook(spy);
+    assert.deepEqual([spawned, looks().length], [0, 1], "the block's widget: kept");
+    FOCUSED = null;
+    looks()[0][1](spy);
+    assert.deepEqual([spawned, b.widget.reads.use(turn), Boolean(b.widget.again)], [1, false, false], "made again once");
+  }
+  // Options and a search asked together: the search is a full one, and the list reads once,
+  // after it. A list read the host refuses leaves the rest asked to be made.
+  {
+    const log = panel({ view: "log" }); found(log, "/b"); log.stay = dwell(); log.checkOnly = true;
+    let lists = 0;
+    log.list.reload = () => { lists++; };
+    const searches = [], search = log.refresh.bind(log);
+    log.refresh = (cx, asked) => { searches.push(Boolean(asked)); search(cx, asked); };
+    FOCUSED = PEEK; fresh();
+    log.useOptions({ ...log.options, firstParent: !log.options.firstParent }, spy);
+    log.refresh(spy);
+    FOCUSED = null;
+    looks()[0][1](spy);
+    assert.deepEqual([lists, searches.at(-1), log.finding.busy()], [0, true, true], "a full search, no list read beside it");
+    const refused = panel({ view: "log" }); found(refused, "/b"); refused.stay = dwell();
+    refused.list.reload = () => { throw new Error("outstanding host task limit reached"); };
+    FOCUSED = PEEK; fresh();
+    refused.useOptions({ ...refused.options, firstParent: !refused.options.firstParent }, spy);
+    refused.poll(spy);
+    FOCUSED = null;
+    looks()[0][1](spy);
+    assert.equal(refused.polls.busy(), true, "the poll still made");
+  }
+  // A Log tab on a folder, started under the peek with every host timer refused: its poll,
+  // which has nothing of its own to read yet, makes the search put off.
+  {
+    const log = panel({ view: "log", folder: "/plain" });
+    const refused = { after: () => { throw new Error("refused"); }, every: () => { throw new Error("refused"); } };
+    const refusing = new Proxy({}, { get: (_t, k) => (k === "timer" ? refused : spy[k]) });
+    FOCUSED = PEEK; fresh();
+    log.refresh(refusing);
+    assert.equal(log.finding.busy(), false, "nothing under the peek");
+    FOCUSED = null;
+    log.poll(refusing);
+    assert.equal(log.finding.busy(), true, "the search once it closes");
+  }
+  // A widget read going when the peek closes, the panel's poll put off: a "changed" then is
+  // the panel's to make, not one more read after the widget's own.
+  {
+    const log = panel({ view: "log" }); found(log, "/b"); log.stay = dwell();
+    log.widget.context = log.widget.contextKey(); log.widget.stay = dwell();
+    FOCUSED = PEEK; fresh();
+    log.poll(spy);
+    FOCUSED = null;
+    const turn = log.widget.reads.start();
+    log.widget.refresh(spy);
+    assert.equal(Boolean(log.widget.again), false, "the panel takes it");
+    log.widget.reads.end(turn);
+    soon();
+    assert.deepEqual([log.widget.reads.busy(), afters.filter(([ms]) => ms === 0).length], [true, 0], "one read, none after");
+  }
+  SPACES = []; FOCUSED = null; afters = []; everies = [];
 }
 
 // Behind the Git console the panel does what it does with the Git panel hidden, no more and

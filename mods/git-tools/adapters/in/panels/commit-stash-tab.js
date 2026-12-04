@@ -63,14 +63,17 @@ export default class StashTab {
   showing() { return this.tab === "stash" && this.any(); }
 
   // Reads the list of the panel's repository (after each panel read, and on "changed").
-  refresh(cx) {
+  // Asked alone under a peek it reads nothing: the panel's refresh once it closes reads the
+  // list (view-commit.js holdRead). `ofPanel`: the last step of a panel read already under
+  // way, which goes on.
+  refresh(cx, ofPanel = false) {
     const repo = this.host.repo;
     if (!sameRepo(repo, this.repo)) {
       this.repo = repo; this.stashes = []; this.selected = null; this.files = new Map(); this.rows = []; this.fileAt = -1;
       this.stashList.top = 0; this.fileList.top = 0;
       this.reads.drop(); this.again = false;
     }
-    if (!repo) return;
+    if (!repo || (!ofPanel && this.host.holdRead(cx))) return;
     // One read at a time, but never behind one whose answer never came (read-turns.js).
     if (this.reads.busy()) { this.again = true; return; }
     const turn = this.reads.start();

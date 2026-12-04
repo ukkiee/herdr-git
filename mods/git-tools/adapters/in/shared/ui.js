@@ -14,7 +14,7 @@ import { fileIcon, folderIcon, darkColor } from "../logic/icon-theme.js";
 import { iconShape, iconDraw } from "../logic/ui-icons.js";
 import { menuWidth, dialogFills, dialogRoom, MENU_CHECK, MENU_GAP } from "../logic/ui-size.js";
 import { skeletonRows, skeletonCount, skeletonFills, skeletonSize, checkSize, HEIGHT as SKELETON_HEIGHT } from "../logic/skeleton.js";
-import { whereFocused, layoutLoading, noteOpened, registerTab, paneRename, ownPaneRename } from "../logic/focus-repo.js";
+import { whereFocused, layoutLoading, peekOpen, noteOpened, registerTab, paneRename, ownPaneRename } from "../logic/focus-repo.js";
 import { anchorPane, popupOverlay, besideSplit } from "../logic/diff-popup.js";
 import { logInFront as logInFrontOf, showSteps } from "../logic/git-panel.js";
 import { watchSettled as watchFolderSettled } from "../../out/folder-watch.js";
@@ -104,16 +104,32 @@ export { sentence };
 
 // ---- where git runs
 
+// The last place location() found with no peek open. It is the window's, the same for every
+// copy: copies that share this module share it, and a copy with a module of its own keeps
+// what it found last itself.
+let beforePeek = null;
+
 // The focused pane's folder, else the space's (the order the shipped Changes panel uses),
 // and the machine to run git on (null: this computer). A tab this mod opened stands for
 // the repository it was opened on (focus-repo.js). `loading`: no folder yet, because Herdr
 // is still reading the layout one would come from (focus-repo.js layoutLoading): no folder
-// is not an answer then.
+// is not an answer then. While a peek is open (peeking), the place the focus was at before
+// it in the same space, else (a copy started under it, another space) no folder yet, as
+// while Herdr reads the layout: the terminal peeked at moves no screen to its folder.
 export function location() {
-  const space = spaces().find((s) => s.active);
-  const at = whereFocused({ space, focused: focused(), panes: panes(), tabs: shared(TABS) ?? {} });
-  return { ...at, loading: !at.folder && layoutLoading({ space, machines: machines() }) };
+  const space = spaces().find((s) => s.active), f = focused();
+  if (peekOpen({ focused: f, layout })) {
+    const id = space?.id ?? null;
+    return beforePeek?.space === id ? { ...beforePeek } : { folder: null, on: null, space: id, loading: true };
+  }
+  const at = whereFocused({ space, focused: f, panes: panes(), tabs: shared(TABS) ?? {} });
+  beforePeek = { ...at, loading: !at.folder && layoutLoading({ space, machines: machines() }) };
+  return { ...beforePeek };
 }
+
+// Whether Herdr's peek is open over the window (focus-repo.js peekOpen): the screens put
+// their reads off meanwhile (later.js peekHold).
+export const peeking = () => peekOpen({ focused: focused(), layout });
 
 // ---- watching a folder (this computer only)
 

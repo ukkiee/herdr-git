@@ -42,6 +42,35 @@ export function whereFocused({ space, focused, panes = [], tabs = {} } = {}) {
   return { folder: pane?.cwd || f?.cwd || space?.folder || null, on, ...at };
 }
 
+// peekOpen({ focused, layout }) → whether the keyboard is in a terminal over the layout:
+// Herdr's peek (terminal.peek, for a sub-agent clicked in the sidebar or a terminal address
+// Cmd-clicked), a dialog over most of the window that gives its terminal the keyboard
+// (docs/herdr-mod-platform.md). focused() names that terminal with no pane, as it names a
+// layout terminal block someone clicked into, so a terminal a block of the layout holds is
+// no peek: the panels follow that block (whereFocused). A terminal in a window
+// another mod opened with a layout is named the same way, and counts as a peek too: Herdr
+// gives a mod no list of its overlays to tell them apart.
+//   focused: Herdr's focused(). layout: Herdr's layout, a function, called only when no
+//   pane has the focus.
+export function peekOpen({ focused, layout = () => null } = {}) {
+  const f = focused ?? null;
+  if (!f || f.pane !== null || !str(f.terminal)) return false;
+  return !holdsTerminal(layout(), f.terminal);
+}
+
+// Whether a block of the layout tree `node` holds `terminal` (content.terminal), hidden ones
+// and every stack child included: layout() leaves the layout's options out
+// (docs/herdr-mod-platform.md), and one may show a block the tree has hidden, so a block that
+// could be shown counts. Floating blocks don't: Herdr names a floating terminal holding the
+// keyboard by its pane. A module function, not a closure calling itself: such a closure is a
+// cycle Herdr's engine never frees, and this runs on every location() while no pane has the
+// focus.
+function holdsTerminal(node, terminal) {
+  if (!node || typeof node !== "object") return false;
+  if (str(node.content?.terminal) === terminal) return true;
+  return Array.isArray(node.children) && node.children.some((c) => holdsTerminal(c, terminal));
+}
+
 // layoutLoading({ space, machines }) → whether Herdr is still reading the layout a folder
 // would come from, so that whereFocused finding none says nothing yet. When the app
 // starts, spaces() is empty until this computer's layout is read, and another machine's

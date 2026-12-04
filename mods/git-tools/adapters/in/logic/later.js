@@ -66,6 +66,54 @@ function hold(state, cx, fn) {
   return true;
 }
 
+// A peek (focus-repo.js peekOpen) covers most of the window: the screens under it read
+// nothing while it is open, and the first look after it closes reads once.
+export const PEEK_LOOK = 1000;
+
+// peekHold(peeking, resume) → {
+//   hold(cx, ask?) → bool  asked where a read would start. True while peeking(): the read is
+//                          put off, `ask` (if given) kept with it, and one timer looks every
+//                          PEEK_LOOK ms; once the peek is over it calls resume(cx, asks) once,
+//                          `asks` the Set of what was kept. Once the peek is over and before
+//                          that, a hold is true too, its ask kept with the rest, and resume
+//                          runs from a 0 ms timer: the reads one event asks for (a widget's and
+//                          its panel's) go with the reads put off, once, not beside them. False
+//                          with no peek open and nothing put off: read now
+//   pending() → bool       reads are put off: a screen whose own check reads nothing asks
+//                          hold anyway, so reads left by refused timers are made
+// }
+// resume's own reads find nothing put off, so their holds are false. A timer the host
+// refuses keeps the reads put off: the next hold under the peek sets one again. After the
+// peek, a 0 ms timer refused leaves them to the look, or with none calls resume at once.
+export function peekHold(peeking, resume) {
+  let asks = null, look = null, soon = false;
+  const take = (cx) => {
+    if (!asks) return;
+    const put = asks;
+    asks = null; soon = false; look?.cancel(); look = null;
+    each(() => resume(cx, put));
+  };
+  return {
+    hold: (cx, ask) => {
+      const open = peeking();
+      if (!open && !asks) return false;
+      if (!asks) asks = new Set();
+      if (ask) asks.add(ask);
+      if (!open) {
+        if (soon) return true;
+        try { cx.timer.after(0, (cx) => take(cx)); soon = true; }
+        catch { if (!look) take(cx); }
+        return true;
+      }
+      if (look) return true;
+      try { look = cx.timer.every(PEEK_LOOK, (cx) => { if (!peeking()) take(cx); }); }
+      catch { look = null; }
+      return true;
+    },
+    pending: () => asks !== null,
+  };
+}
+
 // A read that most often answers at once (a commit's files) would flash its skeleton for a
 // frame or two each time. For this long a screen keeps what it showed, and the answer
 // replaces it in one step; past it, the screen shows that it waits.

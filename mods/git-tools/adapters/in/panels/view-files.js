@@ -31,8 +31,8 @@ import { h_flex, v_flex, InputState, Input } from "gpui-base";
 import { exec, theme, window as hostWindow } from "herdr";
 import { readFolder, readMarks, readSearchList, roomFor, PER_FOLDER, TOTAL, SEARCH_LIMIT } from "../../out/files-data.js";
 import { markLookup, visibleRows, keepPressed, pressLands, stripFailure, pressFailure, failureKey, rankSearch, moveKey, pressOf, rowMenu, diffTarget, LETTER, SEARCH_SHOWN } from "../logic/files-tree.js";
-import { tip, location, watchSettled, ICON, icon, uiGlyph, fileGlyph, folderGlyph, darkLook, panelFrame, toolbar, row, notice, skeleton, skeletonSize, errorStrip, WindowedList, openMenu, readFailure, reworded, openFilePopup, popupClosed, canOpenBeside, notify } from "../shared/ui.js";
-import { oneTimer, dwell, each, spawnOrUndo } from "../logic/later.js";
+import { tip, location, peeking, watchSettled, ICON, icon, uiGlyph, fileGlyph, folderGlyph, darkLook, panelFrame, toolbar, row, notice, skeleton, skeletonSize, errorStrip, WindowedList, openMenu, readFailure, reworded, openFilePopup, popupClosed, canOpenBeside, notify } from "../shared/ui.js";
+import { oneTimer, dwell, peekHold, each, spawnOrUndo } from "../logic/later.js";
 import { openDiff } from "../tabs/view-diff.js";
 import { openFileView, openFileBeside } from "../tabs/view-file.js";
 import { moveRecent } from "../logic/recent.js";
@@ -70,6 +70,9 @@ export default class FilesView {
     // What render leaves to a timer, each one at a time: a move, a new search input.
     this.moving = oneTimer(); this.relabeling = oneTimer();
     this.stay = dwell(); // a folder moved to is read once it has stayed DWELL ms (refresh)
+    // A refresh under a peek waits for it to close (refresh); one that takes a move up then
+    // draws it, as the first read does.
+    this.peek = peekHold(peeking, (cx) => { if (this.refresh(cx)) cx.notify(); });
     this.watching = null;
     this.reset();
     this.list = new WindowedList("files-tree");
@@ -196,7 +199,10 @@ export default class FilesView {
   refresh(cx) {
     const moved = this.enter(cx);
     const context = this.context, root = this.root, on = this.on;
-    if (!root || this.stay.hold(cx, (cx) => this.refresh(cx))) return moved;
+    // Under a peek nothing is read, the search list included: one refresh is made once it
+    // closes (later.js peekHold). Asked before the folder: one started under a peek has none
+    // until it closes (ui.js location).
+    if (this.peek.hold(cx) || !root || this.stay.hold(cx, (cx) => this.refresh(cx))) return moved;
     // The search list is read apart from the folder: one the host refuses costs the folder's
     // read nothing. A search still typed searches the new folder.
     if (this.arrived) {

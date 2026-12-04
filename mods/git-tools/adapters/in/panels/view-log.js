@@ -17,13 +17,13 @@ import { exec, theme, settings, layout } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { repoRoot } from "../../../core/app/git-root.js";
 import { readTurns, STUCK } from "../logic/read-turns.js";
-import { oneTimer, dwell, each, spawnOrUndo } from "../logic/later.js";
+import { oneTimer, dwell, peekHold, each, spawnOrUndo } from "../logic/later.js";
 import { moveRecent, newestKept } from "../logic/recent.js";
 import { readRefsState, readGitDir, refsChanged, resolveCommit } from "../../../core/app/git-log.js";
 import { factsCache } from "../logic/facts-cache.js";
 import { fetchAll, restoreBranch, trackedBranch } from "../../../core/app/git-branch.js";
 import { remoteFailure } from "../../../core/app/git-remote.js";
-import { location, watchSettled, panelFrame, toolbar, spacer, iconButton, notice, notRepository, errorStrip, noteBar, sentence, toggleLogPanel, logInFront, broadcast, scriptedRepo, takeWrite, releaseWrite, writeBlock, writeName, writingOn, readBlocked, fromRepo, gitButtonPlaced, openMenu, progressBar, TOOLBAR_PAD, TOOLBAR_GAP, ICON_BUTTON, failure } from "../shared/ui.js";
+import { location, peeking, watchSettled, panelFrame, toolbar, spacer, iconButton, notice, notRepository, errorStrip, noteBar, sentence, toggleLogPanel, logInFront, broadcast, scriptedRepo, takeWrite, releaseWrite, writeBlock, writeName, writingOn, readBlocked, fromRepo, gitButtonPlaced, openMenu, progressBar, TOOLBAR_PAD, TOOLBAR_GAP, ICON_BUTTON, failure } from "../shared/ui.js";
 import { sameRepo, writeTarget } from "../../out/lock.js";
 import { serveBranch } from "../dialogs/view-branch-new.js";
 import { serveDeletedBranches } from "../dialogs/view-deleted-branches.js";
@@ -249,6 +249,7 @@ export default class LogView {
     this.polls = readTurns(); // the poll's look at the refs
     this.catching = oneTimer(); // render's catchUp, one timer at a time
     this.stay = dwell(); // a folder moved to is read once it has stayed DWELL ms (refresh)
+    this.peek = peekHold(peeking, (cx, asks) => this.afterPeek(cx, asks)); // reads asked under a peek (afterPeek)
     this.checkOnly = false; // a move kept what was shown: the search after it only checks (refresh)
     this.confirmed = false; // the search has found the repository shown for the folder followed now (writeRepo)
     this.watching = null; this.watcher = null; // the git folder's watch: its record and handle (watch)
@@ -257,6 +258,7 @@ export default class LogView {
     // The graph and display options (log-options.js): the defaults until the settings
     // file is read, app-wide, saved on every change.
     this.options = readOptions(undefined);
+    this.optionsFrom = null; // the options before those taken under a peek, whose reads wait (useOptions)
     this.me = null; // the email of the user git is configured with in this.repo
     // context key → what the panel showed there when it left (see remember), newest last.
     this.seen = new Map();
@@ -286,10 +288,15 @@ export default class LogView {
     cx.timer.every(10000, (cx) => this.poll(cx));
   }
 
-  firstLook(cx) {
-    if (!this.shown() || this.readBlocked()) return;
+  // → whether it read. Under a peek it looks again once the peek is over, with these checks
+  // (afterPeek).
+  firstLook(cx, list = true) {
+    if (!this.shown() || this.readBlocked()) return false;
+    const unread = !this.read || (this.repo && (!this.list.read || !this.branches.read));
+    if (!unread || this.peek.hold(cx, "look")) return false;
     if (!this.read) this.refresh(cx);
-    else if (this.repo && (!this.list.read || !this.branches.read)) this.reload(cx);
+    else this.reload(cx, list);
+    return true;
   }
 
   // A read that ends the loading skeleton (the repository, the Branch tree, the Commit
@@ -411,15 +418,30 @@ export default class LogView {
 
   // Takes `next` as the options now: the list reads again when what it reads changed,
   // else it only draws its rows again.
+  // Under a peek (another screen's options) they are taken at once, the menus and a press
+  // see them, and what they make read waits until it closes (afterPeek): the list, or the
+  // non-picked commits' read a restyle makes. Set before the hold is asked: with the host's
+  // timers refused, the hold makes what waits at once.
   useOptions(next, cx) {
-    const before = this.options;
-    if (JSON.stringify(next) === JSON.stringify(before)) return;
+    if (JSON.stringify(next) === JSON.stringify(this.options)) return;
+    this.optionsFrom ??= this.options;
     this.options = next;
-    if (JSON.stringify(readArgs(next)) !== JSON.stringify(readArgs(before))) {
-      this.jumpTurn++;
-      if (this.repo) this.list.reload(cx);
-    } else this.list.restyle(cx);
     cx.notify();
+    if (!this.peek.hold(cx, "options")) this.readOptions(cx);
+  }
+
+  // What the options taken since optionsFrom make read: the list when what it reads changed
+  // (list: false leaves that read to the search after it), else its rows drawn again.
+  // → whether the list is to read them.
+  readOptions(cx, list = true) {
+    const from = this.optionsFrom;
+    this.optionsFrom = null;
+    if (!from) return false;
+    if (JSON.stringify(readArgs(this.options)) === JSON.stringify(readArgs(from))) { this.list.restyle(cx); return false; }
+    this.jumpTurn++;
+    if (!this.repo) return false;
+    if (list) this.list.reload(cx);
+    return true;
   }
 
   // An item picked in a popup: shown at once, then saved, then the other panels told.
@@ -486,11 +508,12 @@ export default class LogView {
     return this.list.goTo(r.hash, cx, live);
   }
 
-  reload(cx) {
+  // list: false when the list was just asked to read (afterPeek).
+  reload(cx, list = true) {
     this.reloadAt = Date.now();
     // A part whose read the host refuses costs the others nothing: the poll reads it again
     // (unread, or the refs' next move).
-    each(() => this.branches.reload(cx), () => this.list.reload(cx), () => this.details.retry(cx));
+    each(() => this.branches.reload(cx), () => { if (list) this.list.reload(cx); }, () => this.details.retry(cx));
     cx.notify();
   }
 
@@ -668,7 +691,7 @@ export default class LogView {
       if (left !== undefined) this.stay.moved();
     }
     if (asked) this.checkOnly = false;
-    if (!folder || this.stay.hold(cx, (cx) => this.refresh(cx))) return;
+    if (this.peek.hold(cx, "refresh") || !folder || this.stay.hold(cx, (cx) => this.refresh(cx))) return;
     const turn = this.finding.start(), check = this.checkOnly;
     this.checkOnly = false;
     let used = false;
@@ -817,6 +840,39 @@ export default class LogView {
     this.watcher = null;
   }
 
+  // Under a peek no read starts: the search for the repository (refresh), the first look
+  // (firstLook), the poll and the toolbar VCS widget's read (view-vcs-widget.js asks
+  // holdRead) each say so, and afterPeek makes what they asked once the peek is over. A
+  // read already under way goes on, what its answer leads to (the list read after a poll)
+  // included.
+  // The widget's first look isn't timed here (only the VCS widget block times it): every ask
+  // is the widget's read.
+  holdRead(cx) { return this.peek.hold(cx, "widget"); }
+
+  // What was asked under the peek (later.js peekHold). A search, and a first look that reads
+  // while the repository isn't lost, read the list, so they stand for a poll's, not for the
+  // widget's read a poll makes (a search that only checks the repository kept may poll too,
+  // and the widget is read twice then: one it finds anew doesn't). The options taken come
+  // first: with a search asked, one that changes what the list reads makes it a full search
+  // (asked), whose list read is theirs too; else they read the list now, and a first look's
+  // reload (list: false) leaves it out. A read the host refuses costs the others nothing.
+  afterPeek(cx, asks) {
+    const search = asks.has("refresh");
+    let listRead = false;
+    each(() => { listRead = this.readOptions(cx, !search); });
+    const lost = this.lost || this.finding.stuck();
+    if (search) this.refresh(cx, listRead);
+    else if (!(asks.has("look") && this.firstLook(cx, !listRead) && !lost) && asks.has("poll")) { this.poll(cx); return; }
+    if (asks.has("widget") || (asks.has("poll") && this.drawsWidget() && this.shown())) each(() => this.widget.refresh(cx));
+  }
+
+  // Whether a poll now would read anything (poll, below): the widget it draws, a move whose
+  // timer the host refused, or the repository shown, or one lost, while the panel is shown.
+  // One that reads nothing sets no look under a peek.
+  pollReads() {
+    return (this.drawsWidget() && this.shown()) || this.stay.late() || (this.shown() && Boolean(this.repo || this.lost || this.finding.stuck()));
+  }
+
   // Remembers the refs' state without reading the list (a reload just did).
   note(cx) {
     const repo = this.repo;
@@ -842,6 +898,7 @@ export default class LogView {
   // one gone from under the panel (a worktree removed) shows its notice (refresh), not the
   // failed read's words, which for a folder that isn't there only say git "cannot run".
   poll(cx) {
+    if ((this.pollReads() || this.peek.pending()) && this.peek.hold(cx, "poll")) return;
     // The widget's read is its own: one the host refuses costs this poll nothing.
     if (this.drawsWidget() && this.shown()) each(() => this.widget.refresh(cx));
     // A folder moved to is read once it has stayed DWELL ms (refresh): nothing of it before

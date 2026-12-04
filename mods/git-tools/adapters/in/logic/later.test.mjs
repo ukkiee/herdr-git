@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { oneTimer, dwell, DWELL, grace, GRACE, each, spawnOrUndo } from "./later.js";
+import { oneTimer, dwell, DWELL, grace, GRACE, peekHold, PEEK_LOOK, each, spawnOrUndo } from "./later.js";
 
 const REFUSED = "exceeded the per-runtime outstanding host task limit of 1024";
 
@@ -175,6 +175,93 @@ const fakeCx = () => {
   assert.deepEqual([g.waiting(), g.over()], [true, true], "skipped: over at once");
   assert.equal(g.start(f.cx, () => {}), false, "a skipped wait goes on");
   assert.deepEqual(f.timers(), []);
+}
+
+// peekHold: under a peek a read is put off, with what it asked for, and one timer looks
+// every PEEK_LOOK ms however many are; once the peek is over resume is called once with all
+// that was asked, and the timer stops. With nothing put off, a read asked with no peek open
+// goes ahead. Those asked after the peek and before the look are kept with the rest and made
+// together from a 0 ms timer, not beside them; the reads resume makes find nothing put off.
+// A refused timer keeps the reads put off, and the next hold sets one.
+{
+  let open = true, refusing = false;
+  const everies = [], afters = [];
+  const refuse = (what) => { if (refusing) throw new Error(`cx.timer.${what}(ms, fn) ${REFUSED}`); };
+  const cx = { timer: {
+    every: (ms, fn) => { refuse("every"); const t = { ms, fn, on: true, cancel: () => { t.on = false; } }; everies.push(t); return t; },
+    after: (ms, fn) => { refuse("after"); afters.push({ ms, fn }); },
+  } };
+  const live = () => everies.filter((t) => t.on);
+  const look = () => { for (const t of live()) t.fn(cx); };
+  const soon = () => { for (const t of afters.splice(0)) t.fn(cx); };
+  const made = [], inner = [];
+  const p = peekHold(() => open, (_cx, asks) => { made.push([...asks].sort()); inner.push(p.hold(cx, "again")); });
+  assert.equal(PEEK_LOOK, 1000);
+  assert.equal(p.pending(), false, "nothing put off yet");
+  assert.equal(p.hold(cx, "poll"), true, "under a peek: put off");
+  assert.equal(p.pending(), true, "put off");
+  assert.equal(p.hold(cx, "refresh"), true);
+  assert.equal(p.hold(cx), true, "with no ask too");
+  assert.deepEqual(live().map((t) => t.ms), [PEEK_LOOK], "one timer");
+  look();
+  assert.deepEqual(made, [], "still open: nothing read");
+  open = false;
+  look();
+  assert.deepEqual(made, [["poll", "refresh"]], "closed: resume once, with what was asked");
+  assert.deepEqual(inner, [false], "the reads resume makes go ahead");
+  assert.deepEqual(live(), [], "and the timer stops");
+  assert.equal(p.pending(), false, "made");
+  look();
+  assert.equal(made.length, 1);
+  assert.equal(p.hold(cx, "poll"), false, "no peek, nothing put off: read now");
+  assert.deepEqual(afters, []);
+  // Put off, then asked twice once the peek is over, before the look: one 0 ms timer makes
+  // them all, once; the look finds nothing left.
+  open = true;
+  assert.equal(p.hold(cx, "poll"), true);
+  open = false;
+  assert.equal(p.hold(cx, "widget"), true, "kept with the reads put off, not made beside them");
+  assert.equal(p.hold(cx, "poll"), true);
+  assert.deepEqual([made.length, afters.map((t) => t.ms)], [1, [0]], "made from one 0 ms timer");
+  soon();
+  assert.deepEqual(made[1], ["poll", "widget"]);
+  assert.deepEqual(live(), [], "the look stopped");
+  assert.equal(p.hold(cx, "poll"), false);
+  // The look rings before the 0 ms timer: made once, by the look.
+  open = true; p.hold(cx, "poll"); open = false; p.hold(cx, "widget");
+  look();
+  soon();
+  assert.deepEqual(made.slice(2), [["poll", "widget"]]);
+  // A refused timer keeps the reads put off; the next hold under the peek sets one.
+  open = true; refusing = true;
+  assert.equal(p.hold(cx, "poll"), true);
+  assert.deepEqual(live(), []);
+  refusing = false;
+  assert.equal(p.hold(cx, "refresh"), true);
+  assert.deepEqual(live().map((t) => t.ms), [PEEK_LOOK]);
+  open = false;
+  look();
+  assert.deepEqual(made[3], ["poll", "refresh"]);
+  // After the peek, a 0 ms timer refused leaves the reads to the look: the next ask of the
+  // same event still joins them.
+  open = true;
+  assert.equal(p.hold(cx, "poll"), true);
+  open = false; refusing = true;
+  assert.equal(p.hold(cx, "widget"), true);
+  assert.equal(p.hold(cx, "poll"), true);
+  refusing = false;
+  assert.equal(made.length, 4, "not made at once");
+  look();
+  assert.deepEqual(made[4], ["poll", "widget"]);
+  // Refused all through the peek, and the 0 ms timer refused too: the first hold after it
+  // makes them at once.
+  open = true; refusing = true;
+  assert.equal(p.hold(cx, "poll"), true);
+  open = false;
+  assert.equal(p.hold(cx), true);
+  assert.deepEqual(made[5], ["poll"]);
+  assert.equal(made.length, 6);
+  refusing = false;
 }
 
 // each: a refused task or timer costs only its own call; the calls after it still run, and the

@@ -146,6 +146,33 @@ commit(repo, "c.txt", "l1");
   assert.deepEqual(r.tags, ["v1.0", "v2.0"]);
 }
 
+// Without the tags (the VCS widget's read): git is never asked for them, tags is null (not
+// read, where [] is none), and the branches read as the whole read has them.
+{
+  const t = `${tmp}/no-tags`;
+  raw(tmp, ["init", "-q", "-b", "main", t]);
+  commit(t, "a.txt", "a");
+  raw(t, ["tag", "v1.0"]);
+  raw(t, ["branch", "side"]);
+  const asked = [];
+  const counted = makeGit((cmd, args, opts) => { asked.push(args); return exec(cmd, args, opts); }, null);
+  const r = await readHeads(counted, t, { tags: false });
+  assert.equal(r.ok, true, r.err);
+  assert.equal(r.tags, null);
+  assert.ok(asked.length > 0);
+  assert.ok(!asked.some((args) => args.includes("refs/tags")), `no tag read: ${JSON.stringify(asked)}`);
+  assert.deepEqual(r.local.map((b) => b.name).sort(), raw(t, ["for-each-ref", "--format=%(refname:short)", "refs/heads"]).split("\n").sort());
+  assert.equal(r.current.name, raw(t, ["symbolic-ref", "--short", "HEAD"]));
+  const whole = await readHeads(git, t);
+  assert.deepEqual(whole.tags, raw(t, ["tag", "--list"]).split("\n"));
+  // Another value for the flag is refused before git runs.
+  asked.length = 0;
+  const odd = await readHeads(counted, t, { tags: "no" });
+  assert.equal(odd.ok, false);
+  assert.match(odd.err, /tags/);
+  assert.deepEqual(asked, []);
+}
+
 // Not a repository, or a machine that can't be reached: a result, never a throw.
 {
   const r = await readHeads(git, tmp);

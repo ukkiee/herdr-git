@@ -1406,22 +1406,27 @@ layout is told the same as a peek, so the screens hold then too.
     at first; scrolling near the end reads the next 1,000, and the graph carries on.
   - Read again over itself (refs moved: the 10 s check or the folder watch saw another
     refs' state, or a checkout, fetch or delete here), the list reads from the top as
-    far as the last row in view and 60 rows below it, and as far as the lowest commit
+    far as the rows in view and 60 rows below them (where the next batch starts reading,
+    so none starts right after it lands), and as far as the lowest commit
     picked, in whole batches of 1,000. The rows past that go; scrolling down reads them
     again as next batches. A list scrolled through 10,000 commits and looked at from its
     top reads 1,000 again. Each try is one git log from the top, with the branch limit,
     filter and graph options the read began with (one changed meanwhile applies from the
     next read), and at most three tries are made. When the person scrolls or picks further
     down while git answers, it reads once more that far before it lands, so the rows in
-    view stay. Commits added on top push the rest down: when a commit picked or a row in
-    view (the one in part at the bottom too when the height leaves part of a row; not the
-    one hidden below rows that fit exactly) is not in the answer though its old place was
-    within it, it reads once more as far as the list was read, in whole batches of 1,000;
-    one still not in that answer is no longer picked or shown. A commit past which the
-    answer already holds a commit that was below it is taken as gone from history and not
-    looked for. A read again of several batches still records where each batch ends, so a
-    later one from the top reads one batch again. Another branch limit, filter or graph
-    option reads the first 1,000 alone.
+    view stay. Commits added on top push the rest down, and under Topological order one
+    commit on a branch can move a whole other branch past it: when a commit picked or a row
+    in view (the one in part at the bottom too when the height leaves part of a row; not
+    the one hidden below rows that fit exactly) is not in an answer git filled, it reads
+    once more as far as the list was read, in whole batches of 1,000; one still not in that
+    answer is no longer picked or shown. A commit gone from history (amended, its branch
+    deleted) costs that read too. A read again of several batches still records where each
+    batch ends, so a later one from the top reads one batch again. Another branch limit,
+    filter or graph option reads the first 1,000 alone and shows from the top, also when it
+    is read again before its first rows land.
+  - Under No Merges a batch of merges alone adds no rows: while git has more, the list
+    keeps its skeleton (not "No commits") and reads the next batch, until a commit or the
+    end of history.
   - The first look at a repository, a branch or a filter is read twice at once: without
     tags (no tag labels, no commits that only a tag reaches), which shows as soon as it
     answers, and in full, which replaces it when it lands (a preview that answers
@@ -2313,7 +2318,8 @@ title and body hidden the same way, the omitted line in `tr`), `shownText(text, 
 `takeEscape(el, onEscape)` (answers Herdr's `overlay.close` on `el`, so Esc runs
 `onEscape(cx)` and the overlay stays; only while an inner menu, card or question is open), `textBox`,
 `strokePath`, and `WindowedList` (draws only the rows in view, its own wheel handling
-and a 6px thumb; `render`, `reveal`, `scrollBy`, `scrollTo`, `nearEnd`, and an
+and a 6px thumb; `render`, `reveal`, `scrollBy`, `scrollTo`, `want(margin)` (the rows
+in view and `margin` below them), `nearEnd` (fewer rows held than that), and an
 `onWheel(rows, cx)` hook told of every wheel step, moved or not: the Commit list reads a
 failed next batch again on it).
 

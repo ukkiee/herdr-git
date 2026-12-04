@@ -2021,8 +2021,9 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
   try {
     git(base, "init", "-q", "-b", "main", repo);
     const T = 1700000000;
-    // Commits through git fast-import: { ref, from, merge, at } each, marks in order.
-    const fast = (list) => {
+    // Commits through git fast-import into repository `dir`: { ref, from, merge, at } each,
+    // marks in order.
+    const fastAt = (dir, list) => {
       let text = "";
       list.forEach((c, i) => {
         text += `commit ${c.ref}\nmark :${i + 1}\nauthor T <t@t> ${c.at} +0000\ncommitter T <t@t> ${c.at} +0000\ndata ${c.msg.length}\n${c.msg}\n`;
@@ -2030,9 +2031,10 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
         if (c.merge) text += `merge ${c.merge}\n`;
         text += "\n";
       });
-      const r = spawnSync("git", ["fast-import", "--quiet"], { cwd: repo, env: gitEnv, input: text, encoding: "utf8" });
+      const r = spawnSync("git", ["fast-import", "--quiet"], { cwd: dir, env: gitEnv, input: text, encoding: "utf8" });
       assert.equal(r.status, 0, r.stderr);
     };
+    const fast = (list) => fastAt(repo, list);
     // main: 2,600 commits a minute apart; side forks at main's 700th and is merged at its 400th.
     const start = [];
     for (let i = 0; i < 2600; i++) start.push({ ref: "refs/heads/main", msg: `m${i}`, at: T + i * 60, from: i ? `:${i}` : null });
@@ -2055,11 +2057,28 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
     const { readOptions } = await import("../logic/log-options.js");
     const { makeGit } = await import("../../out/git.js");
     const repoOf = { git: makeGit(realExec, null), root: repo, on: null, folder: repo };
-    const make = () => {
+    const make = (on = repoOf) => {
       const list = new LogList();
-      list.init({ repo: repoOf, branch: null, filterArgs: [], options: readOptions({}), picks: { picked: new Set(), anchor: null, lead: null } }, cx);
+      list.init({ repo: on, branch: null, filterArgs: [], options: readOptions({}), picks: { picked: new Set(), anchor: null, lead: null } }, cx);
       return list;
     };
+    // What a list needs of its panel to be read again by reload and drawn by render.
+    const drawable = (l) => Object.assign(l.host, {
+      frame: { empty: false }, listWidth: 800, t: translator("en"), lang: "en", me: null, isPicked: () => false,
+      redraw() {}, fail() {}, keepPicks() {}, errorMark: 0,
+    });
+    // A context whose tasks (cx.spawn) start at once; settle() awaits them and the tasks they
+    // start. Timers still go to afters.
+    const tasks = [];
+    const runs = new Proxy({}, { get: (_t, k) => (k === "spawn" ? (fn) => { tasks.push(fn(runs)); } : cx[k]) });
+    const settle = async () => { while (tasks.length) await Promise.all(tasks.splice(0)); };
+    // Draws the list (draw); its rows' graph lines paint through the app's window, a stand-in here.
+    const drawList = (l) => {
+      globalThis.window = ANY;
+      try { return draw(l); } finally { delete globalThis.window; }
+    };
+    // Runs the timers set so far (render's next batch) and awaits the read they start.
+    const ring = async (l) => { for (const [, fn] of afters.splice(0)) fn(cx); await l.pending; };
     // What a row is drawn from, as plain values.
     const look = (m) => ({ hash: m.commit.hash, labels: m.labels, lane: m.lane, color: m.color, width: m.width, merge: m.merge, head: m.head, lines: m.graph.lines, hide: [...m.hide], arrows: m.arrows });
     const order = (n) => git(repo, "log", "--date-order", "--format=%H", `--max-count=${n}`, "--branches", "--remotes", "--tags", "HEAD").stdout.trim().split("\n");
@@ -2253,6 +2272,30 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
       l.host.repo = repoOf;
       await same(l, what);
     }
+    // The read again and render's next batch go by one count (WindowedList want): 30 rows
+    // that fit exactly at row 910 need 910 + 30 + 60 = 1,000 commits, and the list drawn once
+    // they land reads no next batch until it is scrolled one row further.
+    {
+      const l = await threeBatches();
+      drawable(l);
+      l.list.fit = 30;
+      l.list.height = 30 * l.list.rowHeight;
+      l.list.top = 910;
+      onTop();
+      const asked = asking(l);
+      await l.fetch(true);
+      assert.deepEqual(asked, [1000], "row 910 of 30 that fit exactly: one batch read again");
+      afters = [];
+      drawList(l);
+      await ring(l);
+      assert.deepEqual(asked, [1000], "row 910 of 30, drawn after the read again: no next batch yet");
+      l.list.top = 911;
+      drawList(l);
+      await ring(l);
+      assert.deepEqual(asked, [1000, 1000], "one row further down: the next batch");
+      l.host.repo = repoOf;
+      await same(l, "the next batch after a read again");
+    }
     // At the top of a list read three batches deep, with every commit kept in the first
     // answer, the read again does not walk the old list (it may be tens of thousands deep).
     {
@@ -2354,11 +2397,116 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
       assert.ok(r?.ok, "No Merges turned on between two tries: the read ends");
       assert.equal(l.loading, false, "No Merges turned on between two tries: not left loading");
       assert.equal(asked.length, 2, "the 1,000th commit picked pushed down: two tries");
-      assert.ok(l.rows.some((m) => m.commit.hash === at("joined")), "the merge read with the options the read began with");
+      const joined = at("joined");
+      assert.ok(l.rows.some((m) => m.commit.hash === joined), "the merge read with the options the read began with");
       assert.ok(l.index.has(picked), "the commit picked is still a row");
       l.host.repo = repoOf;
       l.host.options = readOptions({});
       await same(l, "No Merges turned on between two tries");
+    }
+    // A commit picked that is gone from history (amended) is looked for once as deep as the
+    // list was read, then let go: nothing in a one-batch answer tells it from one pushed down.
+    {
+      const l = await threeBatches();
+      l.list.top = 0;
+      const picked = at("main");
+      assert.equal(l.rows[0].commit.hash, picked, "main's tip on top");
+      l.host.picks = { picked: new Set([picked]), anchor: picked, lead: picked };
+      fast([{ ref: "refs/heads/amended", msg: "amended", at: l.rows[0].commit.time, from: `${picked}^` }]);
+      git(repo, "update-ref", "refs/heads/main", at("amended"));
+      git(repo, "update-ref", "-d", "refs/heads/amended");
+      const asked = asking(l);
+      await l.fetch(true);
+      assert.deepEqual(asked, [1000, 3000], "the commit picked amended: one batch, then as deep as the list was read");
+      assert.ok(!l.index.has(picked), "the commit picked amended: let go");
+      l.host.repo = repoOf;
+      await same(l, "a commit picked amended");
+    }
+    // --topo-order shows each line of history whole, so one commit on a branch can move a
+    // whole other branch past it: two branches of 1,200 commits on one root, read to the end,
+    // the first row picked; a commit on the other branch puts that row past the first batch.
+    {
+      const dir = join(base, "two");
+      git(base, "init", "-q", "-b", "a", dir);
+      const list = [{ ref: "refs/heads/a", msg: "root", at: T, from: null }];
+      for (let i = 1; i <= 1200; i++) list.push({ ref: "refs/heads/a", msg: `a${i}`, at: T + i * 60 + 30, from: `:${i}` });
+      for (let i = 1; i <= 1200; i++) list.push({ ref: "refs/heads/b", msg: `b${i}`, at: T + i * 60, from: `:${i === 1 ? 1 : 1200 + i}` });
+      fastAt(dir, list);
+      git(dir, "symbolic-ref", "HEAD", "refs/heads/a");
+      const on = { git: makeGit(realExec, null), root: dir, on: null, folder: dir };
+      const topo = (n, ...revs) => git(dir, "log", "--topo-order", "--format=%H", `--max-count=${n}`, ...(revs.length ? revs : ["--branches", "--remotes", "--tags", "HEAD"])).stdout.trim().split("\n");
+      const l = make(on);
+      drawable(l);
+      l.host.options = readOptions({ sort: "topo" });
+      l.reload(runs);
+      await settle();
+      while (l.more) await l.fetch(false);
+      assert.equal(l.rows.length, 2401, "two branches of 1,200 and their root, read to the end");
+      const picked = l.rows[0].commit.hash;
+      l.host.picks = { picked: new Set([picked]), anchor: picked, lead: picked };
+      fastAt(dir, [{ ref: "refs/heads/b", msg: "b1201", at: T + 1300 * 60, from: "refs/heads/b^0" }]);
+      const place = topo(3000).indexOf(picked);
+      assert.ok(place >= 1000 && place < 3000, `topological order: the commit picked lands at ${place + 1}, past one batch`);
+      const asked = asking(l);
+      await l.fetch(true);
+      assert.deepEqual(asked, [1000, 3000], "topological order, the commit picked moved past one batch: then as deep as the list was read");
+      assert.ok(l.index.has(picked), "topological order: the commit picked is still a row");
+      assert.deepEqual(l.rows.map((m) => m.commit.hash), topo(l.rows.length), "topological order: git's commits, in git's order");
+
+      // Another branch, reloaded again before its first read lands: the rows on screen are
+      // still the old view's, scrolled to row 2,000, and say nothing about how far to read
+      // the new one: its first batch, shown from its top.
+      l.host.repo = on;
+      l.host.picks = { picked: new Set(), anchor: null, lead: null };
+      while (l.more) await l.fetch(false);
+      assert.ok(l.rows.length > 2000, "read past row 2,000 before the branch changes");
+      l.list.top = 2000;
+      l.host.branch = "b";
+      l.reload(runs);
+      l.reload(runs);
+      await settle();
+      assert.equal(Number(git(dir, "rev-list", "--count", "b").stdout), 1202, "branch b holds more than one batch");
+      assert.deepEqual(l.rows.map((m) => m.commit.hash), topo(1000, "b"), "another branch reloaded twice before it landed: its first 1,000 commits");
+      assert.deepEqual([l.list.top, l.more], [0, true], "another branch reloaded twice before it landed: at its top, more to read");
+    }
+    // First Parent over a run of 1,001 merges, then No Merges: the first batch git gives holds
+    // merges alone. The list waits (its skeleton, not "No commits") and reads on to the two
+    // commits below them: read to the end before, and on a first look.
+    {
+      const dir = join(base, "merges");
+      git(base, "init", "-q", "-b", "main", dir);
+      // Marks: c0 1, c1 2, then side k at 2k + 1 and its merge at 2k + 2.
+      const list = [{ ref: "refs/heads/main", msg: "c0", at: T, from: null }, { ref: "refs/heads/main", msg: "c1", at: T + 60, from: ":1" }];
+      for (let k = 1; k <= 1001; k++) {
+        list.push({ ref: "refs/heads/side", msg: `s${k}`, at: T + 120 + k * 60, from: ":2" });
+        list.push({ ref: "refs/heads/main", msg: `m${k}`, at: T + 120 + k * 60 + 30, from: `:${2 * k}`, merge: `:${2 * k + 1}` });
+      }
+      fastAt(dir, list);
+      git(dir, "update-ref", "-d", "refs/heads/side");
+      git(dir, "symbolic-ref", "HEAD", "refs/heads/main");
+      const on = { git: makeGit(realExec, null), root: dir, on: null, folder: dir };
+      const plain = git(dir, "log", "--first-parent", "--no-merges", "--format=%H", "main").stdout.trim().split("\n");
+      assert.equal(plain.length, 2, "two commits below the merges");
+      const l = make(on);
+      drawable(l);
+      l.host.options = readOptions({ firstParent: true });
+      l.reload(runs);
+      await settle();
+      while (l.more) await l.fetch(false);
+      assert.equal(l.rows.length, 1003, "First Parent: 1,001 merges and the two commits below them");
+      const f = make(on);
+      drawable(f);
+      for (const [what, m] of [["No Merges turned on", l], ["a first look under No Merges", f]]) {
+        m.host.options = readOptions({ firstParent: true, noMerges: true });
+        afters = [];
+        m.reload(runs);
+        await settle();
+        assert.deepEqual([m.rows.length, m.more], [0, true], `${what}: the first batch git gives is merges alone`);
+        assert.ok(drawList(m).has("commit-list-wait"), `${what}: the skeleton while more is read`);
+        await ring(m);
+        assert.deepEqual(m.rows.map((r) => r.commit.hash), plain, `${what}: the two commits below the merges, read on`);
+        assert.equal(m.more, false, `${what}: read to the end`);
+      }
     }
   } finally {
     rmSync(base, { recursive: true, force: true });

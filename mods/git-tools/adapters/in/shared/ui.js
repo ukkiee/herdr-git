@@ -1179,8 +1179,13 @@ export class WindowedList {
     return Math.max(0, Math.min(count - this.top, this.fit + part));
   }
 
-  // True when the last rows are in view: time to read the next batch.
-  nearEnd(count, margin = 50) { return this.top + this.fit + margin >= count; }
+  // Rows from the first the list wants held: those in view and `margin` below them. An owner
+  // that reads its rows again to this many lands where nearEnd is still false.
+  want(margin) { return this.top + this.fit + margin; }
+
+  // True when fewer rows are held than want(margin): the last rows are near, time to read the
+  // next batch.
+  nearEnd(count, margin = 50) { return count < this.want(margin); }
 
   render(count, renderRow, t) {
     const h = this.rowHeight;

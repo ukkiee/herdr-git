@@ -177,6 +177,9 @@ export default class LogList {
     this.turn = 0;
     this.pending = null;
     this.previewed = false; // the rows are a preview's: no tags, the full read is on its way
+    // The view (reload's) the rows held were read for: this.view is the one last asked for,
+    // whose rows may not have landed yet.
+    this.rowsView = null;
     this.awaited = null; // the turn whose full read a preview may still stand in for
     // How far the graph part is scrolled sideways, px. One for the whole list, so lanes
     // stay joined from row to row. Kept as asked; each frame shows it clamped to what
@@ -297,12 +300,13 @@ export default class LogList {
   }
 
   // How many of the commits held the list must hold again: those down to the rows in view
-  // and NEAR below them (so the read doesn't land at once at the point where the next batch
-  // starts), and down to the last commit picked (Commit details and the toolbar act on it).
+  // and NEAR below them, the count render's next batch starts below (WindowedList want and
+  // nearEnd), so the read doesn't land where the next batch starts at once; and down to the
+  // last commit picked (Commit details and the toolbar act on it).
   reach() {
     const n = this.rows.length;
     if (!n) return 0;
-    let last = Math.min(n - 1, this.list.top + this.list.visible(n) - 1 + NEAR);
+    let last = Math.min(n, this.list.want(NEAR)) - 1;
     for (const hash of this.host.picks.picked) {
       const at = this.index.get(hash);
       if (at !== undefined && at > last) last = at;
@@ -313,28 +317,16 @@ export default class LogList {
     return this.commits.findIndex((c) => c.hash === hash) + 1;
   }
 
-  // The commits a read again must hold before it replaces the rows: every one picked and
-  // every row in view (the one in part at the bottom too, when the height leaves part of
-  // one), by hash. One missing from the answer r is let go (gone from history, or moved
-  // further down than the answer reaches, which only a reorder of commits of the same
-  // second does) when r holds a commit that was below it. Where the old commits were is
-  // looked up only when one is missing: the old list may be tens of thousands deep while
-  // the answer is one batch.
+  // The commits a read again must hold before it replaces the rows and the answer r lacks:
+  // every one picked and every row in view (the one in part at the bottom too, when the
+  // height leaves part of one), by hash. Where they were says nothing about where they are:
+  // under --topo-order one commit on a branch can move a whole other branch past it.
   missing(r) {
     const keep = new Set(this.host.picks.picked);
     const { top } = this.list;
     for (let i = top; i < top + this.list.visible(this.rows.length); i++) keep.add(this.rows[i].commit.hash);
     const got = new Set(r.commits.map((c) => c.hash));
-    const lost = [...keep].filter((hash) => !got.has(hash));
-    if (!lost.length) return lost;
-    // Not collapsed, every commit is a row: a row's number is its commit's place.
-    const was = this.rows.length === this.commits.length ? this.index : new Map(this.commits.map((c, i) => [c.hash, i]));
-    let reached = -1;
-    for (const c of r.commits) {
-      const at = was.get(c.hash);
-      if (at !== undefined && at > reached) reached = at;
-    }
-    return lost.filter((hash) => was.has(hash) && was.get(hash) > reached);
+    return [...keep].filter((hash) => !got.has(hash));
   }
 
   // One read. `fresh`: from the top again, as far as reach() needs (reread.js; `top`: the
@@ -342,7 +334,7 @@ export default class LogList {
   // past that are let go. Resolves when the rows are in place. A newer reload makes an
   // older read's answer void.
   fetch(fresh, top = false) {
-    const { host } = this, repo = host.repo, turn = fresh ? ++this.turn : this.turn;
+    const { host } = this, repo = host.repo, turn = fresh ? ++this.turn : this.turn, view = this.view;
     // Fixed here for every git log of this read: an option changed while it runs (a peek
     // takes new options at once and reads them at its next reload) waits for the next read.
     const args = { skip: fresh ? 0 : this.seen, batch: BATCH, branch: host.branch, extra: host.filterArgs, ...readArgs(host.options) };
@@ -369,8 +361,10 @@ export default class LogList {
         const now = turn === this.turn && whole() ? needed() : 0;
         if (now > count) { count = now; r = await read(count); }
         // Commits added on top push the ones below down: a commit picked or in view may sit
-        // past this answer, while its old place said it was in it. One still missing at the
-        // depth the list was read is let go (keepPicks).
+        // past this answer. One missing from a full answer is looked for once as deep as the
+        // list was read; one still missing there is let go (keepPicks). A commit gone from
+        // history (amended, its branch deleted) costs that read too: nothing in the answer
+        // tells it from one pushed down.
         if (turn === this.turn && whole() && count < deep && this.missing(r).length) { count = deep; r = await read(count); }
       }
       if (turn !== this.turn) return null;
@@ -398,6 +392,7 @@ export default class LogList {
       const over = fresh && this.previewed;
       const top = over && this.list.top > 0 ? this.rows[this.list.top]?.commit.hash : null;
       this.add(r, fresh);
+      if (fresh) this.rowsView = view;
       this.more = (r.read ?? r.commits.length) >= count;
       const at = top ? this.index.get(top) : undefined;
       if (at !== undefined) this.list.top = at;
@@ -414,7 +409,7 @@ export default class LogList {
   // lands (it brings the tag labels and the commits only tags reach). Nothing is read on
   // from a preview: the next batch waits for the full read.
   preview(turn, moved, cx) {
-    const { host } = this, repo = host.repo;
+    const { host } = this, repo = host.repo, view = this.view;
     cx.spawn(async (cx) => {
       const r = await readLog(repo.git, repo.root, { count: BATCH, branch: host.branch, extra: host.filterArgs, tags: false, ...readArgs(host.options) });
       // Void when the full read landed first or a newer reload began (`awaited` is this
@@ -422,6 +417,7 @@ export default class LogList {
       // An empty answer may only mean every commit hangs on a tag: the full read says.
       if (this.awaited !== turn || !r.ok || !r.commits.length) return;
       this.add(r, true);
+      this.rowsView = view;
       this.previewed = true; this.read = true;
       if (moved) this.list.top = 0;
       host.redraw(cx);
@@ -436,10 +432,11 @@ export default class LogList {
     // Another sort or graph option is another view: read from the top, at the top.
     const key = JSON.stringify([repo.root, repo.on]), view = JSON.stringify([host.branch, host.filterArgs, readArgs(host.options)]);
     if (key !== this.key) { this.key = key; this.forget(); this.stalled = null; this.read = false; this.previewed = false; this.list.top = 0; this.left = 0; }
-    const moved = view !== this.view;
+    // Rows on screen of another view (also while the first read of the view asked for last
+    // is still on its way) are not a preview of this one: where they were scrolled to says
+    // nothing about the new list, which is read from its first batch and shown from its top.
+    const moved = view !== this.rowsView;
     this.view = view;
-    // Rows still on screen from the view before are not a preview of this one: where they
-    // were scrolled to says nothing about the new list.
     if (moved) this.previewed = false;
     const stalled = this.stalled;
     // Rows of this view already on screen are left as they are until the full read lands.
@@ -496,7 +493,7 @@ export default class LogList {
     if (!was || !host.repo) return;
     const view = JSON.stringify([host.branch, host.filterArgs, readArgs(host.options)]);
     if (was.view !== view) return;
-    this.key = was.key; this.view = view;
+    this.key = was.key; this.view = view; this.rowsView = view;
     this.collapsed = was.collapsed;
     this.add({ commits: was.commits, read: was.seen, through: was.through }, true);
     this.more = was.more;
@@ -509,6 +506,7 @@ export default class LogList {
   forget() {
     this.clearRows();
     this.commits = []; this.loaded = new Set(); this.seen = 0; this.through = []; this.ends = []; this.current = new Set(); this.notPicked = null;
+    this.rowsView = null;
   }
 
   // Under Herdr's peek the next batch waits (ui.js peeking): the list's first draw once it
@@ -773,13 +771,17 @@ export default class LogList {
     const { host } = this, n = this.rows.length, t = theme(), tr = host.t;
     // Also while the panel still looks for its repository (log-frame.js): the skeleton, or
     // nothing once git couldn't be reached (the panel's strip says why).
-    if (!this.read || (!n && this.loading)) return host.frame.empty ? notice("", t) : skeleton(t, this.skeleton(host.listWidth ?? 9999), this.listSize ??= skeletonSize("commit-list-wait"));
-    // A read that failed says so in the panel's error strip, not "No commits yet".
-    if (!n) return notice(this.failed ? "" : this.filtered() ? tr("log.noMatchingCommits") : tr("log.noCommits"), t);
+    const wait = () => (host.frame.empty ? notice("", t) : skeleton(t, this.skeleton(host.listWidth ?? 9999), this.listSize ??= skeletonSize("commit-list-wait")));
+    if (!this.read || (!n && this.loading)) return wait();
     // The next batch starts in a timer: nothing may start inside render.
     const scrolled = !this.stalled || this.stalled.top !== this.list.top;
     // A timer the host refuses leaves nothing set: the next render tries again (later.js).
     if (this.list.nearEnd(n, NEAR) && this.more && !this.loading && scrolled) this.later.after(cx, 0, (cx) => this.loadMore(cx));
+    // No rows while git has more: the batches read so far were all filtered out (No Merges
+    // over a run of merges), and the next one, asked for above, may hold some.
+    if (!n && this.more && !this.stalled) return wait();
+    // A read that failed says so in the panel's error strip, not "No commits yet".
+    if (!n) return notice(this.failed || this.stalled ? "" : this.filtered() ? tr("log.noMatchingCommits") : tr("log.noCommits"), t);
     const palette = lanePalette(t), width = host.listWidth ?? 9999;
     const v = this.graphView(width), cols = this.columns(width);
     const labelSpace = {

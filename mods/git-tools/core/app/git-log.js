@@ -103,13 +103,21 @@ export async function readNotPicked(git, root, branch) {
   return { ok: true, err: "", notPicked };
 }
 
+const REFS_STATE_FORMAT = "--format=%(if:equals=refs/tags)%(refname:rstrip=-2)%(then)%(objectname:short=4)%(else)%(objectname) %(refname) %(HEAD)%(end)";
+
 // readRefsState(git, root) → { ok, err, state }
 //   One string that changes whenever a branch, a remote branch, a tag or HEAD moves
-//   (commit, checkout, fetch, branch created or deleted). The Log panel compares it to
-//   know when to read the list again, instead of reading on every change under .git.
+//   (commit, checkout, fetch, branch or tag created, deleted or moved). The Log panel
+//   compares it to know when to read the list again, instead of reading on every change
+//   under .git.
+//   A tag is only its object's shortest unique hash, in name order: with tens of thousands
+//   of tags their names are most of the output (2.1 MB of 2.2 MB for 30,000 tags), read
+//   every poll and held between polls. No two objects share that hash, so adding, deleting
+//   or moving a tag still changes the state; renaming one, or deleting one and adding
+//   another, can leave the hashes in the same order and go unseen (git-log.test.mjs).
 export async function readRefsState(git, root) {
   const [refs, head] = await Promise.all([
-    git.read(root, ["for-each-ref", "--format=%(objectname) %(refname) %(HEAD)"]),
+    git.read(root, ["for-each-ref", REFS_STATE_FORMAT]),
     git.read(root, ["rev-parse", "--verify", "--quiet", "HEAD"]),
   ]);
   if (!refs.ok) return { ok: false, err: refs.err, state: "" };

@@ -66,6 +66,46 @@ function hold(state, cx, fn) {
   return true;
 }
 
+// A read that most often answers at once (a commit's files) would flash its skeleton for a
+// frame or two each time. For this long a screen keeps what it showed, and the answer
+// replaces it in one step; past it, the screen shows that it waits.
+export const GRACE = 300;
+
+// grace({ now? }) → {
+//   start(cx, fn) → bool  a wait begins now, unless one is already counted: moving on while
+//                         one waits (another pick before the last one's answer) is the same
+//                         wait, so GRACE runs from its first start and a fast walk through a
+//                         list doesn't keep what was shown before it on screen for good. When
+//                         this call begins a wait, one timer calls fn(cx) once GRACE is up
+//                         (the screen redraws) and this returns true. A timer the host
+//                         refuses sets nothing, but the wait still counts: the screen's next
+//                         redraw finds over()
+//   skip()                the wait counts as past GRACE from now on: for a screen that already
+//                         shows that it waits, so it goes on showing it
+//   waiting() → bool      a wait is counted
+//   over() → bool         it is counted and has lasted GRACE ms, or was skipped
+//   end()                 the answer came: the next start counts afresh, and a timer set for
+//                         the wait that ended calls nothing
+// }
+export function grace({ now = Date.now } = {}) {
+  // since: when the wait began (-Infinity once skipped), null while none is counted.
+  // turn: one per wait, so the timer of one that ended stays quiet.
+  const state = { since: null, turn: 0 };
+  return {
+    start: (cx, fn) => {
+      if (state.since !== null) return false;
+      state.since = now();
+      const turn = state.turn;
+      try { cx.timer.after(GRACE, (cx) => { if (turn === state.turn) fn(cx); }); return true; }
+      catch { return false; }
+    },
+    skip: () => { state.since = -Infinity; },
+    waiting: () => state.since !== null,
+    over: () => state.since !== null && now() - state.since >= GRACE,
+    end: () => { state.since = null; state.turn++; },
+  };
+}
+
 // What Herdr says when it refuses a task or a timer (docs/herdr-mod-platform.md).
 const REFUSED = /outstanding host task limit/;
 

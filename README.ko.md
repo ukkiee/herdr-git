@@ -13,8 +13,8 @@
 
 ## 설치
 
-실행 중인 Herdr와 `node`, 그리고 space가 도는 모든 머신에 `git` 2.37 이상이 필요합니다.
-그다음:
+실행 중인 Herdr 0.1.19 이상과 `node`, 그리고 space가 도는 모든 머신에 `git` 2.37 이상이
+필요합니다. 그다음:
 
 ```sh
 git clone https://github.com/ukkiee/herdr-git
@@ -29,7 +29,8 @@ cd herdr-git && node install.mjs
 - [키](#키)를 더합니다.
 - macOS에서는 탭 바 옆에 Git 버튼과 VCS widget도 둡니다.
 
-`main` 레이아웃의 구조가 예상과 다르면 어느 부분이 없는지 알리고 아무것도 바꾸지 않습니다. 앱 홈의
+`main` 레이아웃의 구조가 예상과 다르면 어느 부분이 없는지 알리고 아무것도 바꾸지 않습니다. Herdr가
+0.1.19보다 오래된 판의 `main`이면 Herdr를 업데이트하라고 알립니다. 앱 홈의
 `mods/git-tools`가 링크이거나 이 클론의 mod 폴더 자체일 때도(예: `HERDR_APP_HOME`을 클론으로 둔
 경우) 아무것도 바꾸지 않고 멈춥니다. 그곳에 복사하면 클론의 테스트가 지워지기 때문입니다.
 
@@ -362,9 +363,6 @@ git update-ref -d refs/git-tools/deleted-branches
 - **폴더로 돌아온 직후**에는 Log panel과 VCS 위젯이 그 폴더에서 보이던 것을 곧바로 보여 주지만,
   **저장소를 다시 찾을 때까지 쓰지 않습니다**(보통 1초 안, 큰 저장소는 몇 초). 그사이 누른 페치,
   계속 같은 쓰기는 아무 일도 하지 않으니 다시 누릅니다.
-- **git-tools 탭이 보이거나 옆에 둔 Diff pane에 포커스가 있으면 Herdr 상태 바에서 브랜치가
-  빠집니다.** Herdr는 포커스된 pane의 터미널에서 브랜치를 읽는데, 이 pane들에는 터미널이
-  없습니다. VCS 위젯은 그 화면이 보이는 저장소의 브랜치를 계속 보여 줍니다.
 - **메뉴 막대 메뉴가 없습니다.** Git 메뉴는 VCS 작업 팝업(`cmd-shift-v`)이고, **Commit panel이나
   Log panel이 보일 때만 열립니다**. Git panel에서 콘솔이 앞이고 Commit panel이 없으면 로그 탭을
   고르거나 Commit panel을 연 뒤 씁니다.

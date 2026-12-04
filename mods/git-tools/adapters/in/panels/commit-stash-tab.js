@@ -323,7 +323,7 @@ export default class StashTab {
     const redraw = (fn) => (_e, cx) => { fn(cx); cx.notify(); };
     const busy = Boolean(blocked);
     const writing = blocked;
-    return panelFrame("commit-panel", t)
+    return panelFrame("commit-panel", t, { bare: this.host.bare })
       .child(this.header(t))
       .child(toolbar(t)
         .child(iconButton("stash-refresh", "refresh", t, { title: tr("stash.refresh"), busy: this.reads.busy(), onClick: redraw((cx) => { this.refresh(cx); this.host.refresh(cx); }) }))

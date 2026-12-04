@@ -26,7 +26,7 @@
   표시, 바뀐 파일이 든 폴더의 점, 이름의 일부로 찾는 찾기 칸, 화살표·Enter·Esc 키, 줄의 우클릭
   메뉴(Show Diff, 경로 복사, Finder에서 보기)가 있다. 읽기는 `files-data.js`, 판단은
   `files-tree.js`가 한다.
-- **Git panel**: 작업 영역 아래 stack `git-log`. Log panel과 Git console을 탭 두 개로 두고, stack 머리의
+- **Git panel**: 시트(작업 영역과 사이드 패널을 담은 Herdr의 카드) 아래의 별도 카드인 stack `git-log`. Log panel과 Git console을 탭 두 개로 두고, stack 머리의
   탭 줄(`view-panel-tabs.js`)이 둘 가운데 하나를 앞에 낸다. 어디로 열지, 어느 탭이 앞인지는
   `git-panel.js`가 Herdr의 `layout()`으로 판단한다.
 - **Log panel** (`view-log.js`): Git panel의 첫 탭, 블록 `git-log-panel`. 세 열은 각자의 파일이 그린다.
@@ -82,6 +82,11 @@
   그대로다. 막대 색은 테마의 `muted`(글자색)를 22~45% 투명도로 깜빡여, 어두운·밝은 테마 모두에서
   바탕과 대비가 같은 비율로 남는다. 깜빡임은 목록 전체에 건 Herdr의 `.loop("opacity", …)` 하나라
   다시 그리기가 없다.
+  곧 답하는 읽기는 스켈레톤을 깜빡이지 않는다. Commit details는 커밋을 고른 뒤 300 ms(`later.js`
+  `grace`) 동안 앞 커밋의 파일·`N files`·메시지를 누름·키·메뉴 없이 그대로 두고, 앞 내용이 없으면
+  목록이 아는 메시지 아래 트리 자리를 비워 둔다. 답이 오면 한 번에 바꾸고, 300 ms가 지나야 스켈레톤이다.
+  300 ms는 그사이 이어 고른 커밋으로 다시 세지 않는다: 다시 세면 빠르게 지나가는 동안 몇 커밋 전 내용이
+  계속 남는다. 붙든 트리가 받은 누름은 새 커밋에 옛 줄로 작동하므로 받지 않는다. 실패 답은 곧바로 보인다.
   읽기 전에 그리는 동작이 저장소 없이 돌 수 있으면 흐리게 두고 누름을 받지 않는다(Commit panel의
   양식, `ui.js` `faded`). 그 양식은 툴팁과 오류 띠도 그리지 않는다. 아직 읽지 않은 폴더를 두고 "저장소가 아님",
   "수정할 커밋이 없음"이라 하거나 지난 저장소의 커밋 오류를 보일 수 있기 때문이다. 써 둔 메시지는
@@ -189,7 +194,7 @@ mods/git-tools/
 | `adapters/in/tabs` | `view-diff.js`, `view-console.js`, `view-compare-files.js`, `view-compare-branches.js`, `view-revision-tree.js`, `view-history-tab.js`, `view-update-info.js`, `view-icon-sheet.js` | 탭 화면: Diff tab, Git console(Git panel의 탭 블록이기도 하다), 비교 탭, 리비전의 저장소 보기, 기록, Update Info tab, Icon sheet |
 | `adapters/in/dialogs` | 나머지 `view-*.js`(34개) | 대화상자와 팝업. 팝업은 `view-menu.js`, `view-vcs-popup.js`, `view-vcs-ops.js`, `view-go-to-hash.js`, `view-checkout-ref.js` |
 | `adapters/in/shared` | `ui.js`, `serve-actions.js`, `space-tabs.js` | `ui.js`: 저장소 찾기, 행·버튼·체크박스, 보이는 행만 그리는 `WindowedList`, 창과 메뉴 열기, 툴팁(`tip`), Progress bar, 로딩 스켈레톤(`skeleton`), `uiGlyph`·`iconButton`, 쓰기 잠금과 창 요청의 화면 쪽, git-tools 탭의 저장소 기록, 실패 띠의 "콘솔에서 보기". 창이 패널에 요청하는 쓰기의 표(`SERVE_ACTIONS`), 종류마다 하나인 space 탭 |
-| `adapters/in/logic` | `graph.js`, `read-turns.js`, `later.js`, `one-at-a-time.js`, `icon-theme.js`, `icon-theme-data.js`, `files-tree.js`, `editor-language.js`, `conflicts-model.js`, `merge-revisions-model.js`, `log-menus.js`, `log-frame.js`, `log-select.js`, `log-options.js`, `vcs-ops.js`, `ui-icons.js`, `pick-notes.js`, `ui-size.js`, `focus-repo.js`, `let-go.js`, `skeleton.js`, `recent.js`, `popup-press.js`, `hand-over.js`, `diff-colors.js`, `diff-syntax.js`, `facts-cache.js`, `diff-popup.js`, `shared-text.js`, `git-panel.js`, `console-wrap.js` | 화면 쪽 순수 계산과 데이터: 그래프 배치, 되풀이하는 읽기의 차례, 타이머·작업으로 미룬 일과 머문 폴더 판정, 한 번에 하나만 도는 느린 읽기, 아이콘 고르기와 생성한 아이콘 규칙, Files panel의 줄·표시·찾기 순위·키, 미리보기의 구문 색, 두 충돌 창이 보일 것과 켜질 것, Log panel의 메뉴·툴바 표, Log panel이 저장소를 찾는 동안 그릴 칸과 옮김이 보이는 저장소 안인지, 여러 커밋 고르기, 그래프·표시 옵션 값, VCS Operations popup의 항목과 Branches…가 쓸 위젯, UI icon 대응, Cherry-Pick·Revert 결과의 알림, 메뉴 너비·팝업 자리·창이 자리를 채우는지·위젯 블록 폭, 패널이 따를 저장소와 탭 기록, 닫히는 화면이 쥔 데이터 비우기, 로딩 스켈레톤의 행과 조각 자리, 떠난 폴더의 기억(최근 N개)과 Commit list의 첫 묶음, 팝업을 닫은 누름과 여는 누름 가르기, 여는 쪽이 읽은 것을 팝업에 넘기기, Diff tab의 행 색과 구문 색, 커밋 메뉴가 읽은 편집 사실의 기억, Diff popup의 여는 값과 나가는 길, 공유 값에 싣는 실패 글(자격 증명 가림과 4,000자 자르기)과 화면에 보이는 git 글의 자격 증명 가림, Git panel의 꼴과 앞에 있는 탭·여는 길, 콘솔 소프트 랩의 줄 자르기 |
+| `adapters/in/logic` | `graph.js`, `read-turns.js`, `later.js`, `one-at-a-time.js`, `icon-theme.js`, `icon-theme-data.js`, `files-tree.js`, `editor-language.js`, `conflicts-model.js`, `merge-revisions-model.js`, `log-menus.js`, `log-frame.js`, `log-select.js`, `log-options.js`, `vcs-ops.js`, `ui-icons.js`, `pick-notes.js`, `ui-size.js`, `focus-repo.js`, `let-go.js`, `skeleton.js`, `recent.js`, `popup-press.js`, `hand-over.js`, `diff-colors.js`, `diff-syntax.js`, `facts-cache.js`, `diff-popup.js`, `shared-text.js`, `git-panel.js`, `console-wrap.js` | 화면 쪽 순수 계산과 데이터: 그래프 배치, 되풀이하는 읽기의 차례, 타이머·작업으로 미룬 일과 머문 폴더 판정, 짧은 기다림, 한 번에 하나만 도는 느린 읽기, 아이콘 고르기와 생성한 아이콘 규칙, Files panel의 줄·표시·찾기 순위·키, 미리보기의 구문 색, 두 충돌 창이 보일 것과 켜질 것, Log panel의 메뉴·툴바 표, Log panel이 저장소를 찾는 동안 그릴 칸과 옮김이 보이는 저장소 안인지, 여러 커밋 고르기, 그래프·표시 옵션 값, VCS Operations popup의 항목과 Branches…가 쓸 위젯, UI icon 대응, Cherry-Pick·Revert 결과의 알림, 메뉴 너비·팝업 자리·창이 자리를 채우는지·위젯 블록 폭, 패널이 따를 저장소와 탭 기록, 닫히는 화면이 쥔 데이터 비우기, 로딩 스켈레톤의 행과 조각 자리, 떠난 폴더의 기억(최근 N개)과 Commit list의 첫 묶음, 팝업을 닫은 누름과 여는 누름 가르기, 여는 쪽이 읽은 것을 팝업에 넘기기, Diff tab의 행 색과 구문 색, 커밋 메뉴가 읽은 편집 사실의 기억, Diff popup의 여는 값과 나가는 길, 공유 값에 싣는 실패 글(자격 증명 가림과 4,000자 자르기)과 화면에 보이는 git 글의 자격 증명 가림, Git panel의 꼴과 앞에 있는 탭·여는 길, 콘솔 소프트 랩의 줄 자르기 |
 
 저장소 루트에는 레이아웃 변환 `layout.mjs`, 설치 `install.mjs`, 키 `keys.json`, 린트 설정
 `.oxlintrc.json`이 있고, `tools/`에 아이콘 생성기 `gen-icon-theme.mjs`와 검사 스크립트가 있다. 각 모듈의 책임과 함정은 그 파일의 머리 주석에 있다.
@@ -546,7 +551,7 @@ Herdr의 내장 `main` 레이아웃은 구조 변경을 받지 않는다. 그래
   기준이다. `link_handlers`는 Herdr가 사람마다 가진 mod로 채우는 목록이라 싣지 않는다.
   `cloned_from`은 Herdr의 `layout.clone`이 남기는 것과 같은 꼴로, 어느 버전의 `main`인지 보이려고
   단다. Herdr는 복제본을 업데이트하지 않으므로 이 값으로 파일을 바꾸지 않는다.
-- **`node install.mjs`:** 지금 쓰는 Herdr의 `main`에서 만들고, macOS에서는 탭 바 옆에 Git 버튼과
+- **`node install.mjs`:** 지금 쓰는 Herdr(0.1.19 이상)의 `main`에서 만들고, macOS에서는 탭 바 옆에 Git 버튼과
   VCS widget을 더한다. 갤러리로 받은 파일이 있으면 그 자리에 다시 만든다.
 - 공용판은 `node layout.mjs --portable <앱 홈>/layouts/main.json layouts/git-tools.json`으로 다시
   만든다(버전은 `herdr-app --version`에서 읽는다). Herdr는 시작할 때마다 `main`을 그 버전의
@@ -575,12 +580,22 @@ Herdr의 내장 `main` 레이아웃은 구조 변경을 받지 않는다. 그래
   이름이 `git-tools`이면 모든 열쇠와 경로가 전과 바이트 단위로 같아, 쓰던 공유 값과 기록이 그대로 이어진다
   (`mod-name.test.mjs`).
 
+- `main`은 Herdr 0.1.19 이상의 것만 받는다. 작업 영역과 사이드 패널이 둥근 카드 `sheet`(row) 하나에 들고,
+  `work-body` = `[sheet-left-margin, sheet, sheet-right-margin]`, 그 아래 `work-bottom`이 시트 둘레의 8px
+  여백을 맡는다. 자리를 고른 이유는 [ADR 0001](adr/0001-clone-main-layout.md)에 있다.
 - `panel-body`의 `changes` 블록은 id를 그대로 두고 내용만 Commit panel로 바꾼다. 탭 바의
   Changes 버튼이 이 id를 열기 때문이다.
 - 같은 이유로 `panel-body`의 `files` 블록도 id를 두고 내용만 Files panel로 바꾼다. Git 버튼과
   달리 모든 OS에서 바꾼다.
-- `work` column은 크기를 조절할 수 없으므로, `work-body`를 새 column `git-work`로 감싸고 그
-  아래에 Git panel stack `git-log`(기본 320px, 숨김, 120~900px)를 넣는다. 자식은 Log panel 블록
+- **패널은 레이아웃이 `bare`를 줄 때만 테두리 없이 그린다.** `files`·`changes`는 Herdr의 원래 블록이
+  `props.bare: true`일 때만 `bare`를 받고(`main`에서 읽는다), Git panel의 두 자식은 늘 받는다. `bare`인 화면은
+  `panelFrame`의 둥근 모서리와 테두리를 빼고 바탕만 칠해, 레이아웃의 카드(시트나 Git panel)가 모서리를
+  자른다. 탭(Diff tab 등)은 레이아웃 블록이 아니라 늘 카드로 그린다.
+- `work-body`는 크기를 조절할 수 없는 row이므로, `sheet` 자리를 새 column `git-work` = `[sheet, git-log]`
+  (gap 8)로 바꾸고 그 아래에 Git panel stack `git-log`(기본 320px, 숨김, 120~900px)를 넣는다. 여백 노드와
+  `work-bottom`은 그대로라 Git panel은 시트와 같은 선에 서고, `git-log`는 시트의 `background`와
+  `corners`를 옮겨 달아 같은 꼴의 카드가 된다. 패딩은 없다. 루트 `options`(Pane gaps)가 id로 패치하는
+  `sheet`, `main`, `panel`은 id와 구조를 그대로 두고, 루트 `preview`는 Git panel이 없는 `main`의 그림이라 뺀다. 자식은 Log panel 블록
   `git-log-panel`과 Git console 블록 `git-console`(props `panel: true`), header는 탭 줄을 그리는 git-tools
   사본(`panel-tabs`, 28px)이다. Herdr의 내장 header(`"content": "tabs"`)는 자식을 "1" "2" 번호로만
   그려 이름을 붙일 수 없다. 두 화면이 각자 같은 줄을 그리는 길보다 사본 하나가 짧다: 화면은 자기가
@@ -591,7 +606,7 @@ Herdr의 내장 `main` 레이아웃은 구조 변경을 받지 않는다. 그래
   다시 받을 때 덮지 않으므로 블록 그대로 남을 수 있다. 그래서 화면은 두 꼴을 다 읽는다(`git-panel.js`):
   블록이면 탭 줄이 없고, Log panel이 자기 숨기기를 그리고, Git console은 space 탭으로 연다.
 - 탭 바 블록 `tabs`를 새 row `git-tabs`로 감싸고 오른쪽에 블록 `git-vcs-widget`(VCS widget,
-  레이아웃의 처음 너비 240px)과 64px 블록 `git-log-button`(Git 버튼)을 차례로 둔다. 탭 바의 mod는
+  레이아웃의 처음 너비 240px)과 68px 블록 `git-log-button`(Git 버튼)을 차례로 둔다. 탭 바의 mod는
   Files와 Changes 버튼을 직접 그리고 다른 버튼을 받지 않기 때문이다. row가 탭 바의 높이를 받고 블록
   사이에는 끌 수 있는 경계가 없다.
 - **위젯 블록은 위젯 너비에 맞춘다.** 위젯이 자기 내용의 너비를 재어, 값이 바뀔 때만
@@ -604,8 +619,13 @@ Herdr의 내장 `main` 레이아웃은 구조 변경을 받지 않는다. 그래
   움직인다). macOS에서만 넣는다. 다른 OS에서는 탭 바의 오른쪽 끝에 창 버튼(최소화, 최대화,
   닫기)이 있어서 블록이 그 바깥에 놓이기 때문이다. 그런 OS에서는 Log panel이 Commit list 툴바
   왼쪽 끝에 같은 위젯을 그린다.
+- **두 블록의 내용은 탭 바의 아래쪽 35px 띠 가운데에 둔다**(`ui-size.js`의 `TAB_BAND`). Herdr의 탭 바
+  (`sheet-tabs`)가 탭과 Files·Changes 버튼을 그 띠에 그리기 때문이다. 띠 바탕은 `chrome`이고 아래 줄이 없다.
+  Git 버튼은 탭 바의 두 버튼과 같은 치수(`GIT_BUTTON`)이고, 블록 너비 68px는 그 버튼과 탭 바의 오른쪽
+  여백 12px를 담는다(`layout.test.mjs`가 `gitButtonWidth`와 견준다).
 - 변환은 `layout.mjs`의 순수 함수 `toMainGit`이다. 기대하는 노드(`work`, `tabs`,
-  `work-body`, `panel-body`, `changes`, `files`)가 없으면 아무것도 쓰지 않고 없는 노드를 알린다.
+  `work-body`, `sheet`, `panel-body`, `changes`, `files`)가 없으면 아무것도 쓰지 않고 없는 노드를 알린다.
+  `sheet`가 없으면(0.1.18 이하의 `main`) Herdr를 0.1.19 이상으로 업데이트하라는 말로 끝난다.
   짐작해서 고치지 않는 것은, Herdr 업데이트로 `main`의 구조가 바뀐 것을 알아채야 하기
   때문이다.
 - **설치는 node로 돈다**(`node install.mjs`). 쓰는 사람에게 bun을 요구하지 않으려는 것이다. 그래서
@@ -1970,7 +1990,8 @@ Herdr는 mod를 QuickJS로 돌린다. JIT가 없고, 한 호출이 너무 오래
   취소하는지, 50개 폴더를 지나도 감시가 하나인지, 깨움과 두 번째 보기를 보고, 소스에서 `watchFolder`를 직접
   부르거나 감시 손잡이를 버리는 화면, 폴더를 옮기는 코드(따라가지 않는 화면은 `close`)가 `unwatch`에 닿지
   않거나 `unwatch`가 `stop()`을 부르지 않는 화면을 찾는다. `later.test.mjs`는 `oneTimer`·`dwell`·`spawnOrUndo`가
-  거절 뒤 아무것도 걸린 채 남기지 않는지, 옮기거나 타이머가 울린 뒤 `late()`가 남지 않는지 보고, 소스의
+  거절 뒤 아무것도 걸린 채 남기지 않는지, 옮기거나 타이머가 울린 뒤 `late()`가 남지 않는지, `grace`가 첫
+  시작부터 세어 다시 시작해도 끝이 밀리지 않고 끝난 기다림의 타이머가 아무것도 부르지 않는지 보고, 소스의
   표시·잠금 뒤 맨 호출과 `main.js` 고리의 `try`를 본다.
   `bus.test.mjs`는 거절된 `pump` 뒤에도 사건이 오는지 본다.
   잡는 실패: git 호출마다 타이머가 남음, 떠난 폴더의 감시가 남음, 한 번의 거절로 패널이 폴더를 따라가지 않거나
@@ -2003,7 +2024,9 @@ Herdr는 mod를 QuickJS로 돌린다. JIT가 없고, 한 호출이 너무 오래
   팝업이 창 폭(zoom 포함)을 넘지 않는지, VCS widget이 `main`이면 그 위젯 최대 폭이 아니라 글자 폭만
   빼고 접는지, 기다리는 동안 누른
   Collapse All이 그사이의 설정 변경을 지나 첫 트리에 남고 브랜치 폴더까지 접는지, 한 그림이
-  `location()`을 패널과 위젯 몫으로 두 번 넘게 읽지 않는지(가짜 `spaces()`를 센다)도 본다. 타이머와
+  `location()`을 패널과 위젯 몫으로 두 번 넘게 읽지 않는지(가짜 `spaces()`를 센다), Commit details가 커밋을
+  고른 뒤 `GRACE` 안에는 앞 파일 줄을 클릭 없이 두거나(앞 내용이 없으면 트리를 비우고) 그 뒤 스켈레톤을
+  그리는지, 이어 고른 커밋으로 다시 세지 않는지도 본다. 타이머와
   작업은 받기만 하고 돌리지 않아 git을 부르지 않는다. 한 장면만 임시 저장소에서 git을 돌린다: 위젯이 다른
   machine의 같은 경로를 따르는 Log panel에서 Branches…를 열고, 병합 충돌로 멈춘 저장소에서 위젯의 읽기를
   붙잡아 둔 채 팝업이 보인 Abort를 고르면 그 병합의 확인 창이 뜨는지, 그 고름을 위해 만든 위젯이 읽은 뒤
@@ -2221,8 +2244,8 @@ mods/git-tools`가 통과한다(그 명령이 없으면 skip으로 적는다). `
 - 새로고침이 읽은 폴더는 새로고침의 결과가 이긴다. 새로고침이 도는 사이 같은 폴더를 닫았다 다시
   펼쳐 더 새로 읽었으면 다음 새로고침까지 한 번 옛 항목이 보인다.
 - Git 버튼과 VCS widget 블록은 macOS에만 있다. 다른 OS에서는 `cmd-shift-g`와 Commit panel의 Git Log
-  버튼으로 Log panel을 열고, VCS widget은 Commit list 툴바 왼쪽 끝에 있다. 버튼은 탭 바 밖의 블록이어서 Changes 버튼과의 간격이 13px로, 탭 바 안의
-  버튼 사이(3px)보다 넓다.
+  버튼으로 Log panel을 열고, VCS widget은 Commit list 툴바 왼쪽 끝에 있다. 버튼은 탭 바 밖의 블록이어서 Changes 버튼과의 사이에 탭 바의 오른쪽 여백 12px와 VCS widget 블록이 끼어, 탭 바 안의
+  두 버튼처럼 붙어 있지 않다.
 - Log tab에서 Commit list가 약 280px보다 좁으면 필터 단추와 검색칸 토글, 모두 지우기를 다 ⋯ 뒤로 접어도
   검색칸의 입력 칸이 40px보다 좁아진다. 도구 단추는 접지 않는다.
 - User 필터에서 고른 이름은 대소문자까지 같은 작성자만 건다. 다만 Match Case를 끈 검색이나 직접

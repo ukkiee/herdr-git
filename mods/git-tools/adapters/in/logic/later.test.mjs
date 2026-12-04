@@ -1,5 +1,5 @@
 // node later.test.mjs: work put off to a timer or a task never stays put off for good when the
-// host refuses the timer or the task (no app, no git).
+// host refuses the timer or the task, and a short wait is counted once (no app, no git).
 // Herdr refuses a host task past 1024 outstanding for every mod together, by throwing from
 // cx.timer.after, cx.spawn, cx.sleep or exec. A screen that marked "a timer will take this
 // up" and then had the timer refused kept the mark, and with it skipped every later try: the
@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { oneTimer, dwell, DWELL, each, spawnOrUndo } from "./later.js";
+import { oneTimer, dwell, DWELL, grace, GRACE, each, spawnOrUndo } from "./later.js";
 
 const REFUSED = "exceeded the per-runtime outstanding host task limit of 1024";
 
@@ -127,6 +127,54 @@ const fakeCx = () => {
   d.moved();
   now += DWELL;
   assert.equal(d.late(), false, "a move drops a hold whose timer was refused");
+}
+
+// grace: a wait counts from its first start, and starting again while it waits (the next pick
+// before the last one's answer) doesn't push its end: one timer, over GRACE ms after the first
+// start. Once it ends the next start counts afresh, and the ended wait's timer calls nothing.
+{
+  let now = 0;
+  const f = fakeCx(), g = grace({ now: () => now });
+  assert.equal(GRACE, 300);
+  assert.deepEqual([g.waiting(), g.over()], [false, false], "no wait yet");
+  const rang = [];
+  assert.equal(g.start(f.cx, () => rang.push(now)), true);
+  now += GRACE - 1;
+  assert.equal(g.over(), false, "within GRACE");
+  assert.equal(g.start(f.cx, () => rang.push(now)), false, "starting again is the same wait");
+  assert.deepEqual(f.timers(), [GRACE], "one timer");
+  now += 1;
+  assert.equal(g.over(), true, "GRACE after the first start, not the last");
+  f.fire();
+  assert.deepEqual(rang, [GRACE]);
+  g.end();
+  assert.deepEqual([g.waiting(), g.over()], [false, false], "ended");
+  g.start(f.cx, () => rang.push("ended"));
+  now += 100;
+  g.end();
+  assert.equal(g.start(f.cx, () => rang.push("next")), true);
+  now += GRACE - 1;
+  assert.equal(g.over(), false, "counted afresh from the start after end");
+  f.fire();
+  assert.deepEqual(rang, [GRACE, "next"], "the ended wait's timer calls nothing");
+}
+
+// grace, a refused timer: the wait still counts, so a redraw past GRACE finds it over. skip: a
+// wait already shown counts as over at once, and a start then begins nothing.
+{
+  let now = 0;
+  const f = fakeCx(), g = grace({ now: () => now });
+  f.refuse(true);
+  assert.equal(g.start(f.cx, () => {}), false);
+  assert.deepEqual([g.waiting(), g.over()], [true, false]);
+  now += GRACE;
+  assert.equal(g.over(), true, "over without its timer");
+  f.refuse(false);
+  g.end();
+  g.skip();
+  assert.deepEqual([g.waiting(), g.over()], [true, true], "skipped: over at once");
+  assert.equal(g.start(f.cx, () => {}), false, "a skipped wait goes on");
+  assert.deepEqual(f.timers(), []);
 }
 
 // each: a refused task or timer costs only its own call; the calls after it still run, and the

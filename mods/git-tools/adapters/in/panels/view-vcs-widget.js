@@ -38,7 +38,7 @@ import { moveRecent } from "../logic/recent.js";
 import { readGitDir, stateChanged } from "../../../core/app/git-log.js";
 import { readOperation, continueOperation, abortOperation, skipOperation, operationName } from "../../../core/app/git-operation.js";
 import { checkout, deleteBranch, readFavorites } from "../../../core/app/git-branch.js";
-import { pressSpot, widgetBlockWidth, widgetWidth } from "../logic/ui-size.js";
+import { pressSpot, widgetBlockWidth, widgetWidth, TAB_BAND } from "../logic/ui-size.js";
 import { openConflicts, openConflictsIfStopped } from "../dialogs/view-conflicts.js";
 import { location, watchSettled, uiGlyph, iconButton, darkLook, skeleton, broadcast, openCommitPanel, openMenu, takeWrite, releaseWrite, writeBlock, readBlocked, sentence, notify } from "../shared/ui.js";
 import { writeTarget } from "../../out/lock.js";
@@ -472,24 +472,26 @@ export default class VcsWidgetBlock {
 
   render(cx) {
     const t = theme();
-    // The strip continues the tab bar: its color and the line under it. The widget sits at
-    // its left, right after the tab bar's Changes button. The block is resized to the
+    // The strip continues the tab bar's row: its color, and the widget in the row's bottom
+    // TAB_BAND px, where the tab bar puts its own buttons (ui-size.js). The widget sits at
+    // the strip's left, right after the tab bar's Changes button. The block is resized to the
     // widget's own width (measured on the wrapper, which doesn't shrink with the block), so
     // no empty space is left by the Git button; a long name is cut at WIDGET_MAX.
-    // Like the tab bar's own root the strip has no id: a press on its padding is the block's
-    // window_drag (layout.mjs) and moves the window. Only the widget stops the press.
-    const strip = h_flex().size_full().min_w(0).px(PAD).items_center().overflow_hidden().bg(t.chrome).border_b(1).border_color(t.border);
+    // The strip and the band have no id: a press on them is the block's window_drag
+    // (layout.mjs) and moves the window. Only the widget stops the press.
+    const strip = h_flex().size_full().min_w(0).px(PAD).items_end().overflow_hidden().bg(t.chrome);
+    const band = h_flex().h(TAB_BAND).flex_1().min_w(0).items_center();
     // Until the first answer one bar fills the block at the width the layout kept from the
     // last fit, and nothing is measured: the block keeps its width instead of shrinking to
     // nothing and growing back. The bar takes no presses, so the window drag still works.
     if (!this.widget.read) {
       this.widget.catchUp(cx);
-      return strip.child(div().flex_1().min_w(0).h(26).child(skeleton(t, WAITING)));
+      return strip.child(band.child(div().flex_1().min_w(0).h(26).child(skeleton(t, WAITING))));
     }
-    return strip
+    return strip.child(band
       .child(h_flex().id("vcs-widget-fit").flex_none().max_w(WIDGET_MAX).min_w(0).items_center()
         .on_size_change((size) => this.fit(size.width))
-        .child(this.widget.render(cx, { background: t.chrome })));
+        .child(this.widget.render(cx, { background: t.chrome }))));
   }
 
   // The layout block to the widget's width plus the padding; asked only when that changes.

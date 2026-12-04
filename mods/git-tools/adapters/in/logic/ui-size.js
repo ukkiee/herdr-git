@@ -110,6 +110,16 @@ export function foldFilters(room, { keep, least, chips, gap, more, tail = 0, box
 // an operation in progress.
 export const WIDGET = { pad: 8, gap: 5, glyph: 16, text: 12, count: 11, button: 24, buttonGap: 2 };
 
+// The tab bar's row: Herdr's tab bar (the `sheet-tabs` mod) puts its tabs and its Files and
+// Changes buttons in the row's bottom TAB_BAND px (its TAB_HEIGHT), and the blocks right of
+// it (the VCS widget, the Git button) put theirs in its middle too, so the row reads as one.
+export const TAB_BAND = 35;
+// The Git button, drawn as the tab bar draws its Files and Changes buttons, and the row's
+// padding right of it, the tab bar's own. layout.mjs gives its block BUTTON_WIDTH px, which
+// must hold gitButtonWidth() (layout.test.mjs).
+export const GIT_BUTTON = { height: 28, pad: 9, gap: 6, rounded: 7, text: 12.5, icon: 14, right: 12, label: "Git" };
+export const gitButtonWidth = () => Math.ceil(GIT_BUTTON.pad * 2 + GIT_BUTTON.icon + GIT_BUTTON.gap + textWidth(GIT_BUTTON.label, GIT_BUTTON.text) + GIT_BUTTON.right);
+
 // widgetWidth({ name, behind, ahead, progress }) → about how many px the VCS widget takes:
 // its name, the commits to pull and to push when there are any, and Continue and Abort beside
 // an operation in progress. Estimated as chipWidth does, erring wide.

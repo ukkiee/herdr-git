@@ -111,6 +111,7 @@ Bun.plugin({
 
 const { default: Log } = await import("./view-log.js");
 const { chipWidth } = await import("../logic/ui-size.js");
+const { grace, GRACE } = await import("../logic/later.js");
 const { SEARCH_KEEP, SEARCH_BARE, SEARCH_TOGGLES, INPUT_LEAST } = await import("./log-filters.js");
 const { translator } = await import("../../../core/i18n/i18n.js");
 
@@ -277,6 +278,42 @@ for (const [from, to, on, drawn] of [
   assert.ok(notified > 0, "/a → /a/src, a commit picked: drawn at once");
   const seen = draw(log);
   assert.deepEqual(has(seen, ["branch-tree-wait", "commit-list-wait", "log-details-notice"]), [], "/a → /a/src, a commit picked: the columns' skeletons");
+}
+
+// Commit details while picked commits are read (no read answers here: cx.spawn does nothing).
+// A first pick leaves the tree blank under what the list knows, then shows the skeleton once
+// GRACE is up. With a commit's files shown, the next pick keeps them, their rows taking no
+// click, until GRACE after that pick: picking on meanwhile doesn't count again. A wait
+// already showing the skeleton goes on showing it.
+{
+  let now = 0;
+  const log = panel({ view: "log" });
+  found(log, "/a");
+  const d = log.details;
+  d.grace = grace({ now: () => now });
+  const tree = () => { const seen = draw(log); return { tree: seen.has("log-detail-tree"), skeleton: seen.has("log-detail-wait"), rows: seen.has("log-detail-file-0"), clicks: clicked.has("log-detail-file-0") }; };
+  const pick = (c) => { afters = []; d.show(c, cx); return afters.filter(([ms]) => ms === GRACE).length; };
+  const answer = (c) => {
+    d.answered();
+    d.info = { ok: true, hash: c.hash, message: c.subject, author: c.author, email: c.email, authorTime: 0, committer: c.author, committerEmail: c.email, commitTime: 0, files: [{ path: "a.txt", status: "modified" }] };
+    d.build(); d.describe();
+  };
+  const [B, C] = ["b", "c"].map((x) => ({ ...COMMIT, hash: x.repeat(40), subject: x }));
+  assert.equal(pick(COMMIT), 1, "a first pick: a timer for GRACE");
+  assert.deepEqual(tree(), { tree: true, skeleton: false, rows: false, clicks: false }, "a first pick within GRACE: the tree blank");
+  now += GRACE;
+  assert.deepEqual(tree(), { tree: true, skeleton: true, rows: false, clicks: false }, "past GRACE: the skeleton");
+  answer(COMMIT);
+  assert.deepEqual(tree(), { tree: true, skeleton: false, rows: true, clicks: true }, "answered: its files");
+  assert.equal(pick(B), 1, "the next pick: a timer for GRACE");
+  assert.deepEqual(tree(), { tree: true, skeleton: false, rows: true, clicks: false }, "within GRACE: the last files kept, taking no click");
+  now += GRACE - 1;
+  assert.equal(pick(C), 0, "picking on: the same wait");
+  assert.deepEqual(tree(), { tree: true, skeleton: false, rows: true, clicks: false }, "picked on within GRACE: still kept");
+  now += 1;
+  assert.deepEqual(tree(), { tree: true, skeleton: true, rows: false, clicks: false }, "GRACE after the first pick: the skeleton");
+  assert.equal(pick(B), 0);
+  assert.deepEqual(tree(), { tree: true, skeleton: true, rows: false, clicks: false }, "a wait past GRACE goes on showing the skeleton");
 }
 
 // Waiting, what would act on a repository takes no click: Fetch in both toolbars and Go to
@@ -468,6 +505,11 @@ for (const [from, to, on, drawn] of [
   draw(log);
   sized.get("log-root")({ width: 903 }, cx);
   assert.equal(log.width, 600, "at 150% zoom, 903 window px are a 600px card inside its border");
+  // Bare in the Git panel's card: no border of its own.
+  const bare = panel({ view: "log", bare: true });
+  draw(bare);
+  sized.get("log-root")({ width: 903 }, cx);
+  assert.equal(bare.width, 602, "bare, the whole 602px");
   SETTINGS = {};
 }
 

@@ -1,7 +1,9 @@
 // Turns Herdr's `main` layout into the `git-tools` layout: the Changes button opens the Commit panel,
 // the Files button the Files panel, a Git panel (the Log panel and the Git console as tabs)
-// sits under the work area, and a Git button beside the Changes button shows and hides it,
-// with the VCS widget left of it. See docs/adr/0001-clone-main-layout.md.
+// is a card of its own under `main`'s card (the `sheet`, which holds the work area and the
+// side panel), and a Git button beside the Changes button shows and hides it, with the VCS
+// widget left of it. It needs the `main` of Herdr 0.1.19 or later, the first with the
+// `sheet`. See docs/adr/0001-clone-main-layout.md.
 //
 //   node layout.mjs <main.json>              check only: exit 1 and the reason if it can't be done
 //   node layout.mjs <main.json> <out.json>   write the transformed layout to out.json
@@ -21,14 +23,22 @@ export const LOG_ID = "git-log";
 export const LOG_CHILD_ID = "git-log-panel";
 export const CONSOLE_CHILD_ID = "git-console";
 export const TAB_LINE_HEIGHT = 28;
-// `work` is not resizable, so the Log panel's boundary needs a column of its own.
+// The sheet and the Git panel share a column that takes the sheet's place in `work-body`,
+// between Herdr's margin nodes: `work-body` is a row that can't be resized, and in a
+// column of its own the Git panel's boundary can be dragged. WRAP_GAP apart, as wide as
+// those margins, so the two read as separate cards.
 export const WRAP_ID = "git-work";
+export const WRAP_GAP = 8;
 export const LOG_HEIGHT = 320;
+// The first Herdr whose `main` has the `sheet`; an older `main` is refused.
+export const HERDR_SINCE = "0.1.19";
 // The tab bar draws the Files and Changes buttons itself and takes no others, so the Git
-// button is a block of its own right of it, in a row that takes the tab bar's place.
+// button is a block of its own right of it, in a row that takes the tab bar's place. Its
+// width holds the button, drawn as the tab bar's own, and the tab bar's right padding
+// (mods/git-tools/adapters/in/logic/ui-size.js gitButtonWidth).
 export const TABS_ROW_ID = "git-tabs";
 export const BUTTON_ID = "git-log-button";
-export const BUTTON_WIDTH = 64;
+export const BUTTON_WIDTH = 68;
 // The VCS widget (branch, commits to pull and push, an operation in progress) sits left
 // of the Git button in the same row. A block's width is fixed in the layout, so the
 // widget gets one that holds a usual branch name and cuts longer ones short.
@@ -48,7 +58,8 @@ const fail = (error) => ({ ok: false, error });
 
 // Pure: returns { ok: true, layout } or { ok: false, error }, never touches its input.
 // It fails rather than guesses when `main` isn't shaped as expected: a Herdr update that
-// moves these nodes must be noticed, not papered over.
+// moves these nodes must be noticed, not papered over. Given its own output, it gives the
+// same layout back.
 // button: whether the Git button goes beside the tab bar. Without it the tab bar is left
 // (or put back) as Herdr has it.
 export function toMainGit(main, { button = true } = {}) {
@@ -65,14 +76,17 @@ export function toMainGit(main, { button = true } = {}) {
   if (!tabs) return fail("node `tabs` (the tab bar) is missing from `work`");
   if (tabs.type !== "block") return fail("node `tabs` is not a block");
 
-  // On our own output, work-body already sits inside the wrapper.
-  const oldWrap = work.children.find((c) => c.id === WRAP_ID);
-  const holder = oldWrap ?? work;
-  const body = (holder.children ?? []).find((c) => c.id === "work-body");
+  const body = work.children.find((c) => c.id === "work-body");
   if (!body) return fail("node `work-body` (the row under the tab bar) is missing from `work`");
 
-  const stack = find(body, "panel-body");
-  if (!stack) return fail("node `panel-body` (the side panel's stack) is missing from `work-body`");
+  // On our own output, the sheet already sits inside the wrapper.
+  const oldWrap = (body.children ?? []).find((c) => c.id === WRAP_ID);
+  const sheet = ((oldWrap ?? body).children ?? []).find((c) => c.id === "sheet");
+  if (!sheet) return fail(`node \`sheet\` (the card that holds the work area and the side panel) is missing from \`work-body\`; it came with Herdr ${HERDR_SINCE}, so update Herdr to ${HERDR_SINCE} or later and run this again`);
+  if (sheet.type !== "row" || !Array.isArray(sheet.children)) return fail("node `sheet` is not a row");
+
+  const stack = find(sheet, "panel-body");
+  if (!stack) return fail("node `panel-body` (the side panel's stack) is missing from `sheet`");
   if (stack.type !== "stack" || !Array.isArray(stack.children)) return fail("node `panel-body` is not a stack");
   const changes = stack.children.find((c) => c.id === "changes");
   if (!changes) return fail("node `changes` (what the Changes button opens) is missing from `panel-body`");
@@ -82,24 +96,30 @@ export function toMainGit(main, { button = true } = {}) {
   if (files.type !== "block") return fail("node `files` is not a block");
 
   // The tab bar's Changes and Files buttons open the nodes by id, so the ids stay and
-  // the mod changes.
-  changes.content = { mod: MOD, props: { view: "commit" } };
-  files.content = { mod: MOD, props: { view: "files" } };
+  // the mod changes. A panel is bare (no frame of its own, the sheet's surface around it)
+  // exactly when `main` has Herdr's own panel there bare.
+  const bare = (node) => (node.content?.props?.bare === true ? { bare: true } : {});
+  changes.content = { mod: MOD, props: { view: "commit", ...bare(changes) } };
+  files.content = { mod: MOD, props: { view: "files", ...bare(files) } };
 
+  // The Git panel is a card like the sheet: its background and its corners, which cut its
+  // bare children. The `options` that patch the sheet (Pane gaps) leave it as it is.
+  const look = {};
+  for (const key of ["background", "corners"]) if (sheet[key] !== undefined) look[key] = structuredClone(sheet[key]);
   const log = {
-    id: LOG_ID, type: "stack", hidden: true, size: { px: LOG_HEIGHT }, min: 120, max: 900,
-    // work-body pads its own bottom; these line the panel up with the cards above it.
-    padding: [0, 8],
+    id: LOG_ID, type: "stack", hidden: true, size: { px: LOG_HEIGHT }, min: 120, max: 900, ...look,
     header: { content: { mod: MOD, props: { view: "panel-tabs" } }, height: TAB_LINE_HEIGHT },
     active: LOG_CHILD_ID,
     children: [
-      { id: LOG_CHILD_ID, type: "block", content: { mod: MOD, props: { view: "log" } } },
+      { id: LOG_CHILD_ID, type: "block", content: { mod: MOD, props: { view: "log", bare: true } } },
       // panel: a layout block, not the space tab the console otherwise is (focus-repo.js isTabScreen).
-      { id: CONSOLE_CHILD_ID, type: "block", content: { mod: MOD, props: { view: "console", panel: true } } },
+      { id: CONSOLE_CHILD_ID, type: "block", content: { mod: MOD, props: { view: "console", panel: true, bare: true } } },
     ],
   };
-  const wrap = { id: WRAP_ID, type: "column", children: [body, log] };
-  work.children[work.children.indexOf(oldWrap ?? body)] = wrap;
+  const wrap = { id: WRAP_ID, type: "column", gap: WRAP_GAP, children: [sheet, log] };
+  body.children[body.children.indexOf(oldWrap ?? sheet)] = wrap;
+  // The picture Settings shows is of Herdr's main, which has no Git panel.
+  delete layout.preview;
 
   // The row is as tall as the tab bar was; inside it the tab bar takes the width left
   // over, so its own size (a height) goes to the row. No boundary to drag between them.

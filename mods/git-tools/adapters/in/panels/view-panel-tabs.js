@@ -1,6 +1,7 @@
-// Git panel tab line: the header of the Git panel stack in the git-tools layout (layout.mjs).
-// "Git", a tab for the Log panel and one for the Git console with the one in front
-// underlined, and Hide at the right. A tab brings its screen to the front (git-panel.js
+// Git panel tab line: the header of the Git panel stack in the git-tools layout (layout.mjs),
+// drawn at the top inside the panel's card with a line under it that parts it from the
+// screen below. "Git", a tab for the Log panel and one for the Git console with the one in
+// front underlined, and Hide at the right. A tab brings its screen to the front (git-panel.js
 // pickSteps: layout.select, and the show of a child hidden itself);
 // Hide hides the whole panel, as the Git button does. It reads layout() on every draw, so
 // the underline follows the stack whoever changed it (a tab, Show Git Log, View in Console).
@@ -31,7 +32,7 @@ export default class PanelTabs {
         .on_click(() => { if (!on) for (const s of pickSteps(layout(), it.view) ?? []) run(s.name, s.args); })
         .child(this.t(LABEL[it.view]));
     };
-    return h_flex().id("panel-tabs").size_full().min_w(0).px(4).items_center().text_size(12.5).text_color(t.foreground)
+    return h_flex().id("panel-tabs").size_full().min_w(0).px(4).items_center().border_b(1).border_color(t.border).text_size(12.5).text_color(t.foreground)
       .child(div().h_full().pl(6).pr(4).flex().items_center().font_semibold().child("Git"))
       .children(line.tabs.map(tab))
       .child(spacer())

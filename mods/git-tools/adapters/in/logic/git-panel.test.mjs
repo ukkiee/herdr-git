@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { gitPanel, logInFront, showSteps, pickSteps, panelTabs, consoleEndFor, PANEL_ID } from "./git-panel.js";
 
 const block = (id, view, extra = {}) => ({ id, type: "block", content: { mod: "git-tools", props: { view, ...extra } } });
-// The layout's work area with `git` under it, as layout() gives it (hidden: false has no key).
-const tree = (git) => ({ id: "root", type: "row", children: [{ id: "work", type: "column", children: [{ id: "git-work", type: "column", children: [{ id: "work-body", type: "row", children: [] }, git] }] }] });
+// The layout's sheet with `git` under it, as layout() gives it (hidden: false has no key).
+const tree = (git) => ({ id: "root", type: "row", children: [{ id: "work", type: "column", children: [{ id: "work-body", type: "row", children: [{ id: "git-work", type: "column", children: [{ id: "sheet", type: "row", children: [] }, git] }] }] }] });
 const stack = (extra = {}) => ({
   id: PANEL_ID, type: "stack", size: { px: 320 },
   header: { content: { mod: "git-tools", props: { view: "panel-tabs" } }, height: 28 },

@@ -55,7 +55,9 @@ import { makeClock } from "./adapters/out/clock.js";
 import { oneTimer } from "./adapters/in/logic/later.js";
 import { recordGit } from "./adapters/out/app-files.js";
 import Console from "./adapters/in/tabs/view-console.js";
-import CompareFiles, { FileDiff, FileView } from "./adapters/in/tabs/view-compare-files.js";
+import CompareFiles, { FileDiff } from "./adapters/in/tabs/view-compare-files.js";
+import FileTab from "./adapters/in/tabs/view-file.js";
+import FilePopup from "./adapters/in/dialogs/view-file-popup.js";
 import CompareBranches from "./adapters/in/tabs/view-compare-branches.js";
 import Conflicts from "./adapters/in/dialogs/view-conflicts.js";
 import Reset from "./adapters/in/dialogs/view-reset.js";
@@ -114,7 +116,8 @@ export const VIEWS = {
   "console": Console, // Git console: the Git panel's Console tab (props.panel), else a space tab (ui.js showConsole)
   "compare-files": CompareFiles, // working tree, local and version compare tabs (space-tabs.js)
   "compare-diff": FileDiff, // one file between two revisions: opens as "diff" does
-  "compare-file": FileView, // one file read only: tab.new { mod, props }
+  "compare-file": FileTab, // File tab: one file, to edit as on disk or read only as a commit has it: tab.new or pane.split { mod, props }
+  "file-popup": FilePopup, // File popup: a file the Files panel opened, read only (ui.js openFilePopup)
   "compare-branches": CompareBranches, // branch compare tab (space-tabs.js)
   "conflicts": Conflicts, // Conflicts dialog (view-conflicts.js openConflicts)
   "reset": Reset, // Git Reset dialog (view-reset.js openReset)

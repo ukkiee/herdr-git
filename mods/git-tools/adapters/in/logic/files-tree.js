@@ -5,7 +5,9 @@
 //   rankSearch(files, query, { limit }) → { items: [{ path, name, dir }], limited }
 //   visibleRows(entries, open, failed) → [{ path, name, folder, depth, open, loading? }]
 //   keepPressed(read, now, open) → Map of folder path → readFolder's result
-//   moveKey(rows, current, key) → { current, expand, collapse, preview }
+//   moveKey(rows, current, key) → { current, expand, collapse, open }
+//   pressOf(row, press) → "toggle" | "popup" | "beside" | null
+//   rowMenu({ folder, diff, beside, reveal }) → [{ key, value, rule? }]
 //
 // Paths are from the tree's root and use "/".
 
@@ -176,16 +178,16 @@ export function pressFailure(failure, closed) {
 // moveKey: what a key does in the tree or the search results.
 //   rows: visibleRows' rows, or rankSearch's items (rows without `folder` are files).
 //   current: the chosen row's path, or null. key: "up" | "down" | "left" | "right" | "enter".
-//   → { current, expand, collapse, preview }: the row to choose next, and the folder to
-//   open, the folder to close or the file to preview (null when none). Up and down stop
-//   at the ends. Right opens a closed folder, or goes to an open one's first child. Left
-//   closes an open folder, or goes to the parent folder; a row at the root stays. Enter
-//   opens or closes a folder and previews a file. With no chosen row (or one no longer
+//   → { current, expand, collapse, open }: the row to choose next, and the folder to
+//   unfold, the folder to fold or the file to open in a File popup (null when none). Up and
+//   down stop at the ends. Right unfolds a folded folder, or goes to an unfolded one's first
+//   child. Left folds an unfolded folder, or goes to the parent folder; a row at the root
+//   stays. Enter folds or unfolds a folder and opens a file. With no chosen row (or one no longer
 //   shown) an arrow chooses the first row; another key changes nothing. "Reading" rows
 //   (visibleRows) are passed over as if not there.
 export function moveKey(shown, current, key) {
   const rows = shown.filter((r) => !r.loading);
-  const result = (path, more = {}) => ({ current: path, expand: null, collapse: null, preview: null, ...more });
+  const result = (path, more = {}) => ({ current: path, expand: null, collapse: null, open: null, ...more });
   const at = rows.findIndex((r) => r.path === current);
   const arrow = key === "up" || key === "down" || key === "left" || key === "right";
   if (at < 0) return result(arrow && rows.length ? rows[0].path : null);
@@ -204,8 +206,43 @@ export function moveKey(shown, current, key) {
     return result(parent && rows.some((r) => r.path === parent) ? parent : row.path);
   }
   if (key === "enter") {
-    if (!row.folder) return result(row.path, { preview: row.path });
+    if (!row.folder) return result(row.path, { open: row.path });
     return result(row.path, row.open ? { collapse: row.path } : { expand: row.path });
   }
   return result(row.path);
+}
+
+// pressOf: what a press on a tree row or a search result does.
+//   row: visibleRows' row or rankSearch's item (no `folder`: a file). press: the click's
+//   { click_count, modifiers }.
+//   → "toggle" (a folder folds or unfolds, cmd held or not), "popup" (a file opens in a File
+//   popup), "beside" (a file with cmd held opens editable beside the focused pane), or null:
+//   a "reading" row, or a file's second press of a double-click, which the popup the first
+//   press opened is there to take (it neither opens a second popup nor closes the first).
+export function pressOf(row, press) {
+  if (!row || row.loading) return null;
+  if (row.folder) return "toggle";
+  if ((press?.click_count ?? 1) > 1) return null;
+  return press?.modifiers?.platform ? "beside" : "popup";
+}
+
+// rowMenu: the items of a tree row's or a search result's menu, in order.
+//   folder: the row is a folder. diff: the file has a git mark Show Diff can show.
+//   beside: a pane has the focus to open beside (diff-popup.js anchorPane). reveal: Finder
+//   can show the file (a macOS window, a space on this computer).
+//   → [{ key, value, rule? }]: key the label's message key, value what a pick returns, rule
+//   a line above the item. A file: Open Beside (only with a pane to open beside, as a popup
+//   shows Keep Beside), Open in New Tab, Show Diff; then, for any row, Copy Path, Copy
+//   Relative Path and Reveal in Finder.
+export function rowMenu({ folder = false, diff = false, beside = false, reveal = false } = {}) {
+  const items = [];
+  if (!folder) {
+    if (beside) items.push({ key: "files.openBeside", value: "beside" });
+    items.push({ key: "files.openInNewTab", value: "tab" });
+    if (diff) items.push({ key: "files.showDiff", value: "diff" });
+  }
+  items.push({ key: "files.copyPath", value: "path", rule: true });
+  items.push({ key: "files.copyRelativePath", value: "relative" });
+  if (reveal) items.push({ key: "files.revealInFinder", value: "reveal" });
+  return items;
 }

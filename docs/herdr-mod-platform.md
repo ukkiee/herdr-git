@@ -53,6 +53,10 @@
 - 여러 줄 입력: `TextareaState` + `Textarea`. [코드]
 - 커스텀 페인팅: `PathBuilder` + `window.paint_path`. `fill()`은 내장 사용 예가 있고 `stroke()`는 [타입만]. `canvas` 요소는 없다.
 - `Editor`는 구문 강조·줄 번호·읽기 전용이 되지만 줄 배경·데코레이션 옵션이 없다. 색칠한 diff는 행을 직접 그려야 하고 구문 강조를 잃는다. [관측: `EditorState` 옵션]
+- **`EditorState`는 받은 글을 그대로 돌려준다.** `value()`는 `set_value`나 `new({ value })`로 준 글의 `\r\n`, 홀로 선 `\r`, 마지막 줄 끝(있든 없든), 맨 앞 BOM, NUL, U+2028을 바꾸지 않았다. 읽기 전용 상태에서도 `set_value`는 된다. [실험: herdr-app 0.1.20, `herdr-app check`] [문서: 읽기 전용의 `set_value`] 사람이 `\r\n` 글에서 Enter를 누를 때 무엇이 들어가는지는 [미확인](`check`로는 입력을 낼 수 없다).
+- **`set_selected_range`는 UTF-16 자리를 받고, 글 밖이면 던진다.** `{ start: 길이, end: 길이 }`(글 끝)와 빈 글의 0은 된다. 길이를 넘으면 `token range is outside the document or empty`로 던진다. `\r\n`의 가운데 자리는 `\r` 앞으로 당겨졌다. [실험: herdr-app 0.1.20, `herdr-app check`] 편집기를 스크롤하는 API는 없다(`EditorState`에 스크롤 메서드가 없다). [문서] 커서를 옮기고 `focus()`하면 그 줄이 보이게 스크롤되는지는 [미확인: 화면].
+- `on("change")`가 사람의 입력에 온다. `set_value`에도 오는지는 [미확인]. [문서]
+- 클릭(`on_click`)과 누름(`on_mouse_down`) 사건은 `click_count`(두 번 누름의 두 번째는 2)와 `modifiers.platform`(macOS의 Cmd, 다른 OS의 Ctrl)을 싣는다. 키 사건의 `keystroke`는 모든 OS에서 플랫폼 키를 `cmd`로 쓴다(`"cmd-s"`). [문서] `on_key_down`은 그 요소나 그 안의 무엇이 키보드를 쥔 동안 오므로, 편집기를 감싼 요소가 `cmd-s`를 받는다. [문서] 편집기가 그 키를 먼저 쓰고 멈추는지는 [미확인: 화면]. 팝업의 `on_mouse_down_out`에서 `stop_propagation`하면 Herdr의 "바깥 클릭 닫기"가 막히는지는 [미확인: 화면].
 - **나란히 둔 텍스트 요소는 경계마다 오른쪽으로 밀린다.** 고정폭 글꼴의 한 줄을 색이 다른 `div` 텍스트 여러 개로 나눠 `h_flex`에 이어 붙이면, 요소 경계마다 약 0.65 px(논리 px, 0.62~0.70)씩 오른쪽으로 밀렸다. 같은 글자를 텍스트 하나로 그린 줄과 견주어 조각 6개 줄은 끝에서 4~4.5 px, 49개 줄은 32 px, 64개 줄은 35 px(5칸쯤)였고, 같은 색이 이어지는 구간에서는 늘지 않았다. 같은 줄을 색마다 텍스트 하나로 만들어(다른 색 글자는 공백) `absolute`로 같은 자리에 겹치면 0 px였다. [실험: herdr-app 0.1.18, macOS, zoom 1] 요소마다 너비가 픽셀 단위로 올림되는 것으로 보이나 소스로 확인하지 않았다. [미확인] 한 텍스트 안에서 글자 범위마다 색을 주는 API는 없다(`TextView`의 `highlight_range`는 Markdown의 배경만). [문서] 그래서 Diff tab은 색마다 텍스트 하나를 겹쳐 그린다(design.md).
 - `Checkbox`, `h_resizable`/`v_resizable`, `Popover`, `Select`는 [타입만].
 - UI 아이콘 세트가 없다. Lucide 스타일 SVG(`viewBox 0 0 24 24`, `stroke="currentColor"`, `stroke-width="1.5"`)를 mod 폴더에 직접 둔다. [코드]
@@ -65,6 +69,8 @@
 
 ## `herdr` API
 
+- **탭이나 pane이 닫히는 것을 묻거나 막는 API가 없다.** 화면의 `close(cx)`는 닫힌 뒤 정리할 시간(250 ms 안)일 뿐 닫기를 되돌리지 못하고, 닫기 전에 오는 사건도 없다. [문서] 그래서 저장 안 된 편집은 탭과 함께 사라진다.
+- `writeTextFile(path, text, expected)`는 이 컴퓨터에만 쓴다(`on`이 없다). `readTextFile`은 `{ on }`으로 다른 머신의 파일도 읽는다. [문서] 다른 머신에 쓰려면 `hc file write --on <machine> <path>`가 stdin으로 받은 글을 그 파일로 쓴다(없는 폴더는 만든다). [문서: hc 0.1.23 `--help`] 권한이 444인 파일도 그대로 덮어쓰고 권한은 444로 남았다. [실험: hc 0.1.23, macOS, 이 컴퓨터의 파일] 그래서 File tab은 `hc`에 넘기기 전에 그곳에서 쓸 수 있는지 본다.
 - `exec(command, args?, { cwd?, on?, timeout? })`: stdin·스트리밍·env 옵션이 없다. 출력 8 MiB, timeout 기본 30초·최대 10분. `on`으로 원격 머신에서 실행. [문서] 따라서 자격 증명·GPG 프롬프트를 받을 수 없고, 환경 변수는 `env VAR=… git …`로 넘긴다.
 - **없는 폴더를 `cwd`로 준 `exec`는 프로그램을 시작하지 못하고, 거절하는 글은 폴더가 아니라 프로그램을 댄다:**
   `git`이면 `` `herdr.exec`: cannot run git: No such file or directory (os error 2)``, `env`면 `cannot run env: …`.

@@ -15,7 +15,7 @@ import { iconShape, iconDraw } from "../logic/ui-icons.js";
 import { menuWidth, dialogFills, dialogRoom, MENU_CHECK, MENU_GAP } from "../logic/ui-size.js";
 import { skeletonRows, skeletonCount, skeletonFills, skeletonSize, checkSize, HEIGHT as SKELETON_HEIGHT } from "../logic/skeleton.js";
 import { whereFocused, layoutLoading, noteOpened, registerTab, paneRename, ownPaneRename } from "../logic/focus-repo.js";
-import { anchorPane, popupOverlay } from "../logic/diff-popup.js";
+import { anchorPane, popupOverlay, besideSplit } from "../logic/diff-popup.js";
 import { logInFront as logInFrontOf, showSteps } from "../logic/git-panel.js";
 import { watchSettled as watchFolderSettled } from "../../out/folder-watch.js";
 import { spawnOrUndo } from "../logic/later.js";
@@ -611,12 +611,34 @@ function notePanes(before, props) {
   return added;
 }
 
-// openDiffPopup(view, props): the Diff popup (diff-popup.js) of the Diff tab's screen `view`
-// ("diff" or "compare-diff") with `props`, over the window, in the language openDialog
-// gives a dialog. Its anchor is the pane that has the focus now: by the time Keep Beside is
-// pressed the focus may be elsewhere.
-export function openDiffPopup(view, props) {
-  return openOverlay(popupOverlay(view, props, { anchor: anchorPane({ focused: focused(), panes: panes() }), lang: openingLang(props.lang) }));
+// openDiffPopup(view, props, { anchor }): the Diff popup (diff-popup.js) of the Diff tab's
+// screen `view` ("diff" or "compare-diff") with `props`, over the window, in the language
+// openDialog gives a dialog. Its anchor is the pane that has the focus now (by the time Keep
+// Beside is pressed the focus may be elsewhere), or `anchor` when given: a File popup's
+// Show Diff hands on its own.
+export function openDiffPopup(view, props, { anchor } = {}) {
+  return openOverlay(popupOverlay(view, props, { anchor: anchor === undefined ? focusedPane() : anchor, lang: openingLang(props.lang) }));
+}
+
+const focusedPane = () => anchorPane({ focused: focused(), panes: panes() });
+
+// canOpenBeside() → whether openBeside has a pane to open beside now.
+export const canOpenBeside = () => Boolean(focusedPane());
+
+// openFilePopup(props): the File popup (view-file-popup.js) of { root, on, path, diff }, over
+// the window, as openDiffPopup opens a Diff popup.
+export const openFilePopup = (props) => openDiffPopup("file-popup", props);
+
+// openBeside(view, props, name) → whether it opened: the screen `view` with `props` in a pane
+// right of the pane that has the focus, named `name`, where a popup's Keep Beside puts it
+// (diff-popup.js besideSplit), with no popup first. False when no pane has the focus (the
+// focus is on a layout block's terminal, or nowhere). Throws when Herdr refuses the split.
+export function openBeside(view, props, name) {
+  const all = panes();
+  const split = besideSplit({ ...props, view, anchor: anchorPane({ focused: focused(), panes: all }) }, all);
+  if (!split) return false;
+  splitPane(split, name);
+  return true;
 }
 
 const MENU_ROW = 28, MENU_PAD = 5, MENU_RULE = 9;

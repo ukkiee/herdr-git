@@ -1,6 +1,6 @@
 // Which folder the Log and Commit panels follow: the focused terminal's, or, when the
-// focus is on a tab this mod opened (Update Info, a Diff, a comparison) or on a Diff pane
-// Keep Beside split off (diff-popup.js), the repository it was opened on. No `herdr`
+// focus is on a tab this mod opened (Update Info, a Diff, a file, a comparison) or on a pane
+// Keep Beside split off a popup (diff-popup.js), the folder it was opened on. No `herdr`
 // import: node tests it (focus-repo.test.mjs).
 //
 // Herdr tells a mod which pane has the focus but not a mod pane's props, so the tabs and
@@ -18,7 +18,7 @@
 // The same two ways name such a pane (paneRename, ownPaneRename): a mod pane with no name
 // shows the mod's id in its header.
 
-import { diffName } from "./diff-popup.js";
+import { fileName } from "./diff-popup.js";
 import { MOD, SHIPPED } from "../../out/mod-name.js";
 
 const str = (v) => (typeof v === "string" && v ? v : null);
@@ -76,7 +76,7 @@ export function paneRename(added = [], name) {
 // ownPaneRename(props, pane, panes, tabs) → the pane.rename a tab's or pane's screen runs on
 // its own pane once it has found it (registerTab, from ui.js claimTab), or null. It covers
 // a pane newTab or splitPane didn't name: panes() right after tab.new or pane.split may
-// not list it yet, or Herdr refused the name then. A Diff kept beside (props.beside) goes by its file's name, any other by
+// not list it yet, or Herdr refused the name then. A Diff or a file kept beside (props.beside) goes by its file's name, any other by
 // its tab's name when someone named the tab (tab.new { name } does; an unnamed tab's name
 // is its position). Only for a pane `panes` lists, and only while it has no name: a name
 // it has, the opener's or one someone gave it, stays.
@@ -86,7 +86,7 @@ export function ownPaneRename(props, pane, panes = [], tabs = []) {
   const info = panes.find((p) => p.pane === pane);
   if (!info || str(info.name)) return null;
   const tab = tabs.find((t) => t?.id === info.tab);
-  return paneRename([pane], str(props?.beside) ? diffName(props) : tab?.named ? tab.name : null);
+  return paneRename([pane], str(props?.beside) ? fileName(props) : tab?.named ? tab.name : null);
 }
 
 // An entry: { root, on } for a tab of a repository, { root: null, on: null } for a tab of
@@ -142,7 +142,7 @@ const TAB_ONLY = new Set(["console", "icon-sheet"]);
 const tabRoot = (p) => str(p?.root) ?? str(p?.folder);
 
 // isTabScreen(props) → whether a copy with these props is a tab's screen (or a pane's, as a
-// tab's screen split beside a terminal): no dialog, menu or Diff popup (props.overlay), no
+// tab's screen split beside a terminal): no dialog, menu or popup (props.overlay), no
 // layout block (props.panel), and either of a repository (a root or a chosen folder) or a
 // tab-only screen. The other layout blocks (the panels) have none of these. A block taken
 // for a tab would look for its pane on every draw, and could record a lone git-tools pane

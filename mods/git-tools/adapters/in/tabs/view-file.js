@@ -46,6 +46,9 @@ const FRESH = 10000;
 // goes up to the line asked for, and the editor, scrolling up only as far as it must, shows
 // that line at its top. A frame has been drawn by then.
 const AIM = 50;
+// px: the narrowest the conflict band's words go beside its buttons before taking a line of
+// their own.
+const WRAP_AT = 200;
 // What file-write.js needs of Herdr.
 const HOST = { exec, readTextFile, writeTextFile, appHome };
 
@@ -384,17 +387,21 @@ export default class FileTab {
     const c = this.doc?.conflict;
     if (!c) return null;
     const gone = c.disk === null;
-    return h_flex().id("file-tab-conflict").w_full().flex_none().gap(8).px(10).py(5).items_center().border_b(1).border_color(t.border).bg(t.raised).text_size(12.5)
-      .child(div().flex_1().min_w(0).text_color(t.ansi3).child(this.t(gone ? "files.edit.deleted" : "files.edit.changed")))
-      .child(button("file-tab-overwrite", this.t(gone ? "files.edit.saveAgain" : "files.edit.overwrite"), t, { busy: this.saving, onClick: (_e, cx) => { this.save(cx, overwriteOf); cx.notify(); } }))
-      .when(!gone, (el) => el.child(button("file-tab-reload", this.t("files.edit.reload"), t, { disabled: this.saving, onClick: (_e, cx) => { this.reloadDisk(); cx.notify(); } })));
+    // The words take a line of their own once the pane is too narrow for them beside the
+    // buttons (WRAP_AT), and the buttons wrap under each other: every line shows.
+    return h_flex().id("file-tab-conflict").w_full().flex_none().flex_wrap().gap(8).px(10).py(5).items_center().border_b(1).border_color(t.border).bg(t.raised).text_size(12.5)
+      .child(div().flex_grow(1).flex_shrink(1).flex_basis(WRAP_AT).min_w(0).text_color(t.ansi3).child(this.t(gone ? "files.edit.deleted" : "files.edit.changed")))
+      .child(h_flex().flex_none().max_w_full().flex_wrap().gap(8)
+        .child(button("file-tab-overwrite", this.t(gone ? "files.edit.saveAgain" : "files.edit.overwrite"), t, { busy: this.saving, onClick: (_e, cx) => { this.save(cx, overwriteOf); cx.notify(); } }))
+        .when(!gone, (el) => el.child(button("file-tab-reload", this.t("files.edit.reload"), t, { disabled: this.saving, onClick: (_e, cx) => { this.reloadDisk(); cx.notify(); } }))));
   }
 
   failureStrip(t) {
     const f = this.doc?.failure;
     if (!f) return null;
     const said = [this.t(`files.edit.failure.${f.reason}`), f.detail].filter(Boolean).join("\n");
-    return errorStrip("file-tab-failure", said, t, (_e, cx) => { if (this.doc) this.doc = { ...this.doc, failure: null }; cx.notify(); });
+    // As tall as its words: one sentence and the system's reason, no git output to scroll.
+    return errorStrip("file-tab-failure", said, t, (_e, cx) => { if (this.doc) this.doc = { ...this.doc, failure: null }; cx.notify(); }, { fit: true });
   }
 
   render(cx) {

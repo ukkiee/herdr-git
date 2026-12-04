@@ -1013,9 +1013,11 @@ export function showConsole(tr) {
 // made before git ran or the Files panel's own error would open it on older, unrelated
 // lines. said: a prepared failure, or a string (the screen's own words, a read's failure),
 // which has no link; scrollText draws either.
-export function errorStrip(id, said, t, onDismiss) {
-  return h_flex().id(id).w_full().flex_none().max_h(120).gap(8).px(10).py(6).items_start().border_t(1).border_color(t.border).bg(t.raised)
-    .child(div().flex_1().min_w(0).child(scrollText(`${id}-text`, said, t, { maxHeight: 108 })))
+//   fit: as tall as its words, however narrow (for words known to be short): no height cap
+//   and nothing to scroll. Without it the words scroll past 108px (git's output can be long).
+export function errorStrip(id, said, t, onDismiss, { fit = false } = {}) {
+  return h_flex().id(id).w_full().flex_none().when(!fit, (el) => el.max_h(120)).gap(8).px(10).py(6).items_start().border_t(1).border_color(t.border).bg(t.raised)
+    .child(div().flex_1().min_w(0).child(fit ? div().w_full().min_w(0).text_size(12).text_color(t.ansi1).child(drawn(said)) : scrollText(`${id}-text`, said, t, { maxHeight: 108 })))
     .when(said?.inConsole === true, (el) => el.child(div().id(`${id}-console`).flex_none().text_size(12).text_color(t.accent).cursor_pointer().hover((s) => s.underline())
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); showConsole(); })

@@ -253,7 +253,8 @@ a Diff kept beside is), `background`:
 - A conflict, a band under the header (`raised`, 12.5px, the words in `ansi3`): `The file
   changed on disk. Overwrite it with your edits, or reload it from disk and drop them.`
   with `Overwrite` and `Reload from Disk`, or `The file was deleted on disk. Your edits
-  are kept.` with `Save Again`.
+  are kept.` with `Save Again`. The words wrap; in a pane too narrow for 200px of them
+  beside the buttons they take a line of their own, and the buttons wrap under each other.
 - The file in an editor at 12px in the terminal font, with line numbers and the syntax
   colors of the lines (keywords `ansi5`, strings `ansi2`, comments `dim`, functions
   `ansi4`, types `ansi3`, numbers `ansi1`, constants `ansi6`); read only for a file it
@@ -263,7 +264,8 @@ a Diff kept beside is), `background`:
   no permission to write this file. Your edits are kept.` (or `the file there can't be
   read`, `over 1 MiB`, `this machine's files can't be saved`, `the machine is out of
   reach`, or `Not saved. Your edits are kept.` with the system's words under it), closed
-  with its `x`.
+  with its `x`. As tall as its words however narrow the pane (no 120px cap, nothing to
+  scroll).
 - States: those of the File popup.
 
 ### Git button
@@ -5021,6 +5023,7 @@ with `\r\n` line ends)
      within about 2 s. In a file of 200 lines, scroll to line 100 and click there: a line
      added at the top, one changed at line 150 and Reload from Disk each leave the same text
      under the cursor and the same lines in view; Cmd+Z then brings back what was shown.
+     In a pane about 160px wide the conflict band and a failed save's strip show every line.
 290. With edits, delete the file from a terminal: `The file was deleted on disk. Your edits
      are kept.`; Save Again makes it with the edits. Without edits it shows `Deleted on
      disk`; an edit then shows `Deleted on disk` and `● Unsaved` both, and Save makes it

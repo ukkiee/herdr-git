@@ -1409,16 +1409,19 @@ layout is told the same as a peek, so the screens hold then too.
     far as the last row in view and 60 rows below it, and as far as the lowest commit
     picked, in whole batches of 1,000. The rows past that go; scrolling down reads them
     again as next batches. A list scrolled through 10,000 commits and looked at from its
-    top reads 1,000 again. When the person scrolls or picks further down while that read
-    runs, it reads on that far before it lands, so the rows in view stay. Commits added on top
-    push the rest down: when a commit picked or a row in view (the one drawn in part at the
-    bottom too) is not in the answer, it reads one batch more at a time, on from where git
-    stopped, until it is, as far as the commits git gave the list plus the new ones git gave
-    in the first answer (merges No Merges leaves out count in both; set by the first answer,
-    not raised by scrolling while it reads), or git's end (a commit gone from history, or one
-    past which the answer already holds a commit that was below it, is not looked for). A read again of
-    several batches still records where each batch ends, so a later one from the top reads
-    one batch again. Another branch limit, filter or graph option reads the first 1,000 alone.
+    top reads 1,000 again. Each try is one git log from the top, with the branch limit,
+    filter and graph options the read began with (one changed meanwhile applies from the
+    next read), and at most three tries are made. When the person scrolls or picks further
+    down while git answers, it reads once more that far before it lands, so the rows in
+    view stay. Commits added on top push the rest down: when a commit picked or a row in
+    view (the one in part at the bottom too when the height leaves part of a row; not the
+    one hidden below rows that fit exactly) is not in the answer though its old place was
+    within it, it reads once more as far as the list was read, in whole batches of 1,000;
+    one still not in that answer is no longer picked or shown. A commit past which the
+    answer already holds a commit that was below it is taken as gone from history and not
+    looked for. A read again of several batches still records where each batch ends, so a
+    later one from the top reads one batch again. Another branch limit, filter or graph
+    option reads the first 1,000 alone.
   - The first look at a repository, a branch or a filter is read twice at once: without
     tags (no tag labels, no commits that only a tag reaches), which shows as soon as it
     answers, and in full, which replaces it when it lands (a preview that answers

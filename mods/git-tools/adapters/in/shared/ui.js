@@ -1171,6 +1171,14 @@ export class WindowedList {
   // at the bottom (the box clips it).
   shown(count) { return Math.max(0, Math.min(count - this.top, this.fit + 1)); }
 
+  // Rows in view from top: the whole ones that fit, and the one drawn in part below them
+  // when the height leaves part of a row (shown draws it either way, clipped to nothing
+  // when the rows fit exactly).
+  visible(count) {
+    const part = this.height > this.fit * this.rowHeight ? 1 : 0;
+    return Math.max(0, Math.min(count - this.top, this.fit + part));
+  }
+
   // True when the last rows are in view: time to read the next batch.
   nearEnd(count, margin = 50) { return this.top + this.fit + margin >= count; }
 

@@ -27,6 +27,8 @@ import { exec, theme } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { repoRoot } from "../../../core/app/git-root.js";
 import { readTurns } from "../logic/read-turns.js";
+import { shownOf, sameShown } from "../logic/commit-shown.js";
+import { includedCache } from "../logic/commit-included.js";
 import { oneTimer, dwell, peekHold, each } from "../logic/later.js";
 import { moveRecent } from "../logic/recent.js";
 import { readStatus } from "../../../core/app/git-status.js";
@@ -53,6 +55,11 @@ const GROUPS = [{ id: "changes" }, { id: "unversioned" }, { id: "last" }];
 const CLOSED = () => ({ changes: false, conflicts: false, unversioned: true, last: false });
 const COLLAPSED = () => ({ changes: new Set(), conflicts: new Set(), unversioned: new Set(), last: new Set() });
 const POLL = 10000;
+// A working tree that keeps changing (a dev server's cache, a log, npm install) is read once
+// per WATCH_GAP while it does, not on every change (folder-watch.js gap): the same 1 s as
+// the second look after a change, so a change shows at most 1 s later than without it, and
+// a status read of a large tree, hundreds of ms, never runs back to back.
+const WATCH_GAP = 1000;
 const FIRST_LOOK = 6000; // ms after the panel starts: a first read still unanswered then is made again once
 // How many folders besides the one shown the panel keeps the last view of (see remember).
 const SEEN = 8;
@@ -147,6 +154,8 @@ export default class CommitView {
     this.closed = CLOSED();
     this.collapsed = COLLAPSED();
     this.rows = []; this.checks = new Map();
+    // included(), check and isLocked, worked out once per change of what they read.
+    this.including = includedCache();
     this.selected = null; this.at = -1;
     this.busy = null; this.held = null; // ui.js takeWrite
     this.progress = {}; // the progress strip's measured width (ui.js progressBar)
@@ -161,6 +170,7 @@ export default class CommitView {
     this.stay = dwell(); // a folder moved to is read once it has stayed DWELL ms (refresh)
     this.peek = peekHold(peeking, (cx) => this.refresh(cx)); // a read under a peek waits for it to close (holdRead)
     this.watching = null; // the watches of the shown root: { root, stops } (watch)
+    this.drawn = null; // what the last frame drew, for a read to compare (render)
     this.list = new WindowedList("commit-files");
     this.handle = cx.focus_handle();
     this.form = new CommitForm();
@@ -203,9 +213,7 @@ export default class CommitView {
 
   // included() →[{ path, status }]: the files checked for the next commit, both groups,
   // the operation's staged files with them.
-  included() {
-    return [...this.changes, ...this.unversioned].filter((file) => this.picked.has(file.path) || this.locked.has(file.path));
-  }
+  included() { return this.including.included(this); }
 
   // operation() → readOperation's result for the shown repository ({ kind, conflicts, … }),
   // or null when not read.
@@ -392,7 +400,8 @@ export default class CommitView {
         if ((newest || used) && !held) this.read = true;
         // The read that waited, refused, still leaves this one drawn: the next change or POLL reads.
         if (newest && this.again) each(() => this.refresh(cx));
-        cx.notify();
+        // A read that found what is drawn already asks for no redraw (commit-shown.js).
+        if (!sameShown(this.drawn, shownOf(this))) cx.notify();
       }
     });
   }
@@ -489,7 +498,7 @@ export default class CommitView {
     const live = () => this.watching === mine;
     // Watched again by the next read: the root and its git folder go together.
     const failed = () => { if (live()) this.unwatch(); };
-    mine.stops.push(watchSettled(mine.root, { live, wake: (cx) => this.refresh(cx), failed }, cx));
+    mine.stops.push(watchSettled(mine.root, { live, gap: WATCH_GAP, wake: (cx) => this.refresh(cx), failed }, cx));
     // A task the host refuses costs the watches only, not what refresh reads right after
     // (the Stash tab): like a folder that can't be watched.
     try {
@@ -528,15 +537,14 @@ export default class CommitView {
   check(r) {
     let state = this.checks.get(r.id);
     if (!state) {
-      const on = this.locked.size ? new Set([...this.picked, ...this.locked]) : this.picked;
-      state = checkState(r.paths, on);
+      state = checkState(r.paths, this.including.on(this));
       this.checks.set(r.id, state);
     }
     return state;
   }
 
   // A row whose every file the operation staged: its checkbox stays checked and off.
-  isLocked(r) { return this.locked.size > 0 && r.paths.length > 0 && r.paths.every((path) => this.locked.has(path)); }
+  isLocked(r) { return this.including.isLocked(this, r); }
 
   current() { return this.rows[this.at] ?? null; }
 
@@ -799,6 +807,8 @@ export default class CommitView {
     else if (this.waiting && !this.readBlocked()) {
       this.moving.after(cx, 0, (cx) => { if (this.waiting && !this.readBlocked()) this.refresh(cx); });
     }
+    // What this frame draws, for the next read to compare (refresh).
+    this.drawn = shownOf(this);
     const t = theme(), shown = logPanelShown(), r = this.current();
     const writing = this.repo ? this.writeBlock() : null;
     if (this.stashTab.showing()) return this.stashTab.render(cx, t);

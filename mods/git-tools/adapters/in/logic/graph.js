@@ -11,7 +11,9 @@ import { shortenMiddle } from "../../../core/app/git-log.js";
 //     lane: the column of the commit's dot (0 is leftmost). color: a color number, to be
 //     taken modulo the palette; a lane keeps its color from row to row.
 //     cols: how many columns this row uses.
-//     lines: [{ from, to, color }]: what the row draws, top edge to bottom edge.
+//     lines: [{ from, to, color }]: what the row draws, top edge to bottom edge. The
+//       lines from a lane come first, in lane order, then the ones from the dot (linesIn
+//       relies on that order).
 //       from: a lane at the row's top edge, or null: the line starts at the dot.
 //       to: a lane at the row's bottom edge, or null: the line ends at the dot.
 //       So { from: 2, to: 2 } passes through, { from: 1, to: null } runs into the dot
@@ -218,24 +220,40 @@ export function graphWindow({ widest, listWidth, others = 0, left }) {
   return { room, left: Math.max(0, Math.min(left, max)), max };
 }
 
-// indexSegments(segments) → { list, reach }
-//   A row's lines ({ x1, x2, … }) sorted by their left end, with the widest line's span.
-//   Made once per row when the commits arrive, so segmentsIn hands over only what is in
-//   view: a row with hundreds of lanes costs what its visible part costs.
-export function indexSegments(segments) {
-  const list = segments.map((s) => ({ s, lo: Math.min(s.x1, s.x2), hi: Math.max(s.x1, s.x2) })).sort((a, b) => a.lo - b.lo);
+// lineReach(row, x) → px: the most one of a layoutGraph row's lines spans sideways, x(lane)
+//   being a lane's px. Worked out once per row, for linesIn.
+export function lineReach({ lines, lane }, x) {
   let reach = 0;
-  for (const e of list) reach = Math.max(reach, e.hi - e.lo);
-  return { list, reach };
+  for (const l of lines) reach = Math.max(reach, Math.abs(x(l.from ?? lane) - x(l.to ?? lane)));
+  return reach;
 }
 
-// segmentsIn(index, from, to) → the lines that touch the px range from..to.
-// A line starting more than `reach` left of `from` can't get there; the scan stops at the
-// first line starting right of `to`.
-export function segmentsIn({ list, reach }, from, to) {
+// linesIn(row, from, to, { x, reach, hide }) → the indexes of a layoutGraph row's lines that
+//   touch the px range from..to, in the order they are drawn: by their left end, then as
+//   listed. x(lane): a lane's px. reach: lineReach's answer. hide: line indexes left out,
+//   ascending (longEdges' hide). A line from a lane can't get to from..to when its lane is
+//   more than `reach` outside it, and layoutGraph lists those lines in lane order: so a
+//   row with hundreds of lanes costs what its part in view costs.
+export function linesIn({ lines, lane }, from, to, { x, reach, hide = [] }) {
+  const ends = (l) => { const a = x(l.from ?? lane), b = x(l.to ?? lane); return a < b ? [a, b] : [b, a]; };
+  const found = [];
+  const take = (i) => {
+    const [lo, hi] = ends(lines[i]);
+    if (lo <= to && hi >= from && !sortedHas(hide, i)) found.push({ i, lo });
+  };
+  let lo = 0, hi = lines.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1, f = lines[mid].from; if (f !== null && x(f) < from - reach) lo = mid + 1; else hi = mid; }
+  let i = lo;
+  for (; i < lines.length && lines[i].from !== null; i++) { if (x(lines[i].from) > to + reach) break; take(i); }
+  // The lines from the dot, after the others: a commit's parents, a few at most.
+  let dot = lines.length;
+  while (dot > i && lines[dot - 1].from === null) dot--;
+  for (let k = dot; k < lines.length; k++) take(k);
+  return found.sort((a, b) => a.lo - b.lo || a.i - b.i).map((f) => f.i);
+}
+
+function sortedHas(list, value) {
   let lo = 0, hi = list.length;
-  while (lo < hi) { const mid = (lo + hi) >> 1; if (list[mid].lo < from - reach) lo = mid + 1; else hi = mid; }
-  const out = [];
-  for (let i = lo; i < list.length && list[i].lo <= to; i++) if (list[i].hi >= from) out.push(list[i].s);
-  return out;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (list[mid] < value) lo = mid + 1; else hi = mid; }
+  return lo < list.length && list[lo] === value;
 }

@@ -104,7 +104,8 @@ const local = (...list) => list.map((name) => ({ name }));
     local: orderBranches(local("aaa", "feature", "main", "topic"), { scope: "local", current: "feature", prefs }),
     remote: orderBranches(local("origin/topic", "origin/main", "up/x", "up/master"), { scope: "remote", current: "feature", prefs }),
   };
-  const rows = popupRows({ heads, op: null, handled: () => false }, (k) => k);
+  const list = popupRows({ heads, op: null, handled: () => false }, (k) => k);
+  const rows = Array.from({ length: list.length }, (_, i) => list.row(i));
   assert.deepEqual(rows.filter((r) => r.kind !== "group").map((r) => (r.kind === "folder" ? `[${r.label}]` : r.name)),
     ["feature", "main", "topic", "aaa", "[origin]", "origin/main", "origin/topic", "[up]", "up/master", "up/x"]);
 }

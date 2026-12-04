@@ -1101,6 +1101,9 @@ export class WindowedList {
     this.id = id;
     this.rowHeight = rowHeight;
     this.top = 0; // index of the first row drawn
+    // Times scrollTo moved the list: wheel, thumb, reveal and scrollBy all go through it.
+    // Setting top directly does not count. An owner compares it to tell a scroll since.
+    this.moves = 0;
     this.fit = 1; // whole rows that fit
     this.height = 0;
     this.wheel = 0;
@@ -1113,6 +1116,7 @@ export class WindowedList {
     const next = Math.max(0, Math.min(Math.round(top), this.limit(count)));
     const moved = next !== this.top;
     this.top = next;
+    if (moved) this.moves++;
     return moved;
   }
 

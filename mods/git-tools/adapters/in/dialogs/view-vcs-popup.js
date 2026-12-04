@@ -24,7 +24,7 @@ import { v_flex, h_flex, InputState, Input, Popup } from "gpui-base";
 import { exec, theme, openOverlay, closeOverlay } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { repoRoot } from "../../../core/app/git-root.js";
-import { readHeads, popupRows, popupStep, popupTarget, rowAgain } from "../../../core/app/git-heads.js";
+import { readHeads, popupRows, popupStep, popupTarget } from "../../../core/app/git-heads.js";
 import { handOver, takeOver } from "../logic/hand-over.js";
 import { readFavorites } from "../../../core/app/git-branch.js";
 import { isFavorite, orderBranches, refOf } from "../../../core/domain/branch-order.js";
@@ -135,7 +135,8 @@ export const POPUP_WIDTH = WIDTH;
 // read it (readOperation's), or null: its rows stand from the start, so the rows under
 // them don't move down once the popup's own read answers. kept: { heads, prefs }, what the
 // opener last read of the branches, or null: the list shows at once and the popup's own read
-// replaces it.
+// replaces it. The widget's heads come without tags (tags: null): the Tags group, last and
+// folded, appears once that read answers, and a search finds no tag before then.
 export function openVcsPopup(bus, { root, on = null, lang, at, side, op = null, kept = null } = {}) {
   const key = newKey("vcs-popup");
   const answer = bus.wait(key);
@@ -164,6 +165,15 @@ const ABORT = {
   merge: ["ops.abortMerge", "vcs.abortMergeAsk"], rebase: ["ops.abortRebase", "vcs.abortRebaseAsk"],
   "cherry-pick": ["ops.abortCherryPick", "vcs.abortCherryPickAsk"], revert: ["ops.abortRevert", "vcs.abortRevertAsk"],
 };
+
+// Enter with the keyboard on no row: the first action or branch.
+function firstPick(rows) {
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows.row(i);
+    if (r.kind === "action" || r.kind === "branch") return r;
+  }
+  return undefined;
+}
 
 export default class VcsPopup {
   init(p, cx) {
@@ -228,6 +238,7 @@ export default class VcsPopup {
   }
 
   reload(cx) {
+    if (this.closed) return;
     const repo = this.repo;
     if (!repo) { this.read = true; return; }
     this.loading = true;
@@ -236,8 +247,10 @@ export default class VcsPopup {
       const [heads, op, prefs] = top.ok
         ? await Promise.all([readHeads(repo.git, top.root), readOperation(repo.git, top.root), readFavorites(repo.git, top.root)])
         : [{ ok: false, err: top.err }, null, null];
+      // Closed meanwhile: what the read brought is not kept (close).
+      if (this.closed) return;
       // The list may be showing already: the keyboard and an open branch menu stay on their rows.
-      const shown = this.rows(), on = shown[this.at], menuOn = this.sub ? shown[this.sub.row] : null;
+      const shown = this.rows(), on = shown.row(this.at), menuOn = this.sub ? shown.row(this.sub.row) : null;
       this.loading = false;
       this.read = true;
       this.fresh = true;
@@ -246,15 +259,16 @@ export default class VcsPopup {
       this.op = op?.ok ? op : null;
       this.err = heads.ok ? null : readFailure(this.t, heads);
       const rows = this.rows();
-      this.at = rowAgain(rows, on);
-      if (this.sub) this.sub.row = rowAgain(rows, menuOn);
+      this.at = rows.again(on);
+      if (this.sub) this.sub.row = rows.again(menuOn);
       cx.notify();
     });
   }
 
-  // Worked out once per answer, search text, fold and language, not in every render: an
-  // open Tags group in a big repository is tens of thousands of rows, more than a render
-  // has time for. What changes them works them out at once (it isn't render).
+  // Worked out once per answer, search text, fold and language, not in every render: a
+  // search in a big repository goes through tens of thousands of tag names, more than a
+  // render has time for. What changes them works them out at once (it isn't render).
+  // popupRows' answer: { length, row(i), again(was) }, a tag's row made when drawn.
   rows() {
     const query = this.input.value(), m = this.made;
     if (m && m.heads === this.heads && m.op === this.op && m.query === query && m.folded === this.foldTurn && m.t === this.t) return m.rows;
@@ -271,7 +285,15 @@ export default class VcsPopup {
     closeOverlay(this.overlay);
   }
 
-  close() { if (!this.answered) answerMenu(this.bus, this.key, null); }
+  // A closed popup's husk stays for good, and letGo empties only one level of it (let-go.js),
+  // which leaves the branches in made.heads: a big repository's tags are megabytes, and the
+  // popup opens and closes often. They go here, and a read still running keeps nothing (reload).
+  close() {
+    if (!this.answered) answerMenu(this.bus, this.key, null);
+    this.closed = true;
+    this.heads = null;
+    this.made = null;
+  }
 
   activate(r, cx, i = this.at) {
     if (!r) return;
@@ -422,14 +444,15 @@ export default class VcsPopup {
     // a skeleton.
     const rows = this.rows(), n = rows.length;
     // A reload or a fold moved the rows: a menu open on a row that is now another closes.
-    if (this.sub && (rows[this.sub.row]?.kind !== "branch" || rows[this.sub.row].name !== this.sub.rowName)) this.sub = null;
+    const subRow = this.sub ? rows.row(this.sub.row) : null;
+    if (this.sub && (subRow?.kind !== "branch" || subRow.name !== this.sub.rowName)) this.sub = null;
     const body = !this.read ? v_flex().size_full().min_h(0).overflow_hidden()
-      .children(rows.map((r, i) => this.rowFor(r, i, t)))
+      .children(Array.from({ length: n }, (_, i) => this.rowFor(rows.row(i), i, t)))
       .when(n > 0, (el) => el.child(this.rowFor({ kind: "rule" }, n, t)))
       .child(div().flex_1().min_h(0).w_full().child(skeleton(t, SKELETON, this.listSize ??= skeletonSize("vcs-popup-wait"))))
       : this.err ? notice(this.err, t)
         : !n ? notice(this.t("vcs.nothing"), t)
-          : this.list.render(n, (i) => this.rowFor(rows[i], i, t), t);
+          : this.list.render(n, (i) => this.rowFor(rows.row(i), i, t), t);
     const shutSub = () => { this.sub = null; this.keysTo(); };
     return v_flex().id("vcs-popup").w_full().h(HEIGHT).p(PAD).bg(t.popover).text_size(12.8)
       .track_focus(this.handle)
@@ -447,10 +470,11 @@ export default class VcsPopup {
           cx.notify();
           return;
         }
-        if (e.key === "right" && rows[this.at]?.kind === "branch") this.activate(rows[this.at], cx);
+        const on = rows.row(this.at);
+        if (e.key === "right" && on?.kind === "branch") this.activate(on, cx);
         else if (e.key === "down") this.move(1, rows);
         else if (e.key === "up") this.move(-1, rows);
-        else if (e.key === "enter") this.activate(rows[this.at] ?? rows.find((r) => r.kind === "action" || r.kind === "branch"), cx);
+        else if (e.key === "enter") this.activate(on ?? firstPick(rows), cx);
         else if (e.key === "escape") closeOverlay(this.overlay);
         else return;
         cx.stop_propagation();

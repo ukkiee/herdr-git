@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import * as iconTheme from "./icon-theme.js";
 import { fileIcon, fileIconPath, folderIcon, makeIconTheme, darkColor } from "./icon-theme.js";
 import { FILE_RULES, FOLDER_RULES, DARK_FILE_ICONS, CLOSED_ONLY_FOLDER_ICONS } from "./icon-theme-data.js";
 
@@ -217,9 +218,10 @@ const O = (name) => `mods/git-tools/icons/theme/foldersOpen/${name}.svg`;
   }
 }
 
-// 10,000 different names, first time and again: well inside a frame once remembered.
+// 10,000 different names, first time and again: well inside a frame once remembered (a memo
+// that holds them all, so the second pass is all remembered).
 {
-  const theme = makeIconTheme();
+  const theme = makeIconTheme({ memoMax: 10000 });
   const exts = ["ts", "js", "md", "json", "txt", "png", "yml", "rs", "py", "unknownext"];
   const names = Array.from({ length: 10000 }, (_, i) => `src/dir${i % 50}/file-${i}.${i % 7 === 0 ? "test." : ""}${exts[i % exts.length]}`);
   let t = performance.now();
@@ -429,6 +431,52 @@ const DIRS = ["", "src/", "test/", "tests/unit/", "src/locales/", ".github/workf
   for (const [color, dark] of Object.entries(cases)) assert.equal(darkColor(color), dark, color);
   for (const color of ["transparent", "hsl(0, 0%, 50%)", "", undefined, "#12"]) assert.equal(darkColor(color), null, String(color));
 }
+
+// The memo keeps a bounded number of paths and names, the least recently looked up going
+// first: the module's memo lives as long as the mod and sees every path any screen draws.
+// A rule evaluation (stats.evaluations) tells a lookup the memo answered from one it didn't.
+{
+  const theme = makeIconTheme({ memoMax: 3 });
+  const asked = (look) => { const before = theme.stats.evaluations; look(); return theme.stats.evaluations - before; };
+  for (const p of ["a/one.ts", "a/two.md", "a/three.json"]) assert.equal(asked(() => theme.fileIcon(p)), 1, p);
+  assert.equal(asked(() => theme.fileIcon("a/one.ts")), 0, "a path in the memo is answered from it");
+  // A fourth path drops the least recently looked up: two.md, one.ts was just looked up.
+  assert.equal(asked(() => theme.fileIcon("a/four.yml")), 1);
+  assert.equal(asked(() => theme.fileIcon("a/one.ts")), 0, "the one looked up last stays");
+  assert.equal(asked(() => theme.fileIcon("a/two.md")), 1, "the least recently looked up went");
+  // Folder names the same way.
+  for (const n of ["src", "docs", "test"]) theme.folderIcon(n);
+  assert.equal(asked(() => theme.folderIcon("lib")), 1);
+  assert.equal(asked(() => theme.folderIcon("src")), 1, "the least recently looked up folder went");
+  assert.equal(asked(() => theme.folderIcon("lib")), 0);
+}
+
+// A path looked up again after it left the memo gets the same icon as on its first lookup.
+{
+  const tiny = makeIconTheme({ memoMax: 1 }), whole = makeIconTheme({ memoMax: 100000 });
+  const paths = ["src/app/a.ts", "test/a.ts", "package.json", ".vscode/mine.json", "data/config", "x.unknownext"];
+  const folders = ["src", "node_modules", "whatever-folder"];
+  for (let round = 0; round < 2; round++) {
+    for (const p of paths) assert.equal(tiny.fileIcon(p), whole.fileIcon(p), p);
+    for (const p of paths) assert.equal(tiny.fileIcon(p, { dark: true }), whole.fileIcon(p, { dark: true }), p);
+    for (const n of folders) assert.equal(tiny.folderIcon(n, { open: true }), whole.folderIcon(n, { open: true }), n);
+  }
+}
+
+// The default bound holds too: past ICON_MEMO_MAX other paths the first one is evaluated again.
+{
+  const max = iconTheme.ICON_MEMO_MAX;
+  assert.ok(Number.isInteger(max) && max >= 500 && max <= 10000, `ICON_MEMO_MAX is a few redraws' rows and far under 10,000 paths: ${max}`);
+  const theme = makeIconTheme();
+  theme.fileIcon("first/path.ts");
+  for (let i = 0; i < max; i++) theme.fileIcon(`other/file-${i}.ts`);
+  const before = theme.stats.evaluations;
+  theme.fileIcon("first/path.ts");
+  assert.equal(theme.stats.evaluations - before, 1, "the first path left the memo");
+}
+
+// A memo bound that is no positive whole number is refused before anything is looked up.
+for (const memoMax of [0, -1, 1.5, NaN, "10", null]) assert.throws(() => makeIconTheme({ memoMax }), RangeError, String(memoMax));
 
 console.log("ok");
 

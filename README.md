@@ -132,9 +132,12 @@ git update-ref -d refs/git-tools/deleted-branches
 - **Files panel** (Files button)
   - The focused pane's folder as a tree. Names are colored by their git status, with a
     dot beside folders with changes inside.
-  - A search box finds files by part of their path. Press a file for a read-only preview.
-  - Right-click a row for Copy Path and Copy Relative Path, plus Show Diff on a changed
-    file and Reveal in Finder on macOS for a space on this computer.
+  - A search box finds files by part of their path. Press a file to open it in a **File
+    popup**; Cmd-click it (Ctrl-click on Windows and Linux) to open it beside the focused
+    pane, to edit (a **File tab**).
+  - Right-click a row for Open Beside, Open in New Tab, Copy Path and Copy Relative Path,
+    plus Show Diff on a changed file and Reveal in Finder on macOS for a space on this
+    computer.
 - **Git panel** (under the work area; the Git button beside Changes, `cmd-shift-g`): a
   **Log** tab and a **Console** tab, and Hide. The tab behind keeps its place, and while Console
   is in front the Log tab stops its checks, as when the panel is hidden.
@@ -173,7 +176,7 @@ git update-ref -d refs/git-tools/deleted-branches
 - **Diff popup**: opens a file's diff over the window. Double-click a file, or press Enter
   or Show Diff on it, in the Commit panel, Commit details, the Stash tab or a compare,
   History or Update Info tab; in the Files panel, press Show Diff in a row's menu or the
-  preview's header.
+  File popup's header.
   - **Keep Beside** (only when a pane had the focus as the popup opened) moves it to a
     pane right of that pane, **Open in New Tab** to a Diff tab; ×, Esc or a click outside
     closes it.
@@ -185,6 +188,20 @@ git update-ref -d refs/git-tools/deleted-branches
     Rebasing Commits dialogs, Show Diff in a New Tab in Commit details, Show Diff in New
     Tab in the Stash tab, and Show Changes to Parents on a merge commit (a tab per
     parent).
+- **File popup**: a file from the Files panel over the window, read only, with line
+  numbers and syntax colors. It follows the file and its git status as they change.
+  - Show Diff (a changed file; it comes and goes with the change) opens its Diff popup instead; **Keep Beside** and **Open in
+    New Tab** move it to a File tab, at the line you were looking at; ×, Esc or a click
+    outside closes it.
+- **File tab**: the file to edit, in a tab or a pane beside. Edit Source in Commit details
+  opens one too; Open Repository Version opens a commit's file read only.
+  - Saved only with `cmd-s` (`ctrl-s` on Windows and Linux) or Save. The header says when
+    there are unsaved edits, and when the file on disk was deleted or can't be read.
+  - When the file changed on disk since you started editing, saving writes nothing and
+    asks: Overwrite, or Reload from Disk and drop your edits. Without edits a change on
+    disk just loads, with the cursor and the view where they were (Cmd+Z takes it back).
+  - A save keeps the file's line ends (`\r\n` or `\n`). A deleted file, or one you can't
+    write, keeps your edits and says why.
 
 ### User filter
 
@@ -315,6 +332,10 @@ the system language, restart Herdr. git's own messages are shown as git writes t
     space runs (`mkdir -p`, `mktemp`, `printf`, `cp -p`, `mv`, `rm`); saving a merge
     result also reads it with `cat` there.
   - Apply Patch with a `~` path in a space on another machine runs `printenv HOME` there.
+  - Saving a File tab runs `sh` where the space runs (`test`, to stop at a file you
+    can't write or read). In a space on another machine it then runs, on your own
+    computer, `sh` with `hc file write --on` taking the text on its input and `rm` for
+    the copy it read.
 - **Network**: nothing goes out but these.
   - `git fetch` when you press Fetch, Pull, Update Project, Update or Checkout and
     Update, or save a remote with Fetch from the remote on.
@@ -382,9 +403,13 @@ the system language, restart Herdr. git's own messages are shown as git writes t
   - In the same folder it briefly keeps a `git-tools-result.*` file while a merge result
     is saved or a patch from the clipboard is applied (for a space on another machine, in
     that machine's temporary folder instead).
+  - In the same folder a File tab saving to another machine keeps a copy of the text in
+    `remote-saves/` (readable by you alone) until `hc` has written it; one left behind
+    (a crash, a tab closed before `hc` started) goes at a later save after 10 minutes.
   - It writes to the clipboard only for Copy Revision Number, Copy Path, Copy Relative
     Path and Create Patch to the clipboard, and reads it only for Apply Patch from
     Clipboard.
+- **Your files**: a File tab writes its file only when you save it.
 
 ## Known limits
 
@@ -430,10 +455,24 @@ the system language, restart Herdr. git's own messages are shown as git writes t
 - **The Merge Revisions dialog's middle pane is drawn**, not an editor with colored
   lines: to type in the result, switch to Edit Result Directly (a plain editor without
   colors) and switch back.
-- **The Files preview's syntax colors** come from the Herdr editor's syntax set. Formats
+- **The File tab's syntax colors** come from the Herdr editor's syntax set. Formats
   it lacks (TypeScript, TOML, Terraform, Kotlin, Swift and others) borrow the closest
   syntax, so keywords only that language has stay uncolored; formats with no close
   syntax (Vim script, Nix, Pug, Stylus, AsciiDoc, CSV and others) show without colors.
+  The File popup colors lines as a diff does, with the same gaps.
+- **Closing a File tab drops its unsaved edits without asking**, and so do closing its
+  pane, switching the layout and quitting Herdr: Herdr gives a mod no way to stop a tab
+  from closing. A save to another machine already handed to `hc` still finishes; a tab
+  closed in the moment before that writes nothing.
+- **On another machine, a file you can't read shows as deleted**: Herdr reads it as no
+  file. Saving over it is refused.
+- **A save replaces the file with a new one** holding the same permissions: a hard link to
+  it then keeps the old text, and the file's owner and extended attributes aren't kept.
+- **Some files open read only in a File tab**: one with characters that aren't UTF-8 (or
+  that holds U+FFFD), one over 400,000 characters, and one in a space on another machine
+  when the window is on Windows or that machine has no `sh` (Windows). A file over 1 MiB
+  doesn't open. The File popup shows at most 20,000 lines.
+- **Text selection in the File popup**: none; Keep Beside or Open in New Tab to copy.
 - **The Files panel's search and tree**: the search reads its list again at most every
   10 s while you search, so a file made meanwhile shows within about 20 s. Inside or
   outside a repository it searches the first 20,000 files, and submodules aren't in the
@@ -489,8 +528,9 @@ the system language, restart Herdr. git's own messages are shown as git writes t
 
 ### Platforms and languages
 
-- **In a space on another machine nothing watches the files**: a working file's diff
-  reads again every 10 seconds while it is on screen.
+- **In a space on another machine nothing watches the files**: a working file's diff,
+  a File popup and a File tab read again every 10 seconds while on screen. A file changed
+  there in the moment between a File tab's check and its write is overwritten.
 - **The Git button is on macOS only.** On Windows and Linux, show the Git panel with
   `cmd-shift-g` or the Commit panel's Git Log button; the VCS widget is at the left end of
   its toolbar.

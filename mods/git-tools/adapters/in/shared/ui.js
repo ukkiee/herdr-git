@@ -15,7 +15,7 @@ import { iconShape, iconDraw } from "../logic/ui-icons.js";
 import { menuWidth, dialogFills, dialogRoom, MENU_CHECK, MENU_GAP } from "../logic/ui-size.js";
 import { skeletonRows, skeletonCount, skeletonFills, skeletonSize, checkSize, HEIGHT as SKELETON_HEIGHT } from "../logic/skeleton.js";
 import { whereFocused, layoutLoading, peekOpen, noteOpened, registerTab, paneRename, ownPaneRename } from "../logic/focus-repo.js";
-import { anchorPane, popupOverlay } from "../logic/diff-popup.js";
+import { anchorPane, popupOverlay, besideSplit } from "../logic/diff-popup.js";
 import { logInFront as logInFrontOf, showSteps } from "../logic/git-panel.js";
 import { watchSettled as watchFolderSettled } from "../../out/folder-watch.js";
 import { spawnOrUndo } from "../logic/later.js";
@@ -234,6 +234,16 @@ export const subscribe = (logPanel = false) => makeCopy(slot, {
 export function broadcast(event) {
   post(event?.type === "changed" ? changesSlot : slot, event);
 }
+
+// ---- the File popup's close
+
+// The last File popup that closed, for the Files panel that opened it (view-files.js keeps its
+// popup's overlay id): { overlay, escaped, at }. A value of its own, not a bus event: a popup
+// closes for every file looked at, and the bus keeps only its last few events for every
+// screen. at: when it closed (Date.now()), since overlay ids may come again after a restart.
+const POPUP_CLOSED = sharedKey("file-popup-closed");
+export const tellPopupClosed = (overlay, escaped) => setShared(POPUP_CLOSED, { overlay, escaped: Boolean(escaped), at: Date.now() });
+export const popupClosed = () => shared(POPUP_CLOSED) ?? null;
 
 // ---- one git write at a time per repository
 
@@ -630,12 +640,34 @@ function notePanes(before, props) {
   return added;
 }
 
-// openDiffPopup(view, props): the Diff popup (diff-popup.js) of the Diff tab's screen `view`
-// ("diff" or "compare-diff") with `props`, over the window, in the language openDialog
-// gives a dialog. Its anchor is the pane that has the focus now: by the time Keep Beside is
-// pressed the focus may be elsewhere.
-export function openDiffPopup(view, props) {
-  return openOverlay(popupOverlay(view, props, { anchor: anchorPane({ focused: focused(), panes: panes() }), lang: openingLang(props.lang) }));
+// openDiffPopup(view, props, { anchor }): the Diff popup (diff-popup.js) of the Diff tab's
+// screen `view` ("diff" or "compare-diff") with `props`, over the window, in the language
+// openDialog gives a dialog. Its anchor is the pane that has the focus now (by the time Keep
+// Beside is pressed the focus may be elsewhere), or `anchor` when given: a File popup's
+// Show Diff hands on its own.
+export function openDiffPopup(view, props, { anchor } = {}) {
+  return openOverlay(popupOverlay(view, props, { anchor: anchor === undefined ? focusedPane() : anchor, lang: openingLang(props.lang) }));
+}
+
+const focusedPane = () => anchorPane({ focused: focused(), panes: panes() });
+
+// canOpenBeside() → whether openBeside has a pane to open beside now.
+export const canOpenBeside = () => Boolean(focusedPane());
+
+// openFilePopup(props): the File popup (view-file-popup.js) of { root, on, path, diff }, over
+// the window, as openDiffPopup opens a Diff popup.
+export const openFilePopup = (props) => openDiffPopup("file-popup", props);
+
+// openBeside(view, props, name) → whether it opened: the screen `view` with `props` in a pane
+// right of the pane that has the focus, named `name`, where a popup's Keep Beside puts it
+// (diff-popup.js besideSplit), with no popup first. False when no pane has the focus (the
+// focus is on a layout block's terminal, or nowhere). Throws when Herdr refuses the split.
+export function openBeside(view, props, name) {
+  const all = panes();
+  const split = besideSplit({ ...props, view, anchor: anchorPane({ focused: focused(), panes: all }) }, all);
+  if (!split) return false;
+  splitPane(split, name);
+  return true;
 }
 
 const MENU_ROW = 28, MENU_PAD = 5, MENU_RULE = 9;
@@ -1000,9 +1032,11 @@ export function showConsole(tr) {
 // made before git ran or the Files panel's own error would open it on older, unrelated
 // lines. said: a prepared failure, or a string (the screen's own words, a read's failure),
 // which has no link; scrollText draws either.
-export function errorStrip(id, said, t, onDismiss) {
-  return h_flex().id(id).w_full().flex_none().max_h(120).gap(8).px(10).py(6).items_start().border_t(1).border_color(t.border).bg(t.raised)
-    .child(div().flex_1().min_w(0).child(scrollText(`${id}-text`, said, t, { maxHeight: 108 })))
+//   fit: as tall as its words, however narrow (for words known to be short): no height cap
+//   and nothing to scroll. Without it the words scroll past 108px (git's output can be long).
+export function errorStrip(id, said, t, onDismiss, { fit = false } = {}) {
+  return h_flex().id(id).w_full().flex_none().when(!fit, (el) => el.max_h(120)).gap(8).px(10).py(6).items_start().border_t(1).border_color(t.border).bg(t.raised)
+    .child(div().flex_1().min_w(0).child(fit ? div().w_full().min_w(0).text_size(12).text_color(t.ansi1).child(drawn(said)) : scrollText(`${id}-text`, said, t, { maxHeight: 108 })))
     .when(said?.inConsole === true, (el) => el.child(div().id(`${id}-console`).flex_none().text_size(12).text_color(t.accent).cursor_pointer().hover((s) => s.underline())
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); showConsole(); })

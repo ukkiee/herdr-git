@@ -27,16 +27,18 @@ import { h_flex, v_flex } from "gpui-base";
 import { exec, theme, settings, panes } from "herdr";
 import { openTab, openDiffPopup, splitPane, close, watchSettled, notice, skeleton, skeletonSize, iconButton, errorStrip, spacer, fileGlyph, darkLook, WindowedList, notify, readFailure, shownOnce, reworded } from "../shared/ui.js";
 import { oneTimer, spawnOrUndo } from "../logic/later.js";
-import { popupExits } from "../logic/diff-popup.js";
+import { popupExits, strayPress } from "../logic/diff-popup.js";
 import { makeGit } from "../../out/git.js";
 import { readDiff, touchesDiff, MAX_ROWS, MAX_CHARS } from "../../../core/app/git-diff.js";
 import { rowColor } from "../logic/diff-colors.js";
-import { diffSyntax, paintJob, paintSome, KINDS, pieceStart, pieceKind, layers } from "../logic/diff-syntax.js";
+import { diffSyntax, paintJob, paintSome, KINDS, layers } from "../logic/diff-syntax.js";
+import { LINE, SIZE, CHAR, STEP, SCROLL_KEYS, SYNTAX, expandTabs, stacked, painted } from "../shared/code-rows.js";
 
-// openDiff({ root, on, path, commit?, status?, oldPath? }, { tab? })
+// openDiff({ root, on, path, commit?, status?, oldPath? }, { tab?, anchor? })
 //   Opens the file's diff in a Diff popup over the window, or with tab: true a Diff tab in
 //   the shown space, titled with the file's name (a dialog's: a popup over a dialog isn't
-//   known to work).
+//   known to work). anchor: the pane the popup's Keep Beside splits, when not the one that
+//   has the focus now (a File popup's Show Diff hands on its own).
 //   root: repository root. on: the machine git runs on (null: this computer).
 //   path: the file, relative to root.
 //   commit: omitted or null → the working file against HEAD;
@@ -46,10 +48,10 @@ import { diffSyntax, paintJob, paintSome, KINDS, pieceStart, pieceKind, layers }
 //   oldPath: for a file the commit renamed, the path it had before (git-show.js `from`):
 //           the diff is then against that file.
 //   A pane's or a tab's props are saved with it, so everything here is plain JSON.
-export function openDiff({ root, on = null, path, commit = null, status = null, oldPath = null }, { tab = false } = {}) {
+export function openDiff({ root, on = null, path, commit = null, status = null, oldPath = null }, { tab = false, anchor } = {}) {
   const props = { root, on, path, commit, status, oldPath };
   if (tab) openTab("diff", props, path.split("/").pop());
-  else openDiffPopup("diff", props);
+  else openDiffPopup("diff", props, { anchor });
 }
 
 // How often a working file's diff is read again without a watch saying so: a space on
@@ -58,53 +60,11 @@ const POLL = 10000;
 // ms: a first read still unanswered then is made again once.
 const FIRST_LOOK = 6000;
 
-const LINE = 20; // row height
-const SIZE = 12; // text size
-// The width of one character in a monospace font at SIZE, near enough for JetBrains Mono
-// and Geist Mono (0.6 em). Only the gutter width and sideways scrolling depend on it.
-const CHAR = SIZE * 0.6;
-const TAB = 4;
-const STEP = 8; // columns per sideways step
-
-// Tabs become spaces up to the next tab stop: a row is one text run and a raw tab
-// character has no width of its own there.
-function expandTabs(text) {
-  if (!text.includes("\t")) return text;
-  let out = "";
-  for (const ch of text) out += ch === "\t" ? " ".repeat(TAB - (out.length % TAB)) : ch;
-  return out;
-}
-
 // Added lines are blue and deleted lines red: red-green color blindness can't tell red and
 // green rows apart. Blue here means added only; file lists keep blue for modified. The rows
 // are deep shades of these hues (diff-colors.js), the signs and numbers the colors themselves.
 const ADD = "ansi4";
 const DEL = "ansi1";
-
-// The theme color of each kind of text, as the Files panel's preview colors code.
-const SYNTAX = { plain: "foreground", keyword: "ansi5", string: "ansi2", comment: "dim", function: "ansi4", type: "ansi3", number: "ansi1", constant: "ansi6" };
-
-// A colored line as one text per color (diff-syntax.js layers), drawn over each other from
-// the same place, so every column is where a one-color line has it. Pieces side by side
-// don't line up: a line of 60 pieces ends 4 to 5 columns right of where it should (each text
-// element's width seems to be rounded up to a whole pixel; not confirmed in the source).
-function stacked(parts, palette) {
-  return div().relative().flex_1().min_w(0).whitespace_nowrap().overflow_hidden()
-    .children(parts.map((p, n) => (n ? div().absolute().top_0().left_0() : div()).text_color(palette[p.kind]).child(p.text)));
-}
-
-// The colored pieces of a line that fall in the columns from..to, side by side, for a line
-// layers can't draw: each later piece is a little right of its column (stacked).
-function painted(text, colors, from, to, palette) {
-  const out = [];
-  for (let k = 0; k < colors.length; k++) {
-    const s = Math.max(pieceStart(colors[k]), from);
-    if (s >= to) break;
-    const e = Math.min(k + 1 < colors.length ? pieceStart(colors[k + 1]) : text.length, to);
-    if (e > s) out.push(div().flex_none().text_color(palette[pieceKind(colors[k])]).child(text.slice(s, e)));
-  }
-  return out;
-}
 
 // Two reads that gave the same lines: their colors are the same too.
 function sameRows(a, b) {
@@ -236,9 +196,9 @@ export default class DiffView {
     // once the first has moved the diff or closed the popup.
     const exits = () => (this.exits ??= popupExits({ props: this.opened, panes, split: splitPane, openTab, notify: (n) => notify(n, this.t), close: () => close(this.overlay), t: this.t }));
     return [
-      ...(this.anchor ? [iconButton("diff-beside", "beside", t, { title: this.t("dialogs.diff.keepBeside"), onClick: () => { exits().keepBeside(); } })] : []),
-      iconButton("diff-new-tab", "new-tab", t, { title: this.t("dialogs.diff.newTab"), onClick: () => { exits().toTab(); } }),
-      iconButton("diff-close", "x", t, { title: this.t("ui.close"), onClick: () => { exits().close(); } }),
+      ...(this.anchor ? [iconButton("diff-beside", "beside", t, { title: this.t("dialogs.diff.keepBeside"), onClick: (e) => { exits().keepBeside(e); } })] : []),
+      iconButton("diff-new-tab", "new-tab", t, { title: this.t("dialogs.diff.newTab"), onClick: (e) => { exits().toTab(e); } }),
+      iconButton("diff-close", "x", t, { title: this.t("ui.close"), onClick: (e) => { exits().close(e); } }),
     ];
   }
 
@@ -381,8 +341,11 @@ export default class DiffView {
     return v_flex().id("diff-tab").size_full().min_w(0).min_h(0).bg(t.background).text_color(t.foreground).text_size(13)
       .track_focus(this.handle)
       .on_mouse_down("left", () => this.handle.focus())
+      // In a popup, the second press of a double-click landing beside it is kept from closing
+      // it (diff-popup.js strayPress).
+      .when(Boolean(this.overlay), (el) => el.on_mouse_down_out((e, cx) => { if (strayPress(e)) cx.stop_propagation(); }))
       .on_key_down((e, cx) => {
-        const name = { up: "up", down: "down", pageup: "page-up", pagedown: "page-down", home: "top", end: "end", left: "left", right: "right", space: "page-down", "shift-space": "page-up" }[e.keystroke];
+        const name = SCROLL_KEYS[e.keystroke];
         if (!name) return;
         cx.stop_propagation();
         if (this.act(name)) cx.notify();

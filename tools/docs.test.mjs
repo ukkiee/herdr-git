@@ -144,9 +144,9 @@ const flat = (text) => text.replace(/\s+/g, " ").trim();
   const READERS = {
     "app-files.js": "`console.jsonl` and `settings.json`",
     "view-apply-patch.js": "Apply Patch's patch file",
-    "view-compare-files.js": "a compare Diff tab's working-tree side",
     "view-conflicts.js": "the Conflicts dialog's working-tree file",
-    "view-files.js": "the Files panel's preview",
+    "view-file-popup.js": "the File popup's file",
+    "view-file.js": "the File tab's file",
   };
   const readers = Object.entries(code)
     .filter(([, text]) => [...text.matchAll(/import\s*\{([^}]*)\}\s*from\s*"herdr"/g)].some((m) => /\breadTextFile\b/.test(m[1])))

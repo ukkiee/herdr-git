@@ -102,6 +102,8 @@ export default class LogBranches {
     this.picked = null; // key of the row whose click set host.branch
     this.rows = treeRows(null);
     this.stale = true; // rows must be worked out again (see current)
+    this.builds = 0; // how many times the rows were worked out (see restore)
+    this.held = null; // { top, shown, builds }: the scroll restore left short of (see restore)
     // What render leaves to a timer, each one at a time: a new filter input, the rows.
     this.relabeling = oneTimer(); this.building = oneTimer();
     this.list = new WindowedList("log-branch-rows");
@@ -151,7 +153,7 @@ export default class LogBranches {
     // (Expand All and Collapse All work then): another one starts unfolded.
     if (key !== this.key) {
       if (this.key != null) { this.collapsed = new Set(); this.foldFolders = false; }
-      this.key = key; this.data = null; this.read = false; this.picked = null; this.cursor = null; this.list.top = 0; this.stale = true;
+      this.key = key; this.data = null; this.read = false; this.picked = null; this.cursor = null; this.list.top = 0; this.stale = true; this.held = null;
     }
     const { tags, mine } = this.settings;
     cx.spawn(async (cx) => {
@@ -177,8 +179,11 @@ export default class LogBranches {
       if (this.failed && host.error === this.failed) host.fail(null, cx);
       this.failed = null;
       const before = this.picked ? this.refOf(this.picked) : null;
+      const held = this.held, back = held && held.builds === this.builds && this.list.top === held.shown;
+      this.held = null;
       this.took(r);
       this.build();
+      if (back) this.list.top = held.top;
       // Following a moved limit reads the list again: a refusal there still draws the tree.
       each(() => this.follow(before, cx));
       host.redraw(cx);
@@ -194,18 +199,21 @@ export default class LogBranches {
 
   // What the panel keeps of the tree when it leaves the folder (view-log.js remember): what
   // was read and the folding, not the rows (restore builds them again). null when there is
-  // nothing read to keep.
+  // nothing read to keep. The tags are not kept: a repository can have tens of thousands,
+  // megabytes of names in each folder kept, and the read that follows a return (DWELL,
+  // view-log.js refresh) brings them back.
   keep() {
     if (!this.read || !this.data || this.failed || !this.key) return null;
-    return { key: this.key, data: this.data, prefs: this.prefs, mine: this.mine, collapsed: new Set(this.collapsed), top: this.list.top };
+    const { tags: _tags, ...data } = this.data;
+    return { key: this.key, data, prefs: this.prefs, mine: this.mine, collapsed: new Set(this.collapsed), top: this.list.top };
   }
 
-  // Back on a folder: the tree as keep() left it. With the key the same, the reload that
-  // follows leaves it until its read lands. A read still on the way for the tree shown
-  // before is dropped, and its cursor and limited row go: view-log.js foundRepo can put a
-  // parent repository's tree over a submodule's, with branches of the same names. Folding
-  // pressed while no repository was shown (the folder's was looked for) stays over the
-  // folding kept.
+  // Back on a folder: the tree as keep() left it, its tags still to come. With the key the
+  // same, the reload that follows leaves it until its read lands, tags and all. A read
+  // still on the way for the tree shown before is dropped, and its cursor and limited row
+  // go: view-log.js foundRepo can put a parent repository's tree over a submodule's, with
+  // branches of the same names. Folding pressed while no repository was shown (the
+  // folder's was looked for) stays over the folding kept.
   restore(was) {
     if (!was) return;
     this.turn++;
@@ -214,10 +222,15 @@ export default class LogBranches {
     if (!this.foldedWaiting || this.key != null) { this.collapsed = new Set(was.collapsed); this.foldFolders = false; }
     this.foldedWaiting = false;
     this.key = was.key; this.prefs = was.prefs; this.mine = was.mine; this.cursor = null; this.picked = null;
-    this.took(was.data);
+    this.took({ ...was.data, tags: [] });
     this.read = true;
     this.build();
-    this.list.top = was.top;
+    // With Tags open, the tree shown without them may end above the row it was left
+    // scrolled to: the list stops at its end, and the read that brings the tags back takes
+    // the scroll on to where it was left (reload), unless the rows changed since.
+    const shown = Math.min(was.top, this.list.limit(this.rows.length));
+    this.list.top = shown;
+    this.held = shown < was.top ? { top: was.top, shown, builds: this.builds } : null;
   }
 
   // The limit this tree set on the Commit list follows what it was set on: HEAD moves
@@ -266,6 +279,7 @@ export default class LogBranches {
   // Branches shows only branches holding a commit of the person's (git-branch.js
   // readMyBranches); none at all while user.email isn't set.
   build() {
+    this.builds++;
     this.stale = false;
     this.builtLang = this.host.lang;
     this.rows = treeRows(this.data, {

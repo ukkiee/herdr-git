@@ -1478,4 +1478,60 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
   }
 }
 
+// The commit menus' facts are kept for the refs' present state only (facts-cache.js), since a
+// big repository's state is megabytes: a ref moved in a terminal (the poll) lets go of every
+// set read before, and a read ahead begun before the move keeps nothing when it ends after it.
+// Facts read at the present state still open the menu at once.
+{
+  const { factsKey } = await import("../logic/facts-cache.js");
+  const log = panel({ view: "log", folder: "/a" });
+  found(log, "/a");
+  let head = "1".repeat(40);
+  log.repo.git = { read: async (_root, args) => ({ ok: true, err: "", out: args[0] === "for-each-ref" ? `${head} refs/heads/main *\n` : `${head}\n` }) };
+  const tasks = [];
+  const runs = new Proxy({}, { get: (_t, k) => (k === "spawn" ? (fn) => { tasks.push(fn(runs)); } : cx[k]) });
+  log.stay = { moved() {}, hold: () => false, late: () => false };
+  log.reload = () => {}; log.shown = () => true; log.readBlocked = () => false;
+  log.note(runs);
+  await Promise.all(tasks.splice(0));
+  const first = log.refs, key = (hash) => factsKey(log.repo, [hash]);
+  const read = { ok: true, head, branch: "main", operation: null, commits: [] };
+  assert.ok(first, "the refs' state is read");
+  log.facts.put(key("a"), log.refs, read); // as the read ahead does (log-details.js warm)
+  assert.equal(log.facts.get(key("a"), log.refs), read, "read at the present state: the menu opens with it");
+  head = "2".repeat(40);
+  log.poll(runs);
+  await Promise.all(tasks.splice(0));
+  assert.notEqual(log.refs, first, "the poll takes the moved ref up");
+  assert.equal(log.facts.size(), 0, "a ref moved: no facts read at the older state stay");
+  log.facts.put(key("b"), first, read);
+  assert.equal(log.facts.size(), 0, "a read begun before the move, ending after it: dropped");
+  log.facts.put(key("b"), log.refs, read);
+  assert.equal(log.facts.get(key("b"), log.refs), read, "read at the moved state: kept");
+}
+
+// A closed Log panel holds no facts and no Branch tree rows: both live in closures, which
+// letGo can't empty (main.js close calls the screen's close, then letGo).
+{
+  const { letGo } = await import("../logic/let-go.js");
+  const { factsKey } = await import("../logic/facts-cache.js");
+  const log = panel({ view: "log", folder: "/a" });
+  found(log, "/a");
+  log.branches.reload(cx);
+  log.branches.took({ ok: true, head: { branch: "main" }, local: [{ name: "feature/new" }, { name: "main" }], remote: [{ name: "origin/feature/new" }], tags: [] });
+  log.branches.read = true;
+  log.branches.build();
+  assert.ok(log.branches.rows.length >= 3, "the tree has its rows");
+  log.repo.git = { read: async (_root, args) => ({ ok: true, err: "", out: args[0] === "for-each-ref" ? "1 refs/heads/main *\n" : "1\n" }) };
+  const tasks = [];
+  log.note(new Proxy({}, { get: (_t, k) => (k === "spawn" ? (fn) => { tasks.push(fn(cx)); } : cx[k]) }));
+  await Promise.all(tasks);
+  log.facts.put(factsKey(log.repo, ["a"]), log.refs, { ok: true, commits: [] });
+  assert.equal(log.facts.size(), 1);
+  log.close?.(cx);
+  letGo(log);
+  assert.equal(log.facts.size(), 0, "closed: no facts kept");
+  assert.ok(log.branches.rows.length === 0 && !log.branches.rows.row(0), "closed: no Branch tree rows");
+}
+
 console.log("log-wait: ok");

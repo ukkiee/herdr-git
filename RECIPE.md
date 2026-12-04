@@ -918,7 +918,9 @@ dialog's own (`openDialog` in its file).
   keyboard (opened with the mouse too), so ↑ ↓ Enter ← Esc work in the menu and Esc
   leaves the popup open; once it closes, typing goes to the search box again. ↓ and ↑
   skip lines and remote folders, and while searching the group heads too (a search
-  keeps every group open): ↓ after typing lands on the first match.
+  keeps every group open): ↓ after typing lands on the first match. Enter after typing,
+  before ↓ or ↑, takes the keyboard to the first match and opens it as Enter on that row
+  does (an action runs, a branch's or tag's menu opens beside it).
 - **Commit panel in progress**: above the tree a row `⚠ <operation>` with Continue (≫),
   Abort and, for a rebase or several picks, Skip Commit; a `Merge Conflicts` node with a
   `Resolve` link and the conflicted files in the conflict color; the files the operation
@@ -3975,7 +3977,7 @@ Each line is one check: do what it says, see what follows.
 **Offline**
 
 1. Run `bun layout.test.mjs` and `bun install.test.mjs` at the root, `bun <file>` for
-   every `*.test.mjs` in `mods/git-tools` (93 files), `bun tools/gen-icon-theme.test.mjs`
+   every `*.test.mjs` in `mods/git-tools` (94 files), `bun tools/gen-icon-theme.test.mjs`
    and `bun tools/docs.test.mjs`: each exits 0 and prints `ok` (`docs: pass` for the last; the
    icon theme's after `skip: …` unless `ICON_THEME_SOURCE` is set). `node layout.test.mjs`
    and `node install.test.mjs` pass too: the install runs on node.

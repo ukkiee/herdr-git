@@ -166,13 +166,15 @@ const ABORT = {
   "cherry-pick": ["ops.abortCherryPick", "vcs.abortCherryPickAsk"], revert: ["ops.abortRevert", "vcs.abortRevertAsk"],
 };
 
-// Enter with the keyboard on no row: the first action or branch.
+// Enter with the keyboard on no row: the first action or branch row's index, -1 for none.
+// The keyboard moves to that row before it opens: a branch's menu belongs to a row (sub.row),
+// and render closes a menu whose row isn't there.
 function firstPick(rows) {
   for (let i = 0; i < rows.length; i++) {
     const r = rows.row(i);
-    if (r.kind === "action" || r.kind === "branch") return r;
+    if (r.kind === "action" || r.kind === "branch") return i;
   }
-  return undefined;
+  return -1;
 }
 
 export default class VcsPopup {
@@ -474,7 +476,10 @@ export default class VcsPopup {
         if (e.key === "right" && on?.kind === "branch") this.activate(on, cx);
         else if (e.key === "down") this.move(1, rows);
         else if (e.key === "up") this.move(-1, rows);
-        else if (e.key === "enter") this.activate(on ?? firstPick(rows), cx);
+        else if (e.key === "enter") {
+          if (!on) this.at = firstPick(rows);
+          this.activate(rows.row(this.at), cx);
+        }
         else if (e.key === "escape") closeOverlay(this.overlay);
         else return;
         cx.stop_propagation();

@@ -19,8 +19,9 @@
 //   holdRead(cx, ask?)? → bool    true when the widget is not to read now: under a peek, or
 //                                 once it closed with reads put off; the host reads then,
 //                                 the widget included (later.js peekHold). ask: "widget"
-//                                 (default), or "widget-look" from firstLook, which the host
-//                                 answers with the widget's firstLook once the peek is over
+//                                 (default), or "widget-look" from firstLook: a host that
+//                                 times the widget's first look (the block) answers it with
+//                                 firstLook once the peek is over
 // and the host's copy serves the dialogs the widget opens with it as owner: New Branch,
 // Delete Branch (view-branch-new.js serveBranch) and Push (view-push.js servePush).
 //

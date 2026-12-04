@@ -197,7 +197,9 @@ const fakeCx = () => {
   const made = [], inner = [];
   const p = peekHold(() => open, (_cx, asks) => { made.push([...asks].sort()); inner.push(p.hold(cx, "again")); });
   assert.equal(PEEK_LOOK, 1000);
+  assert.equal(p.pending(), false, "nothing put off yet");
   assert.equal(p.hold(cx, "poll"), true, "under a peek: put off");
+  assert.equal(p.pending(), true, "put off");
   assert.equal(p.hold(cx, "refresh"), true);
   assert.equal(p.hold(cx), true, "with no ask too");
   assert.deepEqual(live().map((t) => t.ms), [PEEK_LOOK], "one timer");
@@ -208,6 +210,7 @@ const fakeCx = () => {
   assert.deepEqual(made, [["poll", "refresh"]], "closed: resume once, with what was asked");
   assert.deepEqual(inner, [false], "the reads resume makes go ahead");
   assert.deepEqual(live(), [], "and the timer stops");
+  assert.equal(p.pending(), false, "made");
   look();
   assert.equal(made.length, 1);
   assert.equal(p.hold(cx, "poll"), false, "no peek, nothing put off: read now");

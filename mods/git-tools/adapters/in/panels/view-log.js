@@ -258,7 +258,7 @@ export default class LogView {
     // The graph and display options (log-options.js): the defaults until the settings
     // file is read, app-wide, saved on every change.
     this.options = readOptions(undefined);
-    this.waitingOptions = null; // options that came under a peek, taken once it closes (useOptions)
+    this.optionsFrom = null; // the options before those taken under a peek, whose reads wait (useOptions)
     this.me = null; // the email of the user git is configured with in this.repo
     // context key → what the panel showed there when it left (see remember), newest last.
     this.seen = new Map();
@@ -418,30 +418,35 @@ export default class LogView {
 
   // Takes `next` as the options now: the list reads again when what it reads changed,
   // else it only draws its rows again.
-  // Under a peek (another screen's options) they wait, the last ones kept, and are taken
-  // once it closes (afterPeek): what they make the list read, and the non-picked commits'
-  // read a restyle makes, start then. Kept before the hold is asked: with the host's timers
-  // refused, the hold makes what waits at once, these included. → whether the list reads.
+  // Under a peek (another screen's options) they are taken at once, the menus and a press
+  // see them, and what they make read waits until it closes (afterPeek): the list, or the
+  // non-picked commits' read a restyle makes. Set before the hold is asked: with the host's
+  // timers refused, the hold makes what waits at once.
   useOptions(next, cx) {
-    this.waitingOptions = next;
-    if (this.peek.hold(cx, "options")) return false;
-    this.waitingOptions = null;
-    const before = this.options;
-    if (JSON.stringify(next) === JSON.stringify(before)) return false;
+    if (JSON.stringify(next) === JSON.stringify(this.options)) return;
+    this.optionsFrom ??= this.options;
     this.options = next;
-    let reads = false;
-    if (JSON.stringify(readArgs(next)) !== JSON.stringify(readArgs(before))) {
-      this.jumpTurn++;
-      if (this.repo) { reads = true; this.list.reload(cx); }
-    } else this.list.restyle(cx);
     cx.notify();
-    return reads;
+    if (!this.peek.hold(cx, "options")) this.readOptions(cx);
+  }
+
+  // What the options taken since optionsFrom make read: the list when what it reads changed
+  // (list: false leaves that read to the search after it), else its rows drawn again.
+  // → whether the list is to read them.
+  readOptions(cx, list = true) {
+    const from = this.optionsFrom;
+    this.optionsFrom = null;
+    if (!from) return false;
+    if (JSON.stringify(readArgs(this.options)) === JSON.stringify(readArgs(from))) { this.list.restyle(cx); return false; }
+    this.jumpTurn++;
+    if (!this.repo) return false;
+    if (list) this.list.reload(cx);
+    return true;
   }
 
   // An item picked in a popup: shown at once, then saved, then the other panels told.
-  // From the options still waiting, if any: the ones shown give way to them within a second.
   setOption(id, cx) {
-    const next = toggleOption(this.waitingOptions ?? this.options, id);
+    const next = toggleOption(this.options, id);
     this.useOptions(next, cx);
     cx.spawn(async (cx) => {
       const r = await saveAppSetting(OPTIONS_KEY, next);
@@ -840,26 +845,25 @@ export default class LogView {
   // holdRead) each say so, and afterPeek makes what they asked once the peek is over. A
   // read already under way goes on, what its answer leads to (the list read after a poll)
   // included.
-  holdRead(cx, ask = "widget") { return this.peek.hold(cx, ask); }
+  // The widget's first look isn't timed here (only the VCS widget block times it): every ask
+  // is the widget's read.
+  holdRead(cx) { return this.peek.hold(cx, "widget"); }
 
   // What was asked under the peek (later.js peekHold). A search, and a first look that reads
   // while the repository isn't lost, read the list, so they stand for a poll's, not for the
   // widget's read a poll makes (a search that only checks the repository kept may poll too,
-  // and the widget is read twice then: one it finds anew doesn't). Options another screen
-  // saved come first, so the reads below use them; a first look's reload (list: false) then
-  // leaves out the list they read. The toolbar widget's first look comes after the poll,
-  // which reads the widget, so a read it gives up is made once.
+  // and the widget is read twice then: one it finds anew doesn't). The options taken come
+  // first: with a search asked, one that changes what the list reads makes it a full search
+  // (asked), whose list read is theirs too; else they read the list now, and a first look's
+  // reload (list: false) leaves it out. A read the host refuses costs the others nothing.
   afterPeek(cx, asks) {
-    const next = this.waitingOptions;
-    this.waitingOptions = null;
-    const listRead = next ? this.useOptions(next, cx) : false;
+    const search = asks.has("refresh");
+    let listRead = false;
+    each(() => { listRead = this.readOptions(cx, !search); });
     const lost = this.lost || this.finding.stuck();
-    let polled = false;
-    if (asks.has("refresh")) this.refresh(cx);
-    else if (!(asks.has("look") && this.firstLook(cx, !listRead) && !lost) && asks.has("poll")) { this.poll(cx); polled = true; }
-    let widgetRead = false;
-    if (asks.has("widget-look")) each(() => { widgetRead = this.widget.firstLook(cx); });
-    if (!polled && !widgetRead && (asks.has("widget") || (asks.has("poll") && this.drawsWidget() && this.shown()))) each(() => this.widget.refresh(cx));
+    if (search) this.refresh(cx, listRead);
+    else if (!(asks.has("look") && this.firstLook(cx, !listRead) && !lost) && asks.has("poll")) { this.poll(cx); return; }
+    if (asks.has("widget") || (asks.has("poll") && this.drawsWidget() && this.shown())) each(() => this.widget.refresh(cx));
   }
 
   // Whether a poll now would read anything (poll, below): the widget it draws, a move whose
@@ -894,7 +898,7 @@ export default class LogView {
   // one gone from under the panel (a worktree removed) shows its notice (refresh), not the
   // failed read's words, which for a folder that isn't there only say git "cannot run".
   poll(cx) {
-    if (this.pollReads() && this.peek.hold(cx, "poll")) return;
+    if ((this.pollReads() || this.peek.pending()) && this.peek.hold(cx, "poll")) return;
     // The widget's read is its own: one the host refuses costs this poll nothing.
     if (this.drawsWidget() && this.shown()) each(() => this.widget.refresh(cx));
     // A folder moved to is read once it has stayed DWELL ms (refresh): nothing of it before

@@ -79,6 +79,8 @@ export const PEEK_LOOK = 1000;
 //                          runs from a 0 ms timer: the reads one event asks for (a widget's and
 //                          its panel's) go with the reads put off, once, not beside them. False
 //                          with no peek open and nothing put off: read now
+//   pending() → bool       reads are put off: a screen whose own check reads nothing asks
+//                          hold anyway, so reads left by refused timers are made
 // }
 // resume's own reads find nothing put off, so their holds are false. A timer the host
 // refuses keeps the reads put off: the next hold under the peek sets one again. After the
@@ -108,6 +110,7 @@ export function peekHold(peeking, resume) {
       catch { look = null; }
       return true;
     },
+    pending: () => asks !== null,
   };
 }
 

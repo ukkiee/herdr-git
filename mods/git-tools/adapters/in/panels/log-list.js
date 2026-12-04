@@ -805,4 +805,3 @@ export default class LogList {
       .when(v.max > 0 && v.room > 0, (el) => el.child(this.scrollStrip(v, t)));
   }
 }
-

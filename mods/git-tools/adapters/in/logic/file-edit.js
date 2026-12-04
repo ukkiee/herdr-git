@@ -1,0 +1,200 @@
+// What the File popup and the File tab make of a file's text, and what saving does with the
+// File tab's edits. Pure: no herdr import (file-edit.test.mjs).
+//
+// A file is read with readTextFile: the whole file as UTF-8 text, or a refusal (over 1 MiB,
+// not a regular file, no permission), or null when there is no file. The File tab edits only
+// a file read whole that is text it can write back unchanged: no NUL byte (binary), no
+// U+FFFD (bytes that weren't UTF-8 read as that mark, or a file holding the mark itself: one
+// can't be told from the other), and at most EDIT_CHARS characters. Anything else it shows
+// read only, as the File popup does, so no save can write back less than the file held.
+//
+//   joinPath(root, path), touchesFile(changed, root, path)
+//   readOf(text) → { kind: "gone" | "binary" | "text", lock }
+//   readRefusal(error) → "tooLarge" | "unreadable"
+//   codeLines(text, { lines, chars }) → { lines, cut }
+//   lineEnds(text), keepLineEnds(original, edited), lineStart(text, line)
+//   opened(text), dirty(doc, value), diskRead(doc, disk, value), saveOf(doc, value),
+//   overwriteOf(doc, value), discard(doc), savedAs(doc, save, outcome)
+
+// The longest file the File tab edits, in characters: the editor holds the whole text, and
+// what a released editor held may not come back to the heap all mods share.
+export const EDIT_CHARS = 400000;
+// What the rows of the File popup (and of a File tab that can't edit its file) show at most:
+// one row object per line, and a file of empty lines is a million of them under 1 MiB.
+export const SHOW_LINES = 20000;
+export const SHOW_CHARS = 400000;
+
+// joinPath(root, path) → the absolute path of `path` (from `root`, with "/"), joined with the
+// root's own separator, so a Windows folder gives a Windows path.
+export function joinPath(root, path) {
+  if (/\\/.test(root) && !root.includes("/")) return `${root.replace(/\\+$/, "")}\\${path.replaceAll("/", "\\")}`;
+  return `${root.replace(/\/+$/, "")}/${path}`;
+}
+
+// touchesFile(changed, root, path) → whether a batch of changes a folder watch on `root`
+// reported (absolute paths) can change the file `path` (from root): the file, a folder above
+// it, anything under its name (a folder took its place), and any path not under `root` as
+// written: the root itself stands for "anything may have changed", and a path spelled
+// another way can't be judged.
+export function touchesFile(changed, root, path) {
+  const slashed = (text) => String(text ?? "").replace(/\\/g, "/");
+  const base = slashed(root).replace(/\/+$/, ""), file = `${base}/${path}`;
+  return (changed ?? []).some((entry) => {
+    const at = slashed(entry).replace(/\/+$/, "");
+    if (!at.startsWith(`${base}/`)) return true;
+    return at === file || file.startsWith(`${at}/`) || at.startsWith(`${file}/`);
+  });
+}
+
+// readOf(text) → what readTextFile's answer holds.
+//   kind: "gone" (null: no file there), "binary" (a NUL byte) or "text".
+//   lock: for text, why the File tab can't edit it: "notUtf8" (U+FFFD in it), "tooLong"
+//   (over EDIT_CHARS characters), or null.
+export function readOf(text) {
+  if (text === null || text === undefined) return { kind: "gone", lock: null };
+  if (text.includes("\0")) return { kind: "binary", lock: null };
+  if (text.includes("\uFFFD")) return { kind: "text", lock: "notUtf8" };
+  return { kind: "text", lock: text.length > EDIT_CHARS ? "tooLong" : null };
+}
+
+// readRefusal(error) → what a refused readTextFile means for the screen: "tooLarge" (over
+// 1 MiB: Herdr's "Text file exceeds 1 MiB"), else "unreadable" (not a regular file, no
+// permission, the machine out of reach).
+export function readRefusal(error) {
+  return /exceeds 1 MiB/.test(String(error?.message ?? error ?? "")) ? "tooLarge" : "unreadable";
+}
+
+// codeLines(text, { lines, chars }) → { lines: [string], cut }: the text's lines for the rows,
+// without their line ends ("\n", or "\r\n": a CRLF file shows no stray mark), and none after
+// a final line end. At most `lines` lines (SHOW_LINES) and `chars` characters of text
+// (SHOW_CHARS); cut: "lines" or "chars" when the rest is left out, else null.
+export function codeLines(text, { lines = SHOW_LINES, chars = SHOW_CHARS } = {}) {
+  const out = [];
+  let at = 0, used = 0, cut = null;
+  while (at < text.length) {
+    if (out.length >= lines) { cut = "lines"; break; }
+    let end = text.indexOf("\n", at);
+    const next = end < 0 ? text.length : end + 1;
+    if (end < 0) end = text.length;
+    let line = text.slice(at, end > at && text.charCodeAt(end - 1) === 13 && end < text.length ? end - 1 : end);
+    if (used + line.length > chars) { line = line.slice(0, Math.max(0, chars - used)); out.push(line); cut = "chars"; break; }
+    used += line.length;
+    out.push(line);
+    at = next;
+  }
+  return { lines: out, cut };
+}
+
+// lineEnds(text) → "crlf" (every line ends in "\r\n"), "lf" (every one in "\n" alone),
+// "mixed", or "none" (one line).
+export function lineEnds(text) {
+  let crlf = false, lf = false;
+  for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1)) {
+    if (at > 0 && text.charCodeAt(at - 1) === 13) crlf = true;
+    else lf = true;
+    if (crlf && lf) return "mixed";
+  }
+  return crlf ? "crlf" : lf ? "lf" : "none";
+}
+
+// keepLineEnds(original, edited) → the edited text with the line ends of the file it came
+// from: a file of "\r\n" lines keeps them (a line typed or pasted in gets one too), a file
+// of "\n" lines keeps those. A file that mixes them, or has one line, is written as edited.
+// The editor keeps the line ends it was given; what Enter puts in a CRLF file is not known
+// (docs/herdr-mod-platform.md), so a save puts the file's own back.
+export function keepLineEnds(original, edited) {
+  const style = typeof original === "string" ? lineEnds(original) : "none";
+  if (style === "crlf") return edited.replace(/\r?\n/g, "\r\n");
+  if (style === "lf") return edited.replace(/\r\n/g, "\n");
+  return edited;
+}
+
+// lineStart(text, line) → where 1-based line `line` starts in `text`, in UTF-16 code units
+// (the editor's set_selected_range): its last line's start past the end, 0 before the first.
+// Never past text.length: a range outside the text makes the editor throw.
+export function lineStart(text, line) {
+  let at = 0;
+  for (let n = 1; n < line; n++) {
+    const end = text.indexOf("\n", at);
+    if (end < 0) break;
+    at = end + 1;
+  }
+  return at;
+}
+
+// ---- the File tab's file
+//
+// doc: { base, raw, gone, conflict, failure }
+//   base: the disk's text the edits start from: what a save expects to find there.
+//   raw: the editor's text `base` was saved from (a save may change its line ends:
+//   keepLineEnds); after a read it is `base` itself.
+//   gone: the last read found no file there, and there were no edits.
+//   conflict: { disk }: the file on disk changed while there were edits, or a save found it
+//   changed (disk: its text now, null when it was deleted). Saving waits for a choice:
+//   overwriteOf or discard.
+//   failure: { reason, detail? }: why the last save wrote nothing (file-write.js refusalOf).
+
+// opened(text) → the doc of a file just read.
+export function opened(text) {
+  return { base: text, raw: text, gone: false, conflict: null, failure: null };
+}
+
+// dirty(doc, value) → whether the editor's text `value` holds edits not on disk.
+export function dirty(doc, value) {
+  return typeof value === "string" && value !== doc.base && value !== doc.raw;
+}
+
+// diskRead(doc, disk, value) → { doc, load }: a new read of the file (disk: its text, or null
+// when it is gone) beside the editor's text `value` (null: no editor yet). load is the text to
+// put in the editor, or undefined to leave it.
+//   With no edits the file is followed: its new text loads; a deleted file stays shown,
+//   marked gone. With edits nothing of them is lost: a disk that changed from `base` is a
+//   conflict, and a disk that holds the editor's text leaves nothing unsaved.
+export function diskRead(doc, disk, value) {
+  if (disk !== null && disk === value) return { doc: opened(disk), load: undefined };
+  const same = disk === null ? doc.gone : !doc.gone && disk === doc.base;
+  if (same) return { doc: doc.conflict ? { ...doc, conflict: null } : doc, load: undefined };
+  if (!dirty(doc, value)) {
+    if (disk === null) return { doc: { ...doc, gone: true, conflict: null }, load: undefined };
+    return { doc: opened(disk), load: disk };
+  }
+  return { doc: { ...doc, conflict: { disk } }, load: undefined };
+}
+
+// saveOf(doc, value) → { text, expected, value } to write, or null: no edits, or a conflict
+// waiting for overwriteOf or discard. text: `value` with the file's line ends; expected: what
+// the disk must still hold (null: no file, so the save makes it again).
+export function saveOf(doc, value) {
+  if (doc.conflict || !dirty(doc, value)) return null;
+  return { text: keepLineEnds(doc.base, value), expected: doc.gone ? null : doc.base, value };
+}
+
+// overwriteOf(doc, value) → the save that puts the edits over what the conflict found on
+// disk (or makes the deleted file again), or null without a conflict. Should the disk have
+// changed once more since, that save finds it so: another conflict.
+export function overwriteOf(doc, value) {
+  if (!doc.conflict) return null;
+  return { text: keepLineEnds(doc.base, value), expected: doc.conflict.disk, value };
+}
+
+// discard(doc) → { doc, load }: the edits dropped for what the conflict found on disk, or
+// null without a conflict or when the file was deleted (nothing to load: overwriteOf makes
+// it again).
+export function discard(doc) {
+  const disk = doc.conflict?.disk;
+  if (typeof disk !== "string") return null;
+  return { doc: opened(disk), load: disk };
+}
+
+// savedAs(doc, save, outcome) → the doc after a write of `save` (saveOf, overwriteOf).
+//   outcome: { saved: true }, { saved: false, disk } (the disk didn't hold save.expected:
+//   disk is its text now, null when gone) or { saved: false, failure }.
+//   Saved, the disk holds save.text. A refused write whose disk already holds save.text is
+//   the same. A changed disk is a conflict; a failure keeps every edit and says why.
+export function savedAs(doc, save, outcome) {
+  if (outcome?.saved || (outcome && "disk" in outcome && outcome.disk === save.text)) {
+    return { base: save.text, raw: save.value, gone: false, conflict: null, failure: null };
+  }
+  if (outcome && "disk" in outcome) return { ...doc, conflict: { disk: outcome.disk }, failure: null };
+  return { ...doc, failure: outcome?.failure ?? { reason: "other", detail: "" } };
+}

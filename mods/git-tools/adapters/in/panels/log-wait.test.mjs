@@ -923,6 +923,134 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
   }
 }
 
+// A folder left keeps none of its Branch tree's tags (a repository can have tens of
+// thousands). Back there the branches show at once, and the read once the folder has stayed
+// brings the tags back: with Tags open (as it starts) and the tree left scrolled into them,
+// the list is scrolled where it was left, unless its rows changed meanwhile. git runs here,
+// in a repository of its own with more tags than the list shows at once.
+{
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "git-tools-log-tags-")));
+  const repo = join(base, "repo");
+  try {
+    git(base, "init", "-q", "-b", "main", repo);
+    git(repo, "config", "user.email", "t@t");
+    git(repo, "config", "user.name", "Test Person");
+    writeFileSync(join(repo, "a.txt"), "1\n");
+    git(repo, "add", "-A");
+    git(repo, "commit", "-q", "-m", "first");
+    git(repo, "branch", "side");
+    const head = git(repo, "rev-parse", "HEAD").stdout.trim();
+    spawnSync("git", ["update-ref", "--stdin"], { cwd: repo, env: gitEnv, input: Array.from({ length: 40 }, (_, i) => `create refs/tags/v${String(i).padStart(2, "0")} ${head}\n`).join("") });
+    const TAGS = git(repo, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/tags/").stdout.split("\n").filter(Boolean);
+    assert.equal(TAGS.length, 40, "the repository has its tags");
+
+    EXEC = realExec;
+    let tasks = [];
+    const run = new Proxy({}, { get: (_t, k) => (k === "spawn" ? (fn) => { tasks.push(fn(run)); return ANY; } : k === "timer" ? TIMER : k === "notify" ? () => {} : k === "then" ? undefined : ANY) });
+    const settle = async () => { while (tasks.length) { const now = tasks; tasks = []; await Promise.all(now); } };
+    // A move reads nothing until the folder has stayed: what it would start is dropped.
+    const still = new Proxy({}, { get: (_t, k) => (k === "spawn" ? () => ANY : cx[k]) });
+    const { makeGit } = await import("../../out/git.js");
+    const log = panel({ view: "log" });
+    const go = (folder) => { log.fixed = { folder, on: null }; log.refresh(still); };
+    // Each string a kept value holds, in its objects, arrays, Sets and Maps.
+    const strings = (v, out = new Set(), met = new Set()) => {
+      if (typeof v === "string") out.add(v);
+      if (!v || typeof v !== "object" || met.has(v)) return out;
+      met.add(v);
+      for (const x of v instanceof Map ? [...v.keys(), ...v.values()] : v instanceof Set ? [...v] : Object.values(v)) strings(x, out, met);
+      return out;
+    };
+    log.fixed = { folder: repo, on: null };
+    found(log, repo);
+    log.repo = { ...log.repo, git: makeGit((...a) => EXEC(...a), null) };
+    const tree = log.branches, inTree = () => TAGS.filter((name) => tree.rows.index(`tags:${name}`) >= 0).length;
+    tree.reload(run);
+    await settle();
+    assert.equal(inTree(), 40, "read: Tags is open with every tag");
+    tree.list.fit = 5;
+    const top = tree.rows.length - 5;
+    tree.list.top = top;
+
+    go("/elsewhere");
+    const kept = log.seen.get(JSON.stringify([repo, null]))?.branches;
+    assert.ok(kept, "the folder left keeps its Branch tree");
+    assert.deepEqual(TAGS.filter((name) => strings(kept).has(name)), [], "what the folder left keeps of its Branch tree holds none of its tag names");
+
+    go(repo);
+    assert.ok(tree.read && ["local:main", "local:side"].every((k) => tree.rows.index(k) >= 0), "back: the branches show at once");
+    tree.reload(run);
+    await settle();
+    assert.equal(inTree(), 40, "back, the folder stayed: the read brings every tag back");
+    assert.equal(tree.list.top, top, "back with Tags open, scrolled into them: the read that brings them back scrolls the list where it was left");
+
+    // Left again while the read that brings the tags back is on the way, nothing scrolled or
+    // changed since the return: the folder keeps where it was left before.
+    go("/elsewhere");
+    go(repo);
+    tree.reload(run);
+    go("/elsewhere");
+    assert.equal(log.seen.get(JSON.stringify([repo, null]))?.branches?.top, top, "left again before the tags came back: the folder keeps where the list was left before");
+    go(repo);
+    tree.reload(run);
+    await settle();
+    assert.equal(tree.list.top, top, "back again: the read that brings the tags back scrolls the list where it was left before");
+
+    go("/elsewhere");
+    go(repo);
+    tree.setFold("local", true, run);
+    const folded = tree.list.top;
+    tree.reload(run);
+    await settle();
+    assert.ok(folded < top && tree.list.top === folded, "back, a group folded before the tags came: the list stays where it is");
+
+    // Left again before the tags came back, the list scrolled or a group folded since the
+    // return: the folder keeps where the list is.
+    tree.list.fit = 1; // the tree without its tags, Local folded, scrolls a row or more
+    for (const moved of ["scrolled", "folded"]) {
+      const deep = tree.rows.length - 5;
+      tree.list.top = deep;
+      go("/elsewhere");
+      go(repo);
+      const shown = tree.list.top;
+      assert.ok(shown > 0 && shown < deep, `back with the tags still to come: the list stops short of where it was left (${shown} of ${deep})`);
+      if (moved === "scrolled") tree.list.top = shown - 1;
+      else tree.setFold("local", false, run);
+      const now = tree.list.top;
+      go("/elsewhere");
+      assert.equal(log.seen.get(JSON.stringify([repo, null]))?.branches?.top, now, `left again, ${moved} since the return: the folder keeps where the list is`);
+      go(repo);
+      tree.reload(run);
+      await settle();
+    }
+
+    // Scrolled a row and back before the tags came: the place restore left short of goes at
+    // the first move, and a list back where restore left it does not bring it back.
+    for (const after of ["left", "read"]) {
+      const deep = tree.rows.length - 5;
+      tree.list.top = deep;
+      go("/elsewhere");
+      go(repo);
+      const shown = tree.list.top;
+      assert.ok(shown > 0 && shown < deep, `back with the tags still to come: the list stops short of where it was left (${shown} of ${deep})`);
+      assert.ok(tree.list.scrollBy(-1, tree.rows.length) && tree.list.scrollBy(1, tree.rows.length) && tree.list.top === shown, "scrolled a row up and back down");
+      if (after === "left") {
+        go("/elsewhere");
+        assert.equal(log.seen.get(JSON.stringify([repo, null]))?.branches?.top, shown, "left again, scrolled there and back since the return: the folder keeps where the list is");
+        go(repo);
+        assert.equal(tree.list.top, shown, "back once more: the list is where it was left, not where it was before");
+      }
+      tree.reload(run);
+      await settle();
+      assert.equal(inTree(), 40, `${after}: the read brings every tag back`);
+      assert.equal(tree.list.top, shown, `${after}, scrolled there and back: the read that brings the tags back leaves the list where it is`);
+    }
+  } finally {
+    EXEC = never;
+    rmSync(base, { recursive: true, force: true });
+  }
+}
+
 // Where a write goes. A pick from a menu or a popup, a click on a toolbar button and a command
 // act only while the screen still follows the repository the menu or popup was opened on, the
 // button drawn on, the command sent to: the VCS widget's branch menu picked after the widget

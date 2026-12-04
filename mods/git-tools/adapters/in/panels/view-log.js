@@ -706,12 +706,12 @@ export default class LogView {
     });
   }
 
-  // Leaving a folder: what the Branch tree and the Commit list show of its repository is
-  // kept, so coming back shows it at once instead of the loading skeleton (recall); the
-  // read that follows puts it right. The commits picked go with the list, as hashes, those
-  // of its first batch only (the batch kept). Commit details and the branch limit are not
-  // kept. → what to keep (refresh puts it in `seen` after taking out the folder come back
-  // to, recent.js moveRecent), or null.
+  // Leaving a folder: what the Branch tree (its tags aside, log-branches.js keep) and the
+  // Commit list show of its repository is kept, so coming back shows it at once instead of
+  // the loading skeleton (recall); the read that follows puts it right. The commits picked
+  // go with the list, as hashes, those of its first batch only (the batch kept). Commit
+  // details and the branch limit are not kept. → what to keep (refresh puts it in `seen`
+  // after taking out the folder come back to, recent.js moveRecent), or null.
   remember() {
     if (!this.context || !this.repo || !this.read || this.notRepo) return null;
     const list = this.list.keep(), branches = this.branches.keep();

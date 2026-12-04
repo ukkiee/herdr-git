@@ -168,7 +168,7 @@ export default class CommitView {
     this.moving = oneTimer(); // what render leaves to a timer, one at a time
     this.parted = false; // a move was taken up and no refresh ran since (see move)
     this.stay = dwell(); // a folder moved to is read once it has stayed DWELL ms (refresh)
-    this.peek = peekHold(peeking, (cx) => this.refresh(cx)); // a read under a peek waits for it to close (holdRead)
+    this.peek = peekHold(peeking, (cx, asks) => this.afterPeek(cx, asks)); // a read under a peek waits for it to close (holdRead)
     this.watching = null; // the watches of the shown root: { root, stops } (watch)
     this.drawn = null; // what the last frame drew, for a read to compare (render)
     this.list = new WindowedList("commit-files");
@@ -192,12 +192,20 @@ export default class CommitView {
   // every poll waits for it and the panel stays on "Loading…". The first read starts from a
   // timer for that; should it still go unanswered, before any answer was shown, it is given
   // up and made again once.
-  // Under a peek the read going is kept, as it may still answer: the refresh once the peek
-  // closes waits for it (holdRead).
+  // Under a peek the read going is kept, as it may still answer: it is looked at again once
+  // the peek is over (afterPeek). → whether it read.
   firstLook(cx) {
-    if (this.read || !this.reads.busy() || this.holdRead(cx)) return;
+    if (this.read || !this.reads.busy() || this.peek.hold(cx, "look")) return false;
     this.reads.drop();
     this.refresh(cx);
+    return true;
+  }
+
+  // What was asked under the peek (later.js peekHold): a first look that reads stands for
+  // the refresh.
+  afterPeek(cx, asks) {
+    if (asks.has("look") && this.firstLook(cx)) return;
+    if (asks.has("refresh")) this.refresh(cx);
   }
 
   where() { return this.fixed ?? location(); }
@@ -409,7 +417,7 @@ export default class CommitView {
   // Under a peek no read starts: one refresh is made once it closes (later.js peekHold). The
   // Stash tab asks too before it reads its list alone (commit-stash-tab.js), and that
   // refresh reads the list as well.
-  holdRead(cx) { return this.peek.hold(cx); }
+  holdRead(cx) { return this.peek.hold(cx, "refresh"); }
 
   // Taking up another folder: the folder left is remembered, and the panel shows the one
   // moved to as it was left there (recall), or its skeleton. render calls it before it

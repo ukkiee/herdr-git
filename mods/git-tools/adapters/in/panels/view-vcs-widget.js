@@ -16,9 +16,11 @@
 //   popupRight(origin)?           the rightmost window px the popup may reach (origin: the
 //                                 widget's top left), or undefined
 //   popupSide()?                  where a branch's menu opens beside the popup: "right" (default) or "left"
-//   holdRead(cx)? → bool          true when the widget is not to read now: under a peek, or
+//   holdRead(cx, ask?)? → bool    true when the widget is not to read now: under a peek, or
 //                                 once it closed with reads put off; the host reads then,
-//                                 the widget included (later.js peekHold)
+//                                 the widget included (later.js peekHold). ask: "widget"
+//                                 (default), or "widget-look" from firstLook, which the host
+//                                 answers with the widget's firstLook once the peek is over
 // and the host's copy serves the dialogs the widget opens with it as owner: New Branch,
 // Delete Branch (view-branch-new.js serveBranch) and Push (view-push.js servePush).
 //
@@ -96,7 +98,12 @@ export class VcsWidget {
     const { folder, on, loading } = this.host.where(), context = this.contextKey();
     // A change that lands while this folder is read is read once that read ends. Another
     // folder doesn't wait, nor does anything once the read in flight is stuck (read-turns.js).
-    if (context === this.context && this.reads.busy()) { this.again = true; return; }
+    // The host takes it first when it holds reads (a peek): the read it makes once the peek
+    // is over stands for this one, instead of one more after it.
+    if (context === this.context && this.reads.busy()) {
+      if (!this.once && this.host.holdRead?.(cx)) return;
+      this.again = true; return;
+    }
     if (context !== this.context) {
       const left = this.context, kept = this.remember();
       this.context = context; this.repo = null; this.heads = null; this.prefs = null; this.op = null; this.reads.drop(); this.again = false;
@@ -179,12 +186,14 @@ export class VcsWidget {
   // (docs/herdr-mod-platform.md), and while that read counts as going (read-turns.js STUCK)
   // every poll waits for it and the widget stays empty. The block's first read starts from a
   // timer for that; should it still go unanswered, it is given up and made again once.
-  // Under a peek the read going is kept, as it may still answer: the host's read once the
-  // peek closes waits for it (holdRead).
+  // Under a peek the read going is kept, as it may still answer: the host asks again once
+  // the peek is over (holdRead "widget-look"). → whether it read; a read it makes stands for
+  // any that waited for the one given up.
   firstLook(cx) {
-    if (!this.reads.busy() || (!this.once && this.host.holdRead?.(cx))) return;
-    this.reads.drop();
+    if (!this.reads.busy() || (!this.once && this.host.holdRead?.(cx, "widget-look"))) return false;
+    this.reads.drop(); this.again = false;
     this.refresh(cx);
+    return true;
   }
 
   // On this computer: read again when a terminal's git moves a ref or HEAD, starts or
@@ -441,7 +450,12 @@ export default class VcsWidgetBlock {
   init(_p, cx) {
     this.busy = null; // the work of this copy's git write (ui.js takeWrite)
     this.held = null;
-    this.peek = peekHold(peeking, (cx) => this.widget.refresh(cx)); // the widget's read under a peek waits for it to close (holdRead)
+    // The widget's read under a peek waits for it to close (holdRead): a first look then
+    // stands for it when it reads.
+    this.peek = peekHold(peeking, (cx, asks) => {
+      if (asks.has("widget-look") && this.widget.firstLook(cx)) return;
+      if (asks.has("widget")) this.widget.refresh(cx);
+    });
     this.widget = new VcsWidget();
     this.widget.init(this, { who: "vcs.widget" });
     // From a timer, not from init: see VcsWidget.firstLook. The widget's catchUp (render) sets
@@ -454,7 +468,7 @@ export default class VcsWidgetBlock {
 
   get repo() { return this.widget?.repo ?? null; }
   where() { return location(); }
-  holdRead(cx) { return this.peek.hold(cx); }
+  holdRead(cx, ask = "widget") { return this.peek.hold(cx, ask); }
 
   // The block is the window's top right corner, so its popup keeps inside the block's right
   // edge and a branch's menu opens on the popup's left. origin: the widget's top left,

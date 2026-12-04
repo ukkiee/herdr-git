@@ -290,12 +290,12 @@ export default class LogView {
 
   // → whether it read. Under a peek it looks again once the peek is over, with these checks
   // (afterPeek).
-  firstLook(cx) {
+  firstLook(cx, list = true) {
     if (!this.shown() || this.readBlocked()) return false;
     const unread = !this.read || (this.repo && (!this.list.read || !this.branches.read));
     if (!unread || this.peek.hold(cx, "look")) return false;
     if (!this.read) this.refresh(cx);
-    else this.reload(cx);
+    else this.reload(cx, list);
     return true;
   }
 
@@ -420,22 +420,28 @@ export default class LogView {
   // else it only draws its rows again.
   // Under a peek (another screen's options) they wait, the last ones kept, and are taken
   // once it closes (afterPeek): what they make the list read, and the non-picked commits'
-  // read a restyle makes, start then.
+  // read a restyle makes, start then. Kept before the hold is asked: with the host's timers
+  // refused, the hold makes what waits at once, these included. → whether the list reads.
   useOptions(next, cx) {
-    if (this.peek.hold(cx, "options")) { this.waitingOptions = next; return; }
+    this.waitingOptions = next;
+    if (this.peek.hold(cx, "options")) return false;
+    this.waitingOptions = null;
     const before = this.options;
-    if (JSON.stringify(next) === JSON.stringify(before)) return;
+    if (JSON.stringify(next) === JSON.stringify(before)) return false;
     this.options = next;
+    let reads = false;
     if (JSON.stringify(readArgs(next)) !== JSON.stringify(readArgs(before))) {
       this.jumpTurn++;
-      if (this.repo) this.list.reload(cx);
+      if (this.repo) { reads = true; this.list.reload(cx); }
     } else this.list.restyle(cx);
     cx.notify();
+    return reads;
   }
 
   // An item picked in a popup: shown at once, then saved, then the other panels told.
+  // From the options still waiting, if any: the ones shown give way to them within a second.
   setOption(id, cx) {
-    const next = toggleOption(this.options, id);
+    const next = toggleOption(this.waitingOptions ?? this.options, id);
     this.useOptions(next, cx);
     cx.spawn(async (cx) => {
       const r = await saveAppSetting(OPTIONS_KEY, next);
@@ -497,11 +503,12 @@ export default class LogView {
     return this.list.goTo(r.hash, cx, live);
   }
 
-  reload(cx) {
+  // list: false when the list was just asked to read (afterPeek).
+  reload(cx, list = true) {
     this.reloadAt = Date.now();
     // A part whose read the host refuses costs the others nothing: the poll reads it again
     // (unread, or the refs' next move).
-    each(() => this.branches.reload(cx), () => this.list.reload(cx), () => this.details.retry(cx));
+    each(() => this.branches.reload(cx), () => { if (list) this.list.reload(cx); }, () => this.details.retry(cx));
     cx.notify();
   }
 
@@ -833,18 +840,26 @@ export default class LogView {
   // holdRead) each say so, and afterPeek makes what they asked once the peek is over. A
   // read already under way goes on, what its answer leads to (the list read after a poll)
   // included.
-  holdRead(cx) { return this.peek.hold(cx, "widget"); }
+  holdRead(cx, ask = "widget") { return this.peek.hold(cx, ask); }
 
   // What was asked under the peek (later.js peekHold). A search, and a first look that reads
   // while the repository isn't lost, read the list, so they stand for a poll's, not for the
   // widget's read a poll makes (a search that only checks the repository kept may poll too,
-  // and the widget is read twice then: one it finds anew doesn't).
+  // and the widget is read twice then: one it finds anew doesn't). Options another screen
+  // saved come first, so the reads below use them; a first look's reload (list: false) then
+  // leaves out the list they read. The toolbar widget's first look comes after the poll,
+  // which reads the widget, so a read it gives up is made once.
   afterPeek(cx, asks) {
-    if (asks.has("options")) { const next = this.waitingOptions; this.waitingOptions = null; if (next) this.useOptions(next, cx); }
+    const next = this.waitingOptions;
+    this.waitingOptions = null;
+    const listRead = next ? this.useOptions(next, cx) : false;
     const lost = this.lost || this.finding.stuck();
+    let polled = false;
     if (asks.has("refresh")) this.refresh(cx);
-    else if (!(asks.has("look") && this.firstLook(cx) && !lost) && asks.has("poll")) { this.poll(cx); return; }
-    if (asks.has("widget") || (asks.has("poll") && this.drawsWidget() && this.shown())) each(() => this.widget.refresh(cx));
+    else if (!(asks.has("look") && this.firstLook(cx, !listRead) && !lost) && asks.has("poll")) { this.poll(cx); polled = true; }
+    let widgetRead = false;
+    if (asks.has("widget-look")) each(() => { widgetRead = this.widget.firstLook(cx); });
+    if (!polled && !widgetRead && (asks.has("widget") || (asks.has("poll") && this.drawsWidget() && this.shown()))) each(() => this.widget.refresh(cx));
   }
 
   // Whether a poll now would read anything (poll, below): the widget it draws, a move whose

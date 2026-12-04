@@ -115,6 +115,7 @@ export default class ApplyPatchView {
   }
 
   load(cx) {
+    if (this.closed) return;
     const seq = ++this.seq;
     if (!this.pathInput?.value().trim()) { this.text = null; this.problem = null; this.tree.set([]); cx.notify(); return; }
     this.reading = true;
@@ -173,6 +174,15 @@ export default class ApplyPatchView {
   }
 
   shut() { if (!this.running) close(this.overlay); }
+
+  // A closed dialog's husk stays for good, and letGo keeps an object of a class as it is
+  // (let-go.js): the tree's files and rows go here. A read still running finds another seq
+  // and keeps nothing, and none starts (load).
+  close() {
+    this.closed = true;
+    this.seq++;
+    this.tree.set([]);
+  }
 
   label(item) {
     return item.status === "renamed" ? this.t("patch.renamed", { from: item.from }) : this.t(LABELS[item.status] ?? "patch.modified");

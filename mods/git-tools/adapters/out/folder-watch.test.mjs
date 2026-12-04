@@ -115,6 +115,93 @@ const fakeCx = () => {
   assert.deepEqual([wakes, f.timers()], [2, [SETTLE]]);
 }
 
+// A clock the test moves: timers fire in the order they are due as `to(ms)` passes them.
+const clockCx = () => {
+  let now = 0, refusing = false;
+  const timers = [];
+  const cx = {
+    spawn: (body) => { body(cx); },
+    timer: { after: (ms, fn) => { if (refusing) throw new Error("cx.timer.after(ms, fn) exceeded the per-runtime outstanding host task limit of 1024"); timers.push({ at: now + ms, fn }); } },
+  };
+  const to = (ms) => {
+    for (;;) {
+      timers.sort((a, b) => a.at - b.at);
+      if (!timers.length || timers[0].at > ms) break;
+      const t = timers.shift();
+      now = t.at;
+      t.fn(cx);
+    }
+    now = ms;
+  };
+  return { cx, to, now: () => now, refuse: (on) => { refusing = on; } };
+};
+
+// gap: a folder changing every 100 ms for 6 s wakes the screen at its first change, then once
+// per gap, and once after its last change; a change made once it is quiet again wakes at once.
+{
+  const GAP = 1000, EVERY = 100, FOR = 6000;
+  const w = fakeWatch(), c = clockCx();
+  const woke = [];
+  watchSettled(w.watchFolder, "/r", { gap: GAP, wake: () => woke.push(c.now()) }, c.cx);
+  await settle();
+  const changes = [];
+  for (let at = 0; at < FOR; at += EVERY) {
+    c.to(at);
+    changes.push(at);
+    w.change(() => ["/r/node_modules/.cache/out.log"]);
+    await settle();
+  }
+  const last = changes.at(-1);
+  c.to(last + GAP + SETTLE);
+  assert.equal(woke[0], 0, "the first change wakes at once");
+  for (let i = 1; i < woke.length; i++) assert.ok(woke[i] - woke[i - 1] >= GAP, `wakes ${woke[i - 1]} and ${woke[i]} are less than the gap apart`);
+  // One wake per started gap over the 6 s, the first at 0: at most FOR / GAP + 1, plus the
+  // second look of the last change, which may land in a gap of its own.
+  assert.ok(woke.length <= FOR / GAP + 2, `${woke.length} wakes for ${changes.length} changes`);
+  assert.ok(woke.at(-1) > last && woke.at(-1) <= last + GAP + SETTLE, `the last wake (${woke.at(-1)}) follows the last change (${last})`);
+  // Every change is read by a wake that comes at most GAP after it.
+  for (const at of changes) assert.ok(woke.some((t) => t >= at && t <= at + GAP), `the change at ${at} waits more than the gap`);
+  const quiet = last + GAP + SETTLE + 5000, before = woke.length;
+  c.to(quiet);
+  w.change(() => ["/r/a"]);
+  await settle();
+  assert.deepEqual(woke.slice(before), [quiet], "a change after a quiet time wakes at once");
+}
+
+// Without gap every change wakes at once.
+{
+  const w = fakeWatch(), c = clockCx();
+  let wakes = 0;
+  watchSettled(w.watchFolder, "/r", { settle: 0, wake: () => wakes++ }, c.cx);
+  await settle();
+  for (let at = 0; at < 1000; at += 100) { c.to(at); w.change(() => ["/r/a"]); await settle(); }
+  assert.equal(wakes, 10);
+}
+
+// gap: the host refuses the gap's timer: that change wakes at once, and so does the next one.
+// A watch stopped during a gap wakes nobody when the gap ends.
+{
+  const w = fakeWatch(), c = clockCx();
+  let wakes = 0;
+  const watch = watchSettled(w.watchFolder, "/r", { gap: 1000, settle: 0, wake: () => wakes++ }, c.cx);
+  await settle();
+  c.refuse(true);
+  w.change(() => ["/r/a"]);
+  await settle();
+  w.change(() => ["/r/b"]);
+  await settle();
+  assert.equal(wakes, 2);
+  c.refuse(false);
+  w.change(() => ["/r/c"]);
+  await settle();
+  w.change(() => ["/r/d"]);
+  await settle();
+  assert.equal(wakes, 3, "the change in the gap waits for its end");
+  watch.stop();
+  c.to(5000);
+  assert.equal(wakes, 3);
+}
+
 // A folder that can't be watched calls failed() (the screen's timer still reads); a stopped
 // one doesn't.
 {

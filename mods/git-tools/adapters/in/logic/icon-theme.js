@@ -132,19 +132,46 @@ function candidates(tables, ext) {
   return list;
 }
 
+// How many paths the file memo keeps, and names the folder memo, the least recently looked up
+// going first. The memo is the module's and lives as long as the mod, so unbounded it grows by
+// every path any screen draws (about 2 MB per 10,000 paths). A redraw asks for a few hundred
+// rows at most (a list shows under 100 rows in a tall window, and a few lists show at once), so
+// each still finds its icon here; scrolling through a commit of thousands of files costs a rule
+// lookup for each row that comes back into view.
+export const ICON_MEMO_MAX = 2048;
+
+// A Map of at most `max` entries; get() counts as a use, set() past max drops the least used.
+function recentMemo(max) {
+  const kept = new Map();
+  return {
+    get(key) {
+      const value = kept.get(key);
+      if (value !== undefined) { kept.delete(key); kept.set(key, value); }
+      return value;
+    },
+    set(key, value) {
+      kept.delete(key);
+      kept.set(key, value);
+      if (kept.size > max) kept.delete(kept.keys().next().value);
+    },
+  };
+}
+
 export function makeIconTheme({
   fileRules = FILE_RULES,
   folderRules = FOLDER_RULES,
   disabledPacks = DEFAULT_DISABLED_PACKS,
   exclude = DEFAULT_EXCLUDE,
   root = THEME_ROOT,
+  memoMax = ICON_MEMO_MAX,
 } = {}) {
+  if (!Number.isInteger(memoMax) || memoMax < 1) throw new RangeError(`memoMax must be a positive integer, got ${memoMax}`);
   const packs = new Set(disabledPacks);
   const skip = new Set(exclude);
   let files = null;
   let folders = null;
-  const fileMemo = new Map();
-  const folderMemo = new Map();
+  const fileMemo = recentMemo(memoMax);
+  const folderMemo = recentMemo(memoMax);
   const closedOnly = new Set(CLOSED_ONLY_FOLDER_ICONS);
   const stats = { evaluations: 0 };
 

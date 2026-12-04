@@ -19,7 +19,7 @@
 // and the host's copy serves the dialogs the widget opens with it as owner: New Branch,
 // Delete Branch (view-branch-new.js serveBranch) and Push (view-push.js servePush).
 //
-// The widget reads (readHeads, readOperation) when it starts, when the folder it follows
+// The widget reads (readHeads without the tags, readOperation) when it starts, when the folder it follows
 // changes (once it has stayed DWELL ms, later.js), on "changed" for its repository, when its git folder changes (this computer
 // only), and every POLL while shown. Its writes
 // (Abort, Continue, Skip, Checkout, Delete) run as the host copy's own work under the
@@ -68,7 +68,7 @@ export class VcsWidget {
     this.who = who;
     this.once = once;
     this.repo = null; // { git, root, on } once the followed folder is a repository
-    this.heads = null; // readHeads' result
+    this.heads = null; // readHeads' result, without the tags (tags: null)
     this.prefs = null; // the favorite branches read with it, for the popup's order
     this.op = null; // readOperation's result, null when not read
     this.read = false; // a read has answered once (a repository or not), or there is no folder
@@ -132,7 +132,8 @@ export class VcsWidget {
           if (!top.ok) { if (this.reads.use(turn)) { this.repo = null; this.heads = null; this.op = null; this.read = true; this.recalled = false; } return; }
           repo = this.repo?.root === top.root ? this.repo : { git, root: top.root, on };
         }
-        const [heads, op, prefs] = await Promise.all([readHeads(repo.git, repo.root), readOperation(repo.git, repo.root), readFavorites(repo.git, repo.root)]);
+        // No tags: the widget shows none (widgetFace), and the popup reads its own.
+        const [heads, op, prefs] = await Promise.all([readHeads(repo.git, repo.root, { tags: false }), readOperation(repo.git, repo.root), readFavorites(repo.git, repo.root)]);
         if (context !== this.context || !this.reads.use(turn)) return;
         this.repo = repo;
         this.heads = heads;

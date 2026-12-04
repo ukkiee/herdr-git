@@ -2685,16 +2685,23 @@ console.log(JSON.stringify(out));
     // Whether the answer is still held is seen in a program of its own, whose git-log.js
     // readLog keeps a WeakRef to each answer, under a full garbage collection when git is
     // asked for the second try.
+    // bun's collector scans the stack conservatively, so an answer let go may still be seen
+    // held now and then: up to three runs, each on a repository of its own (the program adds
+    // commits). An answer the read still holds is held in every run.
     {
-      const dir = join(base, "held");
-      git(base, "init", "-q", "-b", "main", dir);
-      fastAt(dir, Array.from({ length: 3100 }, (_, i) => ({ ref: "refs/heads/main", msg: `h${i}`, at: T + i * 60, from: i ? `:${i}` : null })));
-      git(dir, "symbolic-ref", "HEAD", "refs/heads/main");
       const probe = join(base, "held.mjs");
       writeFileSync(probe, HELD);
-      const run = spawnSync(process.execPath, [probe, MOD, dir], { env: gitEnv, encoding: "utf8" });
-      assert.equal(run.status, 0, run.stderr);
-      const out = JSON.parse(run.stdout);
+      let out;
+      for (let run = 0; run < 3; run++) {
+        const dir = join(base, `held${run}`);
+        git(base, "init", "-q", "-b", "main", dir);
+        fastAt(dir, Array.from({ length: 3100 }, (_, i) => ({ ref: "refs/heads/main", msg: `h${i}`, at: T + i * 60, from: i ? `:${i}` : null })));
+        git(dir, "symbolic-ref", "HEAD", "refs/heads/main");
+        const child = spawnSync(process.execPath, [probe, MOD, dir], { env: gitEnv, encoding: "utf8" });
+        assert.equal(child.status, 0, child.stderr);
+        out = JSON.parse(child.stdout);
+        if (!out.pushed.held && !out.scrolled.held) break;
+      }
       assert.deepEqual(out.pushed, { asked: [1000, 3000], held: false }, "a commit picked pushed down: the first answer let go before the second try");
       assert.deepEqual(out.scrolled, { asked: [1000, 3000], held: false }, "scrolled down while git answered: the first answer let go before the second try");
     }

@@ -14,20 +14,25 @@ import { LOG_ID } from "./layout.mjs";
 const tmp = realpathSync(mkdtempSync(`${tmpdir()}/git-tools-install-`));
 let count = 0;
 
-// The parts of Herdr's shipped `main` the transform needs.
+// The parts of Herdr's shipped `main` (0.1.19 and later) the transform needs.
 const main = () => ({
   id: "root", type: "row", children: [
     { id: "work", type: "column", resizable: false, children: [
-      { id: "tabs", type: "block", size: { px: 42 }, content: { mod: "tabs" } },
-      { id: "work-body", type: "row", children: [
-        { id: "main", type: "block", content: { tab: "active" } },
-        { id: "panel", type: "column", hidden: true, children: [
-          { id: "panel-body", type: "stack", children: [
-            { id: "files", type: "block", content: { mod: "files" } },
-            { id: "changes", type: "block", content: { mod: "changes" } },
+      { id: "tabs", type: "block", size: { px: 46 }, content: { mod: "sheet-tabs" } },
+      { id: "work-body", type: "row", resizable: false, children: [
+        { id: "sheet-left-margin", type: "row", size: { px: 8 }, hidden: true, children: [] },
+        { id: "sheet", type: "row", children: [
+          { id: "main", type: "block", content: { tab: "active" } },
+          { id: "panel", type: "column", hidden: true, children: [
+            { id: "panel-body", type: "stack", children: [
+              { id: "files", type: "block", content: { mod: "files", props: { bare: true } } },
+              { id: "changes", type: "block", content: { mod: "changes", props: { bare: true } } },
+            ] },
           ] },
         ] },
+        { id: "sheet-right-margin", type: "row", size: { px: 8 }, children: [] },
       ] },
+      { id: "work-bottom", type: "row", size: { px: 8 }, children: [] },
     ] },
   ],
 });
@@ -158,15 +163,18 @@ const snapshot = (dir) => Object.fromEntries(names(dir).map((n) => [n, fs.readFi
 }
 
 {
-  const unshaped = main();
-  unshaped.children[0].children[1].children[1].children[0].children.pop();
-  const paths = setup({ mainLayout: unshaped });
+  // The main of Herdr 0.1.18 and before: the work area and the side panel sit in work-body
+  // itself, with no sheet around them. The person is told to update Herdr.
+  const old = main();
+  const body = old.children[0].children[1];
+  body.children = body.children[1].children;
+  const paths = setup({ mainLayout: old });
   const { herdr, calls } = fakeHerdr(paths.home);
   const before = snapshot(paths.home);
   const r = run(paths, herdr);
   assert.equal(r.code, 1);
   assert.equal(r.err.length, 1);
-  assert.match(r.err[0], /main\.json is not shaped like the Herdr main layout this was built for: node `changes`.* is missing/);
+  assert.match(r.err[0], /main\.json is not shaped like the Herdr main layout this was built for: node `sheet`.* is missing from `work-body`.* update Herdr to 0\.1\.19 or later and run this again\.$/);
   assert.deepEqual(r.out, ["Nothing was changed."]);
   assert.deepEqual(calls, []);
   assert.deepEqual(snapshot(paths.home), before);

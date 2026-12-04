@@ -10,29 +10,47 @@ import { mkdtempSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
-import { toMainGit, toPortable, herdrVersion, carryOver, writeWhole, copyChanged, copyReport, readMain, LOG_ID, LOG_CHILD_ID, CONSOLE_CHILD_ID, TAB_LINE_HEIGHT, MOD, TABS_ROW_ID, BUTTON_ID, BUTTON_WIDTH, WIDGET_ID, WIDGET_WIDTH } from "./layout.mjs";
+import { toMainGit, toPortable, herdrVersion, carryOver, writeWhole, copyChanged, copyReport, readMain, LOG_ID, LOG_CHILD_ID, CONSOLE_CHILD_ID, TAB_LINE_HEIGHT, MOD, TABS_ROW_ID, BUTTON_ID, BUTTON_WIDTH, WIDGET_ID, WIDGET_WIDTH, WRAP_ID } from "./layout.mjs";
 import { gitButtonWidth } from "./mods/git-tools/adapters/in/logic/ui-size.js";
 
-// The parts of Herdr's shipped `main` the transform touches, plus a field of each
-// kind it must leave alone.
+// The parts of Herdr's shipped `main` (0.1.19 and later) the transform touches, plus a
+// field of each kind it must leave alone: the sheet (the card around the work area and the
+// side panel) between two margin nodes, an option that patches it, and the picture
+// Settings shows.
+const CORNERS = { radii: [11, 11, 11, 11], outside: "chrome" };
 const main = () => ({
-  id: "root", type: "row", titlebar: "none", background: "canvas",
+  id: "root", type: "row", titlebar: "none", background: "chrome", preview: "mods/sheet-tabs/preview.svg",
+  options: {
+    pane_gaps: {
+      kind: "choice", label: "Pane gaps", default: "off",
+      choices: [{ value: "off", label: "Off" }, { value: "8", label: "8" }],
+      set: { "8": {
+        sheet: { background: "chrome", corners: null, gap: 8, divider: null },
+        main: { background: "chrome", content: { pane: { gap: 8, corners: CORNERS } } },
+        panel: { background: "background", corners: CORNERS, padding: 0 },
+      } },
+    },
+  },
   children: [
     { id: "sidebar", type: "column", size: { px: 268 }, resizable: false, children: [
-      { id: "spaces", type: "block", content: { mod: "spaces" } },
+      { id: "spaces", type: "block", content: { mod: "sheet-side", props: { part: "spaces" } } },
     ] },
     { id: "work", type: "column", resizable: false, children: [
-      { id: "tabs", type: "block", size: { px: 42 }, window_drag: true, content: { mod: "tabs" } },
-      { id: "work-body", type: "row", padding: 8, gap: 8, children: [
-        { id: "main", type: "block", content: { tab: "active" } },
-        { id: "panel", type: "column", hidden: true, size: { px: 368 }, min: 280, max: 900, children: [
-          { id: "panel-body", type: "stack", active: "files", children: [
-            { id: "files", type: "block", content: { mod: "files" } },
-            { id: "changes", type: "block", content: { mod: "changes" } },
+      { id: "tabs", type: "block", size: { px: 46 }, window_drag: true, content: { mod: "sheet-tabs" } },
+      { id: "work-body", type: "row", resizable: false, children: [
+        { id: "sheet-left-margin", type: "row", size: { px: 8 }, hidden: true, children: [] },
+        { id: "sheet", type: "row", background: "background", corners: CORNERS, divider: { width: 1, color: "border" }, children: [
+          { id: "main", type: "block", background: "border", content: { tab: "active" } },
+          { id: "panel", type: "column", hidden: true, size: { px: 368 }, min: 280, max: 900, padding: [1, 0], children: [
+            { id: "panel-body", type: "stack", active: "files", children: [
+              { id: "files", type: "block", content: { mod: "files", props: { bare: true } } },
+              { id: "changes", type: "block", content: { mod: "changes", props: { bare: true } } },
+            ] },
           ] },
         ] },
+        { id: "sheet-right-margin", type: "row", size: { px: 8 }, children: [] },
       ] },
-      { id: "status", type: "block", size: { px: 28 }, content: { mod: "workspace-status" } },
+      { id: "work-bottom", type: "row", size: { px: 8 }, children: [] },
     ] },
   ],
 });
@@ -58,17 +76,30 @@ const parentOf = (node, id) => {
   assert.equal(r.ok, true);
   assert.equal(JSON.stringify(input), before, "the input layout is not modified");
   const changes = find(r.layout, "changes");
-  assert.deepEqual(changes, { id: "changes", type: "block", content: { mod: MOD, props: { view: "commit" } } });
+  assert.deepEqual(changes, { id: "changes", type: "block", content: { mod: MOD, props: { view: "commit", bare: true } } });
   assert.equal(parentOf(r.layout, "changes").id, "panel-body");
   assert.deepEqual(find(r.layout, "sidebar"), find(main(), "sidebar"), "the sidebar is untouched");
   assert.equal(r.layout.titlebar, "none");
+  assert.deepEqual(r.layout.options, main().options, "the options and the nodes they patch stay as Herdr has them");
+  assert.equal("preview" in r.layout, false, "Herdr's picture of main shows no Git panel");
+}
+
+// Bare: the Files and Commit panels draw no frame of their own exactly where Herdr's own
+// panel in that place is bare.
+{
+  const input = main();
+  delete find(input, "files").content.props;
+  find(input, "changes").content.props = { bare: false };
+  const { layout } = toMainGit(input);
+  assert.deepEqual(find(layout, "files").content, { mod: MOD, props: { view: "files" } });
+  assert.deepEqual(find(layout, "changes").content, { mod: MOD, props: { view: "commit" } });
 }
 
 // Files button: the same, for the `files` node and the Files panel. The stack still opens
 // on the Files panel and keeps both children in their order.
 {
   const r = toMainGit(main());
-  assert.deepEqual(find(r.layout, "files"), { id: "files", type: "block", content: { mod: MOD, props: { view: "files" } } });
+  assert.deepEqual(find(r.layout, "files"), { id: "files", type: "block", content: { mod: MOD, props: { view: "files", bare: true } } });
   const stack = find(r.layout, "panel-body");
   assert.deepEqual(stack.children.map((c) => c.id), ["files", "changes"]);
   assert.equal(stack.active, "files");
@@ -77,39 +108,49 @@ const parentOf = (node, id) => {
   // Fields Herdr may add to the block later are kept; only the content is the mod's.
   const input = main();
   Object.assign(find(input, "files"), { padding: 4, hidden: false });
-  assert.deepEqual(find(toMainGit(input).layout, "files"), { id: "files", type: "block", padding: 4, hidden: false, content: { mod: MOD, props: { view: "files" } } });
+  assert.deepEqual(find(toMainGit(input).layout, "files"), { id: "files", type: "block", padding: 4, hidden: false, content: { mod: MOD, props: { view: "files", bare: true } } });
 }
 
-// Git panel: under everything right of the sidebar's work area (tab bar above, status bar
-// below), hidden, 320px, behind a boundary that can be dragged. A stack: the Log panel in
-// front, the Git console behind it (a block, props.panel), the tab line in its header.
+// Git panel: a card of its own under the sheet, between Herdr's margins, hidden, 320px,
+// behind a boundary that can be dragged. A stack: the Log panel in front, the Git console
+// behind it (a block, props.panel), the tab line in its header; both bare inside the card.
 {
   const { layout } = toMainGit(main());
   const log = find(layout, LOG_ID);
   assert.equal(log.type, "stack");
   assert.deepEqual(log.children, [
-    { id: LOG_CHILD_ID, type: "block", content: { mod: MOD, props: { view: "log" } } },
-    { id: CONSOLE_CHILD_ID, type: "block", content: { mod: MOD, props: { view: "console", panel: true } } },
+    { id: LOG_CHILD_ID, type: "block", content: { mod: MOD, props: { view: "log", bare: true } } },
+    { id: CONSOLE_CHILD_ID, type: "block", content: { mod: MOD, props: { view: "console", panel: true, bare: true } } },
   ]);
   assert.equal(log.active, LOG_CHILD_ID);
   assert.deepEqual(log.header, { content: { mod: MOD, props: { view: "panel-tabs" } }, height: TAB_LINE_HEIGHT });
   assert.equal("content" in log, false, "a stack has children, no content");
   assert.equal(log.hidden, true);
   assert.deepEqual(log.size, { px: 320 });
-  assert.deepEqual([log.min, log.max, log.padding], [120, 900, [0, 8]]);
+  assert.deepEqual([log.min, log.max, log.padding], [120, 900, undefined]);
+  // The sheet's look, so the two read as cards of one kind.
+  assert.deepEqual([log.background, log.corners], ["background", CORNERS]);
   const wrap = parentOf(layout, LOG_ID);
   assert.equal(wrap.type, "column");
   assert.notEqual(wrap.resizable, false, "the Log panel's boundary can be dragged");
-  assert.deepEqual(wrap.children.map((c) => c.id), ["work-body", LOG_ID], "below the work area and the side panel");
+  assert.equal(wrap.gap, 8, "apart from the sheet by as much as the margins");
+  assert.deepEqual(wrap.children.map((c) => c.id), ["sheet", LOG_ID], "below the work area and the side panel");
+  assert.deepEqual(find(layout, "work-body").children.map((c) => c.id), ["sheet-left-margin", WRAP_ID, "sheet-right-margin"], "in the sheet's place, between the margins");
   const work = find(layout, "work");
   assert.equal(work.resizable, false, "the work column itself stays as it was");
-  assert.deepEqual(work.children.map((c) => c.id), [TABS_ROW_ID, wrap.id, "status"], "below the tab bar, above the status bar");
+  assert.deepEqual(work.children.map((c) => c.id), [TABS_ROW_ID, "work-body", "work-bottom"], "below the tab bar, above the bottom margin");
   // Expected from a fresh copy of the input, with the one allowed change made by hand:
-  // the side panel keeps its width, limits and hidden state.
+  // the side panel keeps its width, limits and hidden state, the sheet its look.
   const expected = main();
-  find(expected, "changes").content = { mod: MOD, props: { view: "commit" } };
-  find(expected, "files").content = { mod: MOD, props: { view: "files" } };
-  assert.deepEqual(find(layout, "work-body"), find(expected, "work-body"));
+  find(expected, "changes").content = { mod: MOD, props: { view: "commit", bare: true } };
+  find(expected, "files").content = { mod: MOD, props: { view: "files", bare: true } };
+  assert.deepEqual(find(layout, "sheet"), find(expected, "sheet"));
+  // A sheet without a background or corners: the Git panel has none either.
+  const plain = main();
+  delete find(plain, "sheet").background;
+  delete find(plain, "sheet").corners;
+  const bareLog = find(toMainGit(plain).layout, LOG_ID);
+  assert.equal("background" in bareLog || "corners" in bareLog, false);
 }
 
 // The Git button's block holds the button the mod draws there and the row's right padding.
@@ -122,10 +163,10 @@ assert.ok(BUTTON_WIDTH >= gitButtonWidth(), `BUTTON_WIDTH ${BUTTON_WIDTH}px, the
   const { layout } = toMainGit(main());
   const row = find(layout, TABS_ROW_ID);
   assert.equal(row.type, "row");
-  assert.deepEqual(row.size, { px: 42 }, "as tall as the tab bar was");
+  assert.deepEqual(row.size, { px: 46 }, "as tall as the tab bar was");
   assert.equal(row.resizable, false, "no boundary to drag between the tab bar and the button");
   assert.deepEqual(row.children.map((c) => c.id), ["tabs", WIDGET_ID, BUTTON_ID]);
-  assert.deepEqual(find(layout, "tabs"), { id: "tabs", type: "block", window_drag: true, content: { mod: "tabs" } });
+  assert.deepEqual(find(layout, "tabs"), { id: "tabs", type: "block", window_drag: true, content: { mod: "sheet-tabs" } });
   assert.deepEqual(find(layout, BUTTON_ID), { id: BUTTON_ID, type: "block", size: { px: BUTTON_WIDTH }, window_drag: true, content: { mod: MOD, props: { view: "log-button" } } });
 }
 
@@ -168,7 +209,7 @@ assert.ok(BUTTON_WIDTH >= gitButtonWidth(), `BUTTON_WIDTH ${BUTTON_WIDTH}px, the
   assert.deepEqual(find(plain.layout, "tabs"), find(main(), "tabs"));
   assert.equal(find(plain.layout, TABS_ROW_ID), null);
   assert.equal(find(plain.layout, BUTTON_ID), null);
-  assert.deepEqual(find(plain.layout, "work").children.map((c) => c.id), ["tabs", parentOf(plain.layout, LOG_ID).id, "status"]);
+  assert.deepEqual(find(plain.layout, "work").children.map((c) => c.id), ["tabs", "work-body", "work-bottom"]);
   assert.deepEqual(toMainGit(toMainGit(main()).layout, { button: false }).layout, plain.layout);
   assert.deepEqual(toMainGit(plain.layout).layout, toMainGit(main()).layout);
 }
@@ -182,7 +223,7 @@ assert.ok(BUTTON_WIDTH >= gitButtonWidth(), `BUTTON_WIDTH ${BUTTON_WIDTH}px, the
 }
 
 // A `main` without an expected node fails and names the node.
-for (const id of ["work", "tabs", "work-body", "panel-body", "changes", "files"]) {
+for (const id of ["work", "tabs", "work-body", "sheet", "panel-body", "changes", "files"]) {
   const input = main();
   const parent = parentOf(input, id);
   parent.children = parent.children.filter((c) => c.id !== id);
@@ -190,6 +231,16 @@ for (const id of ["work", "tabs", "work-body", "panel-body", "changes", "files"]
   assert.equal(r.ok, false, `${id} missing`);
   assert.equal(r.layout, undefined);
   assert.match(r.error, new RegExp(`\\b${id}\\b`));
+}
+
+// The main of Herdr 0.1.18 and before, with the work area and the side panel in work-body
+// itself and no sheet: refused, with the Herdr it needs.
+{
+  const old = main();
+  find(old, "work-body").children = find(old, "sheet").children;
+  const r = toMainGit(old);
+  assert.equal(r.ok, false);
+  assert.match(r.error, /`sheet`.*update Herdr to 0\.1\.19 or later/);
 }
 
 // The right ids in the wrong places fail too, instead of producing a layout that looks fine.
@@ -415,10 +466,10 @@ const shippedPath = fileURLToPath(new URL("./layouts/git-tools.json", import.met
 const shippedText = fs.readFileSync(shippedPath, "utf8");
 const shipped = JSON.parse(shippedText);
 {
-  assert.deepEqual(find(shipped, "changes")?.content, { mod: MOD, props: { view: "commit" } });
-  assert.deepEqual(find(shipped, "files")?.content, { mod: MOD, props: { view: "files" } });
-  assert.deepEqual(find(shipped, LOG_CHILD_ID)?.content, { mod: MOD, props: { view: "log" } });
-  assert.deepEqual(find(shipped, CONSOLE_CHILD_ID)?.content, { mod: MOD, props: { view: "console", panel: true } });
+  assert.deepEqual(find(shipped, "changes")?.content, { mod: MOD, props: { view: "commit", bare: true } });
+  assert.deepEqual(find(shipped, "files")?.content, { mod: MOD, props: { view: "files", bare: true } });
+  assert.deepEqual(find(shipped, LOG_CHILD_ID)?.content, { mod: MOD, props: { view: "log", bare: true } });
+  assert.deepEqual(find(shipped, CONSOLE_CHILD_ID)?.content, { mod: MOD, props: { view: "console", panel: true, bare: true } });
   assert.equal(find(shipped, LOG_ID)?.type, "stack");
   assert.equal(find(shipped, TABS_ROW_ID), null, "no row beside the tab bar");
   assert.equal(find(shipped, WIDGET_ID), null);

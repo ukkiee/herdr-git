@@ -116,8 +116,9 @@ export class VcsWidget {
     // nothing until the folder comes (catchUp asks again once the reading is over).
     this.pending = !folder && Boolean(loading);
     // Under a peek nothing is read (holdRead), asked before the folder: one started under a
-    // peek has none until it closes (ui.js location).
-    if (this.host.holdRead?.(cx)) return;
+    // peek has none until it closes (ui.js location). A widget made for one popup (once)
+    // reads now: the host's read once it closes reads its own widget, not this one.
+    if (!this.once && this.host.holdRead?.(cx)) return;
     // Once Herdr is done without a folder, that is the answer, drawn now: the folder never
     // came, so the context is unchanged and nothing else redraws the waiting bar.
     if (!folder) { if (!this.pending && !this.read) { this.read = true; cx.notify(); } return; }
@@ -177,8 +178,10 @@ export class VcsWidget {
   // (docs/herdr-mod-platform.md), and while that read counts as going (read-turns.js STUCK)
   // every poll waits for it and the widget stays empty. The block's first read starts from a
   // timer for that; should it still go unanswered, it is given up and made again once.
+  // A read started less than FIRST_LOOK / 2 ago is a later one's (made once a peek closed,
+  // or on a change) and is left to answer.
   firstLook(cx) {
-    if (!this.reads.busy()) return;
+    if (!this.reads.waited(FIRST_LOOK / 2)) return;
     this.reads.drop();
     this.refresh(cx);
   }

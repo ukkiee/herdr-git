@@ -239,14 +239,25 @@ const fakeCx = () => {
   open = false;
   look();
   assert.deepEqual(made[3], ["poll", "refresh"]);
+  // After the peek, a 0 ms timer refused leaves the reads to the look: the next ask of the
+  // same event still joins them.
+  open = true;
+  assert.equal(p.hold(cx, "poll"), true);
+  open = false; refusing = true;
+  assert.equal(p.hold(cx, "widget"), true);
+  assert.equal(p.hold(cx, "poll"), true);
+  refusing = false;
+  assert.equal(made.length, 4, "not made at once");
+  look();
+  assert.deepEqual(made[4], ["poll", "widget"]);
   // Refused all through the peek, and the 0 ms timer refused too: the first hold after it
   // makes them at once.
   open = true; refusing = true;
   assert.equal(p.hold(cx, "poll"), true);
   open = false;
   assert.equal(p.hold(cx), true);
-  assert.deepEqual(made[4], ["poll"]);
-  assert.equal(made.length, 5);
+  assert.deepEqual(made[5], ["poll"]);
+  assert.equal(made.length, 6);
   refusing = false;
 }
 

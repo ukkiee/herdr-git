@@ -81,8 +81,8 @@ export const PEEK_LOOK = 1000;
 //                          with no peek open and nothing put off: read now
 // }
 // resume's own reads find nothing put off, so their holds are false. A timer the host
-// refuses keeps the reads put off: the next hold under the peek sets one again, and after
-// the peek one whose 0 ms timer is refused calls resume at once.
+// refuses keeps the reads put off: the next hold under the peek sets one again. After the
+// peek, a 0 ms timer refused leaves them to the look, or with none calls resume at once.
 export function peekHold(peeking, resume) {
   let asks = null, look = null, soon = false;
   const take = (cx) => {
@@ -100,7 +100,7 @@ export function peekHold(peeking, resume) {
       if (!open) {
         if (soon) return true;
         try { cx.timer.after(0, (cx) => take(cx)); soon = true; }
-        catch { take(cx); }
+        catch { if (!look) take(cx); }
         return true;
       }
       if (look) return true;

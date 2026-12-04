@@ -182,8 +182,10 @@ export default class CommitView {
   // every poll waits for it and the panel stays on "Loading…". The first read starts from a
   // timer for that; should it still go unanswered, before any answer was shown, it is given
   // up and made again once.
+  // A read started less than FIRST_LOOK / 2 ago is a later one's (made once a peek closed,
+  // or on a change) and is left to answer.
   firstLook(cx) {
-    if (this.read || !this.reads.busy()) return;
+    if (this.read || !this.reads.waited(FIRST_LOOK / 2)) return;
     this.reads.drop();
     this.refresh(cx);
   }
@@ -383,7 +385,7 @@ export default class CommitView {
         }
         else this.error = readFailure(this.t, status);
         this.watch(cx);
-        this.stashTab.refresh(cx);
+        this.stashTab.refresh(cx, true);
       } finally {
         // Read once an answer shows, or the newest read is over; what waited for that runs.
         const newest = this.reads.end(turn);

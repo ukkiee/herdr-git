@@ -954,9 +954,9 @@ for (const [name, kept] of [["main", 4], ["feature/a-branch-name-much-wider-than
     log.list.loadMore(spy);
     assert.equal(spawned, 1, "once it closes");
   }
-  // Asked together under the peek, each read is made once: a first look that reads stands
-  // for the poll's list read (the widget is still read); a search that checks a repository
-  // kept polls itself, so the widget isn't read beside it.
+  // Asked together under the peek: a first look that reads stands for the poll's list read
+  // (the widget is still read), but not while the repository is lost: the poll looks for it
+  // again. A search reads the widget too, also one that checks the repository kept.
   {
     const log = panel({ view: "log" }); found(log, "/b"); log.stay = dwell(); log.list.read = false;
     FOCUSED = PEEK; fresh();
@@ -971,7 +971,54 @@ for (const [name, kept] of [["main", 4], ["feature/a-branch-name-much-wider-than
     kept.refresh(spy); kept.poll(spy);
     FOCUSED = null;
     looks()[0][1](spy);
-    assert.deepEqual([kept.finding.busy(), kept.widget.reads.busy()], [true, false], "the search, which polls");
+    assert.deepEqual([kept.finding.busy(), kept.widget.reads.busy()], [true, true], "the search and the widget's read");
+    const lost = panel({ view: "log" }); found(lost, "/b"); lost.stay = dwell(); lost.list.read = false;
+    FOCUSED = PEEK; fresh();
+    lost.firstLook(spy); lost.poll(spy);
+    lost.reload = () => {};
+    lost.lost = true;
+    FOCUSED = null;
+    looks()[0][1](spy);
+    assert.equal(lost.finding.busy(), true, "lost: the poll looks for the repository");
+  }
+  // What the peek leaves alone: the Stash step of a Commit panel read already under way, and
+  // a VCS widget made for one Branches… popup (the host's read once the peek closes reads
+  // its own widget, not that one).
+  {
+    const c = screens[1][1]().s;
+    FOCUSED = PEEK; fresh();
+    c.stashTab.refresh(spy, true);
+    assert.deepEqual([spawned, looks().length], [1, 0], "the Stash step goes on");
+    const { VcsWidget } = await import("./view-vcs-widget.js");
+    const log = panel({ view: "log" }); found(log, "/b");
+    const once = new VcsWidget();
+    once.init(log, { who: "test", once: true });
+    fresh();
+    once.refresh(spy);
+    assert.deepEqual([once.reads.busy(), looks().length], [true, 0], "a popup's widget reads");
+  }
+  // Another screen's options under the peek: taken now, the list read with the search once
+  // it closes.
+  {
+    const log = panel({ view: "log" }); found(log, "/b");
+    let reloads = 0;
+    log.list.reload = () => { reloads++; };
+    FOCUSED = PEEK; fresh();
+    log.useOptions({ ...log.options, firstParent: !log.options.firstParent }, spy);
+    assert.deepEqual([reloads, looks().length], [0, 1], "no list read under the peek");
+    FOCUSED = null;
+    looks()[0][1](spy);
+    assert.equal(log.finding.busy(), true, "the search once it closes");
+  }
+  // The first look leaves a read started less than FIRST_LOOK / 2 ago to answer: one made
+  // just after a peek closed isn't made twice.
+  {
+    const c = screens[1][1]().s;
+    c.read = false;
+    FOCUSED = null; fresh();
+    c.reads.start();
+    c.firstLook(spy);
+    assert.deepEqual([spawned, c.reads.busy()], [0, true], "the fresh read goes on");
   }
   SPACES = []; FOCUSED = null; afters = []; everies = [];
 }

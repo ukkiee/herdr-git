@@ -288,11 +288,13 @@ export default class LogView {
   }
 
   // → whether it read. Under a peek it looks again once the peek is over, with these checks
-  // (afterPeek).
+  // (afterPeek). A read asked less than FIRST_LOOK / 2 ago is a later one's (made once a peek
+  // closed, or on a change) and is left to answer.
   firstLook(cx) {
     if (!this.shown() || this.readBlocked()) return false;
+    const fresh = this.read ? Date.now() - this.reloadAt < FIRST_LOOK / 2 : this.finding.busy() && !this.finding.waited(FIRST_LOOK / 2);
     const unread = !this.read || (this.repo && (!this.list.read || !this.branches.read));
-    if (!unread || this.peek.hold(cx, "look")) return false;
+    if (!unread || fresh || this.peek.hold(cx, "look")) return false;
     if (!this.read) this.refresh(cx);
     else this.reload(cx);
     return true;
@@ -423,7 +425,8 @@ export default class LogView {
     this.options = next;
     if (JSON.stringify(readArgs(next)) !== JSON.stringify(readArgs(before))) {
       this.jumpTurn++;
-      if (this.repo) this.list.reload(cx);
+      // Under a peek (another screen's options) the list is read with the search once it closes.
+      if (this.repo && !this.peek.hold(cx, "refresh")) this.list.reload(cx);
     } else this.list.restyle(cx);
     cx.notify();
   }
@@ -830,15 +833,14 @@ export default class LogView {
   // included.
   holdRead(cx) { return this.peek.hold(cx, "widget"); }
 
-  // What was asked under the peek (later.js peekHold), each read once. A search, and a first
-  // look that reads, read the list, so they stand for a poll's, not for the widget's read a
-  // poll makes; a search that checks a repository kept polls itself, the widget with it.
+  // What was asked under the peek (later.js peekHold). A search, and a first look that reads
+  // while the repository isn't lost, read the list, so they stand for a poll's, not for the
+  // widget's read a poll makes (a search that only checks the repository kept may poll too,
+  // and the widget is read twice then: one it finds anew doesn't).
   afterPeek(cx, asks) {
-    if (asks.has("refresh")) {
-      const polls = this.checkOnly;
-      this.refresh(cx);
-      if (polls) return;
-    } else if (!(asks.has("look") && this.firstLook(cx)) && asks.has("poll")) { this.poll(cx); return; }
+    const lost = this.lost || this.finding.stuck();
+    if (asks.has("refresh")) this.refresh(cx);
+    else if (!(asks.has("look") && this.firstLook(cx) && !lost) && asks.has("poll")) { this.poll(cx); return; }
     if (asks.has("widget") || (asks.has("poll") && this.drawsWidget() && this.shown())) each(() => this.widget.refresh(cx));
   }
 

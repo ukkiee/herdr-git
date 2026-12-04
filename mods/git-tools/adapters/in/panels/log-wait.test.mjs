@@ -903,7 +903,8 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
     popup.bus = bus; popup.wait = () => () => {}; popup.lang = "en"; popup.t = translator("en");
     popup.init({ ...shown, overlay: "o" }, run);
     popup.op = { ok: true, kind: "merge", canSkip: false, conflicts: ["a.txt"] };
-    const abort = popup.rows().find((r) => r.id === "ops.abort");
+    const rows = popup.rows();
+    const abort = Array.from({ length: rows.length }, (_, i) => rows.row(i)).find((r) => r.id === "ops.abort");
     assert.ok(abort, "the popup shows Abort for the merge");
     popup.activate(abort, run);
     await new Promise((go) => setTimeout(go, 0));

@@ -8,11 +8,15 @@ import { mkdtempSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { makeGit } from "../../adapters/out/git.js";
-import { readHeads, widgetFace, faceOf, popupRows, popupStep, rowAgain } from "./git-heads.js";
+import { readHeads, widgetFace, faceOf, popupRows as popupList, popupStep } from "./git-heads.js";
 import { readOperation } from "./git-operation.js";
 import { translator } from "../i18n/i18n.js";
 import { menuItems, branchContext } from "../../adapters/in/logic/log-menus.js";
 import { trackedBranch } from "./git-branch.js";
+
+// popupRows' answer read row by row, the way the popup draws it, as an array.
+const listed = (list) => Array.from({ length: list.length }, (_, i) => list.row(i));
+const popupRows = (...args) => listed(popupList(...args));
 
 // The person's own git settings stay out of every repository here.
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
@@ -368,24 +372,64 @@ const shape = (rows) => rows.map((r) => r.kind === "rule" ? "|"
 // first branch. Without a search a head folds and unfolds, and the keys stop on it.
 {
   const query = "TOP";
-  const rows = popupRows({ heads: heads(), op: op(), query, folded: new Set(), handled: all }, en);
-  const label = (i) => shape([rows[i]])[0];
-  assert.equal(label(popupStep(rows, -1, 1, { query })), "recent:topic");
-  assert.equal(label(popupStep(rows, popupStep(rows, -1, 1, { query }), 1, { query })), "local:topic");
-  assert.equal(label(popupStep(rows, -1, -1, { query })), "remote:origin/topic");
-  const plain = popupRows({ heads: heads(), op: op(), query: "", folded: new Set(["recent", "local", "remote", "tags"]), handled: all }, en);
-  assert.equal(shape([plain[popupStep(plain, -1, 1, { query: "" })]])[0], shape(plain)[0]);
-  assert.equal(shape([plain[popupStep(plain, -1, -1, { query: "" })]])[0], "[Tags]");
-  assert.equal(popupStep([], -1, 1, { query: "" }), -1);
+  const list = popupList({ heads: heads(), op: op(), query, folded: new Set(), handled: all }, en);
+  const label = (i) => shape([list.row(i)])[0];
+  assert.equal(label(popupStep(list, -1, 1, { query })), "recent:topic");
+  assert.equal(label(popupStep(list, popupStep(list, -1, 1, { query }), 1, { query })), "local:topic");
+  assert.equal(label(popupStep(list, -1, -1, { query })), "remote:origin/topic");
+  const plain = popupList({ heads: heads(), op: op(), query: "", folded: new Set(["recent", "local", "remote", "tags"]), handled: all }, en);
+  assert.equal(shape([plain.row(popupStep(plain, -1, 1, { query: "" }))])[0], "Update Project…");
+  assert.equal(shape([plain.row(popupStep(plain, -1, -1, { query: "" }))])[0], "[Tags]");
+  const none = popupList({ heads: null, op: op(), query: "nothing-like-this", folded: new Set(), handled: all }, en);
+  assert.equal(none.length, 0);
+  assert.equal(popupStep(none, -1, 1, { query: "nothing-like-this" }), -1);
 }
 
-// rowAgain: the row the keyboard was on, found again in the rows of a newer read.
+// An open Tags group with tens of thousands of tags: no tag is read, nor made into a row,
+// until that row is asked for. Then each is a branch row of scope "tag", in name order,
+// after the Tags head; ↑ from nowhere and ↓ from the last tag go round the ends.
 {
-  const rows = [{ kind: "action", id: "vcs.commit" }, { kind: "group", id: "local" }, { kind: "branch", scope: "local", name: "main" }, { kind: "branch", scope: "recent", name: "main" }];
-  assert.equal(rowAgain(rows, { kind: "branch", scope: "recent", name: "main", label: "main" }), 3);
-  assert.equal(rowAgain(rows, { kind: "group", id: "local", open: false }), 1);
-  assert.equal(rowAgain(rows, { kind: "branch", scope: "local", name: "gone" }), -1);
-  assert.equal(rowAgain(rows, undefined), -1);
+  const reads = { n: 0 };
+  const names = Array.from({ length: 30000 }, (_, i) => `v${i}`);
+  const tags = new Proxy(names, { get: (list, key) => { if (typeof key === "string" && /^\d+$/.test(key)) reads.n++; return Reflect.get(list, key); } });
+  const list = popupList({ heads: heads({ tags }), op: op(), query: "", folded: new Set(["recent", "local", "remote"]), handled: all }, en);
+  assert.equal(reads.n, 0);
+  // Update Project, Commit, Push, |, New Branch, New Worktree, Checkout, |, Recent, Local, Remote, Tags.
+  assert.equal(list.length, 12 + 30000);
+  assert.deepEqual(shape([list.row(11)]), ["[Tags]"]);
+  assert.deepEqual(list.row(11), { kind: "group", id: "tags", label: "Tags", open: true, count: 30000 });
+  assert.deepEqual(list.row(12 + 29999), { kind: "branch", scope: "tag", name: "v29999", label: "v29999", current: false, upstream: null, gone: false, ahead: 0, behind: 0 });
+  assert.equal(list.row(12 + 30000), undefined);
+  assert.equal(list.row(-1), undefined);
+  assert.equal(popupStep(list, -1, -1, { query: "" }), 12 + 29999);
+  assert.equal(popupStep(list, 12 + 29999, 1, { query: "" }), 0);
+  // The last tag, asked for twice: by this case and by ↑.
+  assert.equal(reads.n, 2);
+}
+
+// A search keeps the tags holding it, any case, under an open Tags head, as it does branches.
+{
+  const tags = ["release-1", "v1.0", "V1.1", "v2.0"];
+  const rows = popupRows({ heads: heads({ tags }), op: op(), query: "v1", folded: new Set(["tags"]), handled: all }, en);
+  assert.deepEqual(shape(rows), ["[Tags]", "tag:v1.0", "tag:V1.1"]);
+  assert.deepEqual(rows[0], { kind: "group", id: "tags", label: "Tags", open: true, count: 2 });
+  assert.equal(rows[2].label, "V1.1");
+}
+
+// again: the row the keyboard was on, found again in the rows of a newer read, whether a
+// branch, a group head or a tag, though rows came or went above it.
+{
+  const before = popupList({ heads: heads({ tags: ["v1.0", "v2.0"] }), op: op(), query: "", folded: new Set(["remote"]), handled: all }, en);
+  const after = popupList({ heads: heads({ tags: ["v0.9", "v1.0", "v2.0"], recent: ["main", "topic"] }), op: op(), query: "", folded: new Set(["remote"]), handled: all }, en);
+  const at = (list, label) => listed(list).findIndex((r) => shape([r])[0] === label);
+  // 8 actions and rules, [Recent] and 2, [Local] and 3, [Remote], [Tags], then the tags.
+  assert.equal(after.again(before.row(at(before, "tag:v2.0"))), 8 + 3 + 4 + 1 + 1 + 2);
+  assert.equal(after.again(before.row(at(before, "recent:main"))), 9);
+  assert.equal(after.again(before.row(at(before, "local:topic"))), 8 + 3 + 3);
+  assert.equal(after.again(before.row(at(before, "[Tags]"))), 8 + 3 + 4 + 1);
+  assert.equal(after.again(before.row(at(before, "recent:feature"))), -1);
+  assert.equal(after.again({ kind: "branch", scope: "tag", name: "v3.0" }), -1);
+  assert.equal(after.again(undefined), -1);
 }
 
 console.log("git-heads: ok");

@@ -628,6 +628,35 @@ assert.equal(INPUT_LEAST, 40, "the search box's input keeps about six Latin lett
   assert.equal(log.filters.values.since, "", "and clears it");
 }
 
+// A filter's popup is built only while it is open: closed, its content is an empty element, so
+// a frame with every popup closed builds none of their rows and inputs. The first frame after
+// it opens draws the input show() gave the keyboard, so typing lands there at once.
+{
+  const log = panel({ view: "log", folder: "/a" });
+  found(log, "/a");
+  log.width = 2000;
+  const f = log.filters;
+  const FIELDS = { branch: ["log-filter-branch-search", "branchInput"], user: ["log-filter-user-input", "userInput"], date: ["log-filter-date-since", "sinceInput"], path: ["log-filter-path-input", "pathInput"] };
+  const find = (node, id) => (node.ids.includes(id) ? node : [...node.kids, ...node.content].map((k) => find(k, id)).find(Boolean));
+  const inputsIn = (node, out = []) => { if (node.input) out.push(node.input); for (const k of [...node.kids, ...node.content]) inputsIn(k, out); return out; };
+  draw(log);
+  for (const name of Object.keys(FIELDS)) {
+    assert.equal(popovers.get(`log-filter-${name}-popup`)?.open, false, `${name}: drawn closed`);
+    assert.deepEqual([...(contents.get(`log-filter-${name}-popup`) ?? ["no content"])], [], `${name}: closed, its popup's content is empty`);
+  }
+  for (const [name, [id, key]] of Object.entries(FIELDS)) {
+    let focused = null;
+    for (const k of ["branchInput", "userInput", "sinceInput", "pathInput"]) { const state = f[k]; state.focus = () => { focused = state; }; }
+    popovers.get(`log-filter-${name}-popup`).onOpen(true, cx);
+    assert.equal(focused, f[key], `${name}: show() gives its input the keyboard`);
+    const popup = find(nodes.get(log.render(cx)), `log-filter-${name}-popup`);
+    assert.ok(popup && find({ ids: [], kids: popup.content, content: [] }, id), `${name}: the first frame open draws ${id}`);
+    assert.ok(inputsIn({ ids: [], kids: popup.content, content: [] }).includes(focused), `${name}: the input drawn is the one with the keyboard`);
+    for (const other of Object.keys(FIELDS).filter((n) => n !== name)) assert.deepEqual([...(contents.get(`log-filter-${other}-popup`) ?? [])], [], `${name} open: ${other}'s popup stays empty`);
+    f.shut();
+  }
+}
+
 // ⋯'s popup open when ⋯ goes (its last folded filter cleared) comes back closed with it. In
 // English at 820px a Path set folds behind ⋯, as Clear all filters takes a share of the row.
 {

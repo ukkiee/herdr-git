@@ -28,6 +28,7 @@ import { makeGit } from "../../out/git.js";
 import { repoRoot } from "../../../core/app/git-root.js";
 import { readTurns } from "../logic/read-turns.js";
 import { shownOf, sameShown } from "../logic/commit-shown.js";
+import { includedCache } from "../logic/commit-included.js";
 import { oneTimer, dwell, each } from "../logic/later.js";
 import { moveRecent } from "../logic/recent.js";
 import { readStatus } from "../../../core/app/git-status.js";
@@ -153,6 +154,8 @@ export default class CommitView {
     this.closed = CLOSED();
     this.collapsed = COLLAPSED();
     this.rows = []; this.checks = new Map();
+    // included(), check and isLocked, worked out once per change of what they read.
+    this.including = includedCache();
     this.selected = null; this.at = -1;
     this.busy = null; this.held = null; // ui.js takeWrite
     this.progress = {}; // the progress strip's measured width (ui.js progressBar)
@@ -207,9 +210,7 @@ export default class CommitView {
 
   // included() →[{ path, status }]: the files checked for the next commit, both groups,
   // the operation's staged files with them.
-  included() {
-    return [...this.changes, ...this.unversioned].filter((file) => this.picked.has(file.path) || this.locked.has(file.path));
-  }
+  included() { return this.including.included(this); }
 
   // operation() → readOperation's result for the shown repository ({ kind, conflicts, … }),
   // or null when not read.
@@ -527,15 +528,14 @@ export default class CommitView {
   check(r) {
     let state = this.checks.get(r.id);
     if (!state) {
-      const on = this.locked.size ? new Set([...this.picked, ...this.locked]) : this.picked;
-      state = checkState(r.paths, on);
+      state = checkState(r.paths, this.including.on(this));
       this.checks.set(r.id, state);
     }
     return state;
   }
 
   // A row whose every file the operation staged: its checkbox stays checked and off.
-  isLocked(r) { return this.locked.size > 0 && r.paths.length > 0 && r.paths.every((path) => this.locked.has(path)); }
+  isLocked(r) { return this.including.isLocked(this, r); }
 
   current() { return this.rows[this.at] ?? null; }
 

@@ -179,11 +179,11 @@ export default class LogBranches {
       if (this.failed && host.error === this.failed) host.fail(null, cx);
       this.failed = null;
       const before = this.picked ? this.refOf(this.picked) : null;
-      const held = this.held, back = held && held.builds === this.builds && this.list.top === held.shown;
+      const back = this.heldTop();
       this.held = null;
       this.took(r);
       this.build();
-      if (back) this.list.top = held.top;
+      if (back != null) this.list.top = back;
       // Following a moved limit reads the list again: a refusal there still draws the tree.
       each(() => this.follow(before, cx));
       host.redraw(cx);
@@ -205,7 +205,9 @@ export default class LogBranches {
   keep() {
     if (!this.read || !this.data || this.failed || !this.key) return null;
     const { tags: _tags, ...data } = this.data;
-    return { key: this.key, data, prefs: this.prefs, mine: this.mine, collapsed: new Set(this.collapsed), top: this.list.top };
+    // Left again before the tags came back, the scroll restore left short of is still the
+    // one to go back to.
+    return { key: this.key, data, prefs: this.prefs, mine: this.mine, collapsed: new Set(this.collapsed), top: this.heldTop() ?? this.list.top };
   }
 
   // Back on a folder: the tree as keep() left it, its tags still to come. With the key the
@@ -231,6 +233,13 @@ export default class LogBranches {
     const shown = Math.min(was.top, this.list.limit(this.rows.length));
     this.list.top = shown;
     this.held = shown < was.top ? { top: was.top, shown, builds: this.builds } : null;
+  }
+
+  // The top restore left short of, while the list is still where restore left it and its
+  // rows are the ones it built (no scroll, fold or filter since); else null.
+  heldTop() {
+    const h = this.held;
+    return h && h.builds === this.builds && this.list.top === h.shown ? h.top : null;
   }
 
   // The limit this tree set on the Commit list follows what it was set on: HEAD moves

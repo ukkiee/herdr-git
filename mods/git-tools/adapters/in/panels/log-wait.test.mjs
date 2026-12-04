@@ -984,6 +984,18 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
     assert.equal(inTree(), 40, "back, the folder stayed: the read brings every tag back");
     assert.equal(tree.list.top, top, "back with Tags open, scrolled into them: the read that brings them back scrolls the list where it was left");
 
+    // Left again while the read that brings the tags back is on the way, nothing scrolled or
+    // changed since the return: the folder keeps where it was left before.
+    go("/elsewhere");
+    go(repo);
+    tree.reload(run);
+    go("/elsewhere");
+    assert.equal(log.seen.get(JSON.stringify([repo, null]))?.branches?.top, top, "left again before the tags came back: the folder keeps where the list was left before");
+    go(repo);
+    tree.reload(run);
+    await settle();
+    assert.equal(tree.list.top, top, "back again: the read that brings the tags back scrolls the list where it was left before");
+
     go("/elsewhere");
     go(repo);
     tree.setFold("local", true, run);
@@ -991,6 +1003,26 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
     tree.reload(run);
     await settle();
     assert.ok(folded < top && tree.list.top === folded, "back, a group folded before the tags came: the list stays where it is");
+
+    // Left again before the tags came back, the list scrolled or a group folded since the
+    // return: the folder keeps where the list is.
+    tree.list.fit = 1; // the tree without its tags, Local folded, scrolls a row or more
+    for (const moved of ["scrolled", "folded"]) {
+      const deep = tree.rows.length - 5;
+      tree.list.top = deep;
+      go("/elsewhere");
+      go(repo);
+      const shown = tree.list.top;
+      assert.ok(shown > 0 && shown < deep, `back with the tags still to come: the list stops short of where it was left (${shown} of ${deep})`);
+      if (moved === "scrolled") tree.list.top = shown - 1;
+      else tree.setFold("local", false, run);
+      const now = tree.list.top;
+      go("/elsewhere");
+      assert.equal(log.seen.get(JSON.stringify([repo, null]))?.branches?.top, now, `left again, ${moved} since the return: the folder keeps where the list is`);
+      go(repo);
+      tree.reload(run);
+      await settle();
+    }
   } finally {
     EXEC = never;
     rmSync(base, { recursive: true, force: true });

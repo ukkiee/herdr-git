@@ -923,16 +923,55 @@ for (const [name, kept] of [["main", 4], ["feature/a-branch-name-much-wider-than
     assert.deepEqual([spawned, looks().length], [0, 0], "nothing to read: no look");
   }
   // A screen started under a peek in a space with no place kept for it (another space, a
-  // copy started after a reload) waits with no folder rather than take the peek's.
+  // copy started after a reload) waits with no folder rather than take the peek's, and the
+  // look reads the folder once the peek is over.
   {
     SPACES = [{ id: "s2", active: true, folder: "/c", machine: null }];
     FOCUSED = { ...PEEK, space: "s2" }; fresh();
     const f = screen(Files);
+    let now = 0;
+    f.stay = dwell({ now: () => now });
     f.refresh(spy);
-    assert.deepEqual([f.root, spawned], [null, 0], "no folder under the peek");
+    assert.deepEqual([f.root, spawned, looks().length], [null, 0, 1], "no folder under the peek, and a look");
     FOCUSED = null;
-    f.refresh(spy);
+    looks()[0][1](spy);
     assert.equal(f.root, "/c", "the space's folder once it closes");
+    // A folder moved to is read once it has stayed DWELL ms.
+    const stayed = afters.filter(([ms]) => ms === 500);
+    assert.equal(stayed.length, 1, "the look takes the folder up");
+    now += 500;
+    stayed[0][1](spy);
+    assert.ok(spawned > 0, "and reads it");
+    SPACES = [{ id: "s1", active: true, folder: "/b", machine: null }];
+  }
+  // The Commit list's next batch waits under the peek.
+  {
+    const log = panel({ view: "log" }); found(log, "/b"); log.list.more = true;
+    FOCUSED = PEEK; fresh();
+    log.list.loadMore(spy);
+    assert.deepEqual([spawned, Boolean(log.list.loading)], [0, false], "no next batch under the peek");
+    FOCUSED = null;
+    log.list.loadMore(spy);
+    assert.equal(spawned, 1, "once it closes");
+  }
+  // Asked together under the peek, each read is made once: a first look that reads stands
+  // for the poll's list read (the widget is still read); a search that checks a repository
+  // kept polls itself, so the widget isn't read beside it.
+  {
+    const log = panel({ view: "log" }); found(log, "/b"); log.stay = dwell(); log.list.read = false;
+    FOCUSED = PEEK; fresh();
+    log.firstLook(spy); log.poll(spy);
+    let reloads = 0;
+    log.reload = () => { reloads++; };
+    FOCUSED = null;
+    looks()[0][1](spy);
+    assert.deepEqual([reloads, log.polls.busy(), log.widget.reads.busy()], [1, false, true], "one list read, the widget's too");
+    const kept = panel({ view: "log" }); found(kept, "/b"); kept.stay = dwell(); kept.checkOnly = true;
+    FOCUSED = PEEK; fresh();
+    kept.refresh(spy); kept.poll(spy);
+    FOCUSED = null;
+    looks()[0][1](spy);
+    assert.deepEqual([kept.finding.busy(), kept.widget.reads.busy()], [true, false], "the search, which polls");
   }
   SPACES = []; FOCUSED = null; afters = []; everies = [];
 }

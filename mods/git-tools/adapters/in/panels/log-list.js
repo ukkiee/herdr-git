@@ -74,7 +74,7 @@ import { formatTime } from "../../../core/i18n/i18n.js";
 import { layoutGraph, collapseLinear, reachableFrom, longEdges, graphWindow, indexSegments, segmentsIn, fitLabels } from "../logic/graph.js";
 import { readArgs } from "../logic/log-options.js";
 import { openCommitMenu } from "./log-details.js";
-import { tip, ROW, row, notice, skeleton, skeletonSize, strokePath, WindowedList, openMenu, uiGlyph } from "../shared/ui.js";
+import { tip, ROW, row, notice, skeleton, skeletonSize, strokePath, WindowedList, openMenu, uiGlyph, peeking } from "../shared/ui.js";
 import { relatives } from "../../../core/app/git-revision.js";
 import { firstBatch } from "../logic/recent.js";
 import { oneTimer, each } from "../logic/later.js";
@@ -443,8 +443,10 @@ export default class LogList {
     this.commits = []; this.loaded = new Set(); this.seen = 0; this.through = []; this.current = new Set(); this.notPicked = null;
   }
 
+  // Under Herdr's peek the next batch waits (ui.js peeking): the list's first draw once it
+  // closes asks again (render), and so does the panel's poll for one that failed (retry).
   loadMore(cx) {
-    if (this.loading || !this.more || !this.host.repo) return;
+    if (this.loading || !this.more || !this.host.repo || peeking()) return;
     const work = this.fetch(false);
     cx.spawn(async (cx) => {
       const r = await work;

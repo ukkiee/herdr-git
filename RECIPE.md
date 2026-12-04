@@ -963,7 +963,8 @@ panel, the Commit panel, the Files panel and the VCS widget keep the folder they
 and read nothing while it is open. Their 10 s reads, folder watches and other screens'
 changes wait, and so does a read that waited for one before it to end; a read already
 under way goes on, with what its answer leads to, and so do the reads a press before the
-peek asked for (a commit picked). A screen that put one off reads once
+peek asked for (a commit picked). The Commit list's next batch waits too, until the list
+is drawn after the peek. A screen that put one off reads once
 within 1 s of the peek closing (or with the first read asked before then, which then reads
 nothing apart), and one that put nothing off reads nothing then. A Log tab or Commit panel
 opened with `props.folder` holds its reads the same way. A screen started under a peek with

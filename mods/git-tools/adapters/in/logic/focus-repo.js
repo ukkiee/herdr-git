@@ -55,23 +55,20 @@ export function whereFocused({ space, focused, panes = [], tabs = {} } = {}) {
 export function peekOpen({ focused, layout = () => null } = {}) {
   const f = focused ?? null;
   if (!f || f.pane !== null || !str(f.terminal)) return false;
-  return !layoutTerminals(layout()).has(f.terminal);
+  return !holdsTerminal(layout(), f.terminal);
 }
 
-// The terminals the blocks of a layout tree hold (content.terminal), hidden ones and every
-// stack child included: layout() leaves the layout's options out (docs/herdr-mod-platform.md),
-// and one may show a block the tree has hidden, so a block that could be shown counts.
-// Floating blocks don't: Herdr names a floating terminal holding the keyboard by its pane.
-function layoutTerminals(tree) {
-  const out = new Set();
-  const walk = (node) => {
-    if (!node || typeof node !== "object") return;
-    const t = str(node.content?.terminal);
-    if (t) out.add(t);
-    if (Array.isArray(node.children)) node.children.forEach(walk);
-  };
-  walk(tree);
-  return out;
+// Whether a block of the layout tree `node` holds `terminal` (content.terminal), hidden ones
+// and every stack child included: layout() leaves the layout's options out
+// (docs/herdr-mod-platform.md), and one may show a block the tree has hidden, so a block that
+// could be shown counts. Floating blocks don't: Herdr names a floating terminal holding the
+// keyboard by its pane. A module function, not a closure calling itself: such a closure is a
+// cycle Herdr's engine never frees, and this runs on every location() while no pane has the
+// focus.
+function holdsTerminal(node, terminal) {
+  if (!node || typeof node !== "object") return false;
+  if (str(node.content?.terminal) === terminal) return true;
+  return Array.isArray(node.children) && node.children.some((c) => holdsTerminal(c, terminal));
 }
 
 // layoutLoading({ space, machines }) → whether Herdr is still reading the layout a folder

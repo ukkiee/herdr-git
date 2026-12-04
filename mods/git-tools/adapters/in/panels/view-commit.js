@@ -311,7 +311,7 @@ export default class CommitView {
     // once it has stayed DWELL ms: one passed through is never read. What it shows
     // meanwhile is its remembered view or the skeleton, and settled() holds already, so a
     // press writes to the repository shown, never to the one left.
-    if (!folder || this.holdRead(cx) || this.stay.hold(cx, (cx) => this.refresh(cx))) return;
+    if (this.holdRead(cx) || !folder || this.stay.hold(cx, (cx) => this.refresh(cx))) return;
     const turn = this.reads.start();
     this.again = false;
     let held = false, used = false;

@@ -192,8 +192,9 @@ export default class FilesView {
     const moved = this.enter(cx);
     const context = this.context, root = this.root, on = this.on;
     // Under a peek nothing is read, the preview and the search list included: one refresh
-    // is made once it closes (later.js peekHold).
-    if (!root || this.peek.hold(cx) || this.stay.hold(cx, (cx) => this.refresh(cx))) return moved;
+    // is made once it closes (later.js peekHold). Asked before the folder: one started under
+    // a peek has none until it closes (ui.js location).
+    if (this.peek.hold(cx) || !root || this.stay.hold(cx, (cx) => this.refresh(cx))) return moved;
     // The preview and the search list are read apart from the folder: one the host refuses
     // costs the folder's read nothing. A preview drawn asks again on the next refresh.
     if (this.arrived) {

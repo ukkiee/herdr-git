@@ -287,13 +287,15 @@ export default class LogView {
     cx.timer.every(10000, (cx) => this.poll(cx));
   }
 
+  // → whether it read. Under a peek it looks again once the peek is over, with these checks
+  // (afterPeek).
   firstLook(cx) {
-    if (!this.shown() || this.readBlocked()) return;
-    // Under a peek it looks again once the peek is over, with these checks (afterPeek).
+    if (!this.shown() || this.readBlocked()) return false;
     const unread = !this.read || (this.repo && (!this.list.read || !this.branches.read));
-    if (!unread || this.peek.hold(cx, "look")) return;
+    if (!unread || this.peek.hold(cx, "look")) return false;
     if (!this.read) this.refresh(cx);
     else this.reload(cx);
+    return true;
   }
 
   // A read that ends the loading skeleton (the repository, the Branch tree, the Commit
@@ -672,7 +674,7 @@ export default class LogView {
       if (left !== undefined) this.stay.moved();
     }
     if (asked) this.checkOnly = false;
-    if (!folder || this.peek.hold(cx, "refresh") || this.stay.hold(cx, (cx) => this.refresh(cx))) return;
+    if (this.peek.hold(cx, "refresh") || !folder || this.stay.hold(cx, (cx) => this.refresh(cx))) return;
     const turn = this.finding.start(), check = this.checkOnly;
     this.checkOnly = false;
     let used = false;
@@ -828,13 +830,15 @@ export default class LogView {
   // included.
   holdRead(cx) { return this.peek.hold(cx, "widget"); }
 
-  // What was asked under the peek (later.js peekHold). A search reads the list after it, so
-  // it stands for a first look and a poll, but not for the widget's read a poll makes.
+  // What was asked under the peek (later.js peekHold), each read once. A search, and a first
+  // look that reads, read the list, so they stand for a poll's, not for the widget's read a
+  // poll makes; a search that checks a repository kept polls itself, the widget with it.
   afterPeek(cx, asks) {
-    const search = asks.has("refresh");
-    if (search) this.refresh(cx);
-    else if (asks.has("look")) this.firstLook(cx);
-    if (!search && asks.has("poll")) { this.poll(cx); return; }
+    if (asks.has("refresh")) {
+      const polls = this.checkOnly;
+      this.refresh(cx);
+      if (polls) return;
+    } else if (!(asks.has("look") && this.firstLook(cx)) && asks.has("poll")) { this.poll(cx); return; }
     if (asks.has("widget") || (asks.has("poll") && this.drawsWidget() && this.shown())) each(() => this.widget.refresh(cx));
   }
 

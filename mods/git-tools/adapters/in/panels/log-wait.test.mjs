@@ -2116,7 +2116,12 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
     // and read again as next batches. Each case first reads three batches, then a commit
     // lands on top.
     let tops = 0;
-    const onTop = () => fast([{ ref: "refs/heads/main", msg: `top${++tops}`, at: T + (3000 + tops) * 60, from: "refs/heads/main^0" }]);
+    // n commits on main, one after the other, through one fast-import.
+    const onTop = (n = 1) => {
+      const list = Array.from({ length: n }, (_, k) => ({ ref: "refs/heads/main", msg: `top${tops + k + 1}`, at: T + (3000 + tops + k + 1) * 60, from: k ? `:${k}` : "refs/heads/main^0" }));
+      tops += n;
+      fast(list);
+    };
     const threeBatches = async () => {
       const l = make();
       await l.fetch(true);
@@ -2207,10 +2212,88 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
       l.list.fit = 30;
       l.list.top = 900;
       const inView = l.rows.slice(900, 930).map((m) => m.commit.hash);
-      for (let k = 0; k < 200; k++) onTop();
+      onTop(200);
       await l.fetch(true);
       for (const hash of inView) assert.ok(l.index.has(hash), "200 commits added on top: the rows in view are still rows");
       await same(l, "rows in view pushed past a batch");
+    }
+    // The row drawn in part under the whole ones is in view too: 70 commits on top push it
+    // alone past the first batch (rows 900 to 929 land at 970 to 999, row 930 at 1,000).
+    {
+      const l = await threeBatches();
+      l.list.fit = 30;
+      l.list.top = 900;
+      const part = l.rows[930].commit.hash;
+      onTop(70);
+      await l.fetch(true);
+      assert.ok(l.index.has(part), "70 commits added on top: the row drawn in part is still a row");
+      await same(l, "a row drawn in part pushed past a batch");
+    }
+    // At the top of a list read three batches deep, with every commit kept in the first
+    // answer, the read again does not walk the old list (it may be tens of thousands deep).
+    {
+      const l = await threeBatches();
+      l.list.top = 0;
+      onTop();
+      let walked = 0;
+      const walks = new Set(["map", "forEach", "find", "findIndex", "filter", "reduce", "slice", "indexOf"]);
+      l.commits = new Proxy(l.commits, {
+        get(t, k, self) {
+          if (typeof k === "symbol" || /^\d+$/.test(k) || walks.has(k)) walked++;
+          return Reflect.get(t, k, self);
+        },
+      });
+      await l.fetch(true);
+      assert.equal(walked, 0, "everything kept is in the first answer: the old list is not walked");
+      await same(l, "the top read again over a deep list");
+    }
+    // Each step of a search reads on from where git stopped: 2,500 commits on top push the
+    // row on top to 2,500, three batches are read, and git gives each commit once.
+    {
+      const l = await threeBatches();
+      l.list.top = 0;
+      const first = l.rows[0].commit.hash;
+      onTop(2500);
+      const asked = [];
+      const { git: real } = l.host.repo;
+      l.host.repo = { ...l.host.repo, git: { ...real, read: (root, args) => {
+        if (args[0] === "log") asked.push(Number(args.find((a) => a.startsWith("--max-count=")).slice(12)));
+        return real.read(root, args);
+      } } };
+      await l.fetch(true);
+      assert.ok(l.index.has(first), "the row on top, 2,500 below the new top: still a row");
+      assert.equal(l.seen, 3000, "read as far as the row on top: three batches");
+      assert.equal(asked.reduce((a, b) => a + b, 0), l.seen, `each commit asked of git once (asked ${asked.join(", ")})`);
+      l.host.repo = repoOf;
+      await same(l, "a search read on in steps");
+    }
+    // The search's bound is set by the first answer: scrolled to the last row while git
+    // answered, the read again goes as far as the 3,000 commits held plus the 1,000 new ones
+    // the first answer brought (2,500 were added on top), not as far as a later answer's.
+    {
+      const l = await threeBatches();
+      l.list.top = 0;
+      onTop(2500);
+      const work = l.fetch(true);
+      l.list.top = l.rows.length - 1;
+      await work;
+      assert.equal(l.seen, 4000, "the bound: 3,000 held and 1,000 new");
+      await same(l, "scrolled down while a search ran");
+    }
+    // Under No Merges the bound counts a merge added on top as git does: the 1,000th commit
+    // picked, one merge on top pushes it to git's 1,001st, and it is read on to.
+    {
+      const l = make();
+      l.host.options = readOptions({ noMerges: true, firstParent: true });
+      await l.fetch(true);
+      assert.deepEqual([l.rows.length, l.seen], [1000, 1000], "no merge among the first 1,000 commits git gives");
+      const picked = l.rows[999].commit.hash;
+      l.host.picks = { picked: new Set([picked]), anchor: picked, lead: picked };
+      fast([{ ref: "refs/heads/main", msg: "merge on top", at: T + (3000 + ++tops) * 60, from: "refs/heads/main^0", merge: at("main~5") }]);
+      await l.fetch(true);
+      assert.ok(l.index.has(picked), "a merge added on top: the 1,000th commit picked is still a row");
+      const shown = git(repo, "log", "--date-order", "--first-parent", "--no-merges", "--format=%H", `--max-count=${l.rows.length}`, "--branches", "--remotes", "--tags", "HEAD").stdout.trim().split("\n");
+      assert.deepEqual(l.rows.map((m) => m.commit.hash), shown, "No Merges: git's commits, in git's order");
     }
   } finally {
     rmSync(base, { recursive: true, force: true });

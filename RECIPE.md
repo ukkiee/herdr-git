@@ -1411,10 +1411,12 @@ layout is told the same as a peek, so the screens hold then too.
     again as next batches. A list scrolled through 10,000 commits and looked at from its
     top reads 1,000 again. When the person scrolls or picks further down while that read
     runs, it reads on that far before it lands, so the rows in view stay. Commits added on top
-    push the rest down: when a commit picked or a row in view is not in the answer, it reads
-    one batch more at a time until it is, as far as the commits held plus the new ones the
-    first answer brought, or git's end (a commit gone from history, or one past which the
-    answer already holds a commit that was below it, is not looked for). A read again of
+    push the rest down: when a commit picked or a row in view (the one drawn in part at the
+    bottom too) is not in the answer, it reads one batch more at a time, on from where git
+    stopped, until it is, as far as the commits git gave the list plus the new ones git gave
+    in the first answer (merges No Merges leaves out count in both; set by the first answer,
+    not raised by scrolling while it reads), or git's end (a commit gone from history, or one
+    past which the answer already holds a commit that was below it, is not looked for). A read again of
     several batches still records where each batch ends, so a later one from the top reads
     one batch again. Another branch limit, filter or graph option reads the first 1,000 alone.
   - The first look at a repository, a branch or a filter is read twice at once: without

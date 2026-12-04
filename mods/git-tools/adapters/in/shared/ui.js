@@ -1167,14 +1167,17 @@ export class WindowedList {
     return false;
   }
 
+  // Rows drawn from top: the whole ones that fit and one more, which fills the part-row gap
+  // at the bottom (the box clips it).
+  shown(count) { return Math.max(0, Math.min(count - this.top, this.fit + 1)); }
+
   // True when the last rows are in view: time to read the next batch.
   nearEnd(count, margin = 50) { return this.top + this.fit + margin >= count; }
 
   render(count, renderRow, t) {
     const h = this.rowHeight;
     this.top = Math.max(0, Math.min(this.top, this.limit(count)));
-    // One extra row fills the part-row gap at the bottom; the box clips it.
-    const shown = Math.max(0, Math.min(count - this.top, this.fit + 1));
+    const shown = this.shown(count);
     const rows = [];
     for (let i = 0; i < shown; i++) rows.push(renderRow(this.top + i));
     const scrolls = count > this.fit && this.height > 0;

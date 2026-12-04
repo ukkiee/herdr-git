@@ -165,6 +165,12 @@ const all = await readLog(git, repo);
   assert.deepEqual([one.commits.map((c) => c.hash), one.read, one.through], [[c6], 2, [[m, c4]]]);
   const next = await readLog(git, repo, { noMerges: true, skip: one.read, count: 2 });
   assert.deepEqual([next.commits.map((c) => c.hash), next.read, next.through], [[f2, c4], 2, []]);
+  // Batch ends count both: commits shown and commits git gave. git gives the merge second
+  // (c6, m, f2, c4, f1, c2, c1), so it counts in what was read and not in what shows.
+  const order = raw(repo, ["log", "--date-order", "--format=%H", "--branches", "--remotes", "--tags", "HEAD"]).split("\n");
+  assert.deepEqual(order, [c6, m, f2, c4, f1, c2, c1]);
+  const ends = await readLog(git, repo, { noMerges: true, batch: 2 });
+  assert.deepEqual(ends.ends, [[1, 2], [3, 4], [5, 6], [6, 7]]);
 }
 
 // Author time and commit time: a cherry-pick keeps the author's date and gets a new

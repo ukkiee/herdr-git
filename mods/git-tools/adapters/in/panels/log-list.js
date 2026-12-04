@@ -302,7 +302,7 @@ export default class LogList {
   reach() {
     const n = this.rows.length;
     if (!n) return 0;
-    let last = Math.min(n - 1, this.list.top + this.list.fit + NEAR);
+    let last = Math.min(n - 1, this.list.top + this.list.shown(n) - 1 + NEAR);
     for (const hash of this.host.picks.picked) {
       const at = this.index.get(hash);
       if (at !== undefined && at > last) last = at;
@@ -314,28 +314,36 @@ export default class LogList {
   }
 
   // The commits a read again must hold before it replaces the rows: every one picked and
-  // every one in view, by hash. One missing from the answer r is let go (gone from history,
-  // or moved further down than the answer reaches, which only a reorder of commits of the
-  // same second does) when r holds a commit that was below it.
+  // every row drawn (the one in part at the bottom too), by hash. One missing from the
+  // answer r is let go (gone from history, or moved further down than the answer reaches,
+  // which only a reorder of commits of the same second does) when r holds a commit that was
+  // below it. Where the old commits were is looked up only when one is missing: the old
+  // list may be tens of thousands deep while the answer is one batch.
   missing(r) {
-    const was = new Map(this.commits.map((c, i) => [c.hash, i]));
-    const got = new Set(), keep = new Set();
+    const keep = new Set(this.host.picks.picked);
+    const { top } = this.list;
+    for (let i = top; i < top + this.list.shown(this.rows.length); i++) keep.add(this.rows[i].commit.hash);
+    const got = new Set(r.commits.map((c) => c.hash));
+    const lost = [...keep].filter((hash) => !got.has(hash));
+    if (!lost.length) return lost;
+    // Not collapsed, every commit is a row: a row's number is its commit's place.
+    const was = this.rows.length === this.commits.length ? this.index : new Map(this.commits.map((c, i) => [c.hash, i]));
     let reached = -1;
     for (const c of r.commits) {
-      got.add(c.hash);
       const at = was.get(c.hash);
       if (at !== undefined && at > reached) reached = at;
     }
-    for (const hash of this.host.picks.picked) keep.add(hash);
-    for (let i = this.list.top; i < Math.min(this.rows.length, this.list.top + this.list.fit); i++) keep.add(this.rows[i].commit.hash);
-    return [...keep].filter((hash) => !got.has(hash) && was.has(hash) && was.get(hash) > reached);
+    return lost.filter((hash) => was.has(hash) && was.get(hash) > reached);
   }
 
-  // How far a read again goes looking for the commits missing(): the commits held plus the
-  // new ones its first answer r brought, in whole batches. Fixed for the read, so the
-  // search (one batch more each try) ends there or at git's end.
+  // How far a read again goes looking for the commits missing(): the commits git gave the
+  // list plus the new ones git gave in the first answer r, in whole batches. Both count in
+  // git's commits, merges No Merges leaves out included (seen counts them, and a new merge
+  // on top pushes the rest down as far as any commit). Fixed at the first answer, so the
+  // search ends there or at git's end.
   limit(r) {
-    const added = r.commits.filter((c) => !this.loaded.has(c.hash)).length;
+    const merges = new Set(this.through.map(([hash]) => hash));
+    const added = r.commits.filter((c) => !this.loaded.has(c.hash)).length + (r.through ?? []).filter(([hash]) => !merges.has(hash)).length;
     return Math.ceil((this.seen + added) / BATCH) * BATCH;
   }
 
@@ -349,24 +357,39 @@ export default class LogList {
     const needed = () => (top ? BATCH : rereadCount(this.ends, this.reach(), BATCH));
     // `top` is shadowed below by the commit kept on top over a preview.
     const one = top;
-    let count = fresh ? needed() : BATCH, limit = null;
+    const read = (skip, count) => readLog(repo.git, repo.root, { skip, count, batch: BATCH, branch: host.branch, extra: host.filterArgs, ...readArgs(host.options) });
+    let count = fresh ? needed() : BATCH;
     this.loading = true;
     const work = (async () => {
       let r;
-      for (;;) {
-        r = await readLog(repo.git, repo.root, { skip, count, batch: BATCH, branch: host.branch, extra: host.filterArgs, ...readArgs(host.options) });
-        if (turn !== this.turn) return null;
-        if (!fresh || one || !r.ok || (r.read ?? r.commits.length) < count) break;
-        // Scrolled or picked past what this read reaches while git answered: read that far,
-        // else the rows in view would be gone when it lands.
-        const now = needed();
-        if (now > count) { count = now; continue; }
-        // Commits added on top push the ones below down: a commit picked or in view may now
-        // sit past this answer, while its old place said it was in it.
-        limit ??= this.limit(r);
-        if (count >= limit || !this.missing(r).length) break;
-        count += BATCH;
+      if (!fresh) r = await read(skip, count);
+      else {
+        // A read again goes on in steps, each reading only the commits after the ones git
+        // gave before and joining them on. A ref that moves between steps makes the refs
+        // watch read again (a new turn), so the steps never join two states of history.
+        let limit = null, part = null;
+        for (;;) {
+          const from = r?.read ?? 0;
+          part = await read(from, count - from);
+          if (turn !== this.turn) return null;
+          if (!part.ok) break;
+          r = joinAnswers(r, part);
+          if (one || r.read < count) break;
+          limit ??= this.limit(r);
+          // Scrolled or picked past what this read reaches while git answered: read that far,
+          // else the rows in view would be gone when it lands. needed() stays within the
+          // commits git gave the list (rereadCount), so within limit while the list holds
+          // them; a preview landing meanwhile only makes it smaller.
+          const now = Math.min(needed(), limit);
+          if (now > count) { count = now; continue; }
+          // Commits added on top push the ones below down: a commit picked or in view may now
+          // sit past this answer, while its old place said it was in it.
+          if (count >= limit || !this.missing(r).length) break;
+          count += BATCH;
+        }
+        if (!part.ok) r = part;
       }
+      if (turn !== this.turn) return null;
       this.loading = false; this.read = true; this.pending = null;
       // The full read is here (or failed): a preview that lands after it is void, also
       // while a next batch is being read.
@@ -797,4 +820,19 @@ export default class LogList {
       .child(this.list.render(n, (i) => this.commitRow(i, t, palette, cols, v, labelSpace, look), t))
       .when(v.max > 0 && v.room > 0, (el) => el.child(this.scrollStrip(v, t)));
   }
+}
+
+// Two readLog answers as one: `b` read on from where `a` stopped (skip: a.read). a: null
+// before the first. read is always set (No Merges or not); b's batch ends go on from a's
+// counts, so each batch still ends where git's batches do. a's arrays are this read's own
+// and grow in place.
+function joinAnswers(a, b) {
+  const read = b.read ?? b.commits.length;
+  if (!a) return { ...b, read };
+  const shown = a.commits.length, was = a.read;
+  for (const c of b.commits) a.commits.push(c);
+  for (const pair of b.through ?? []) a.through.push(pair);
+  for (const [s, n] of b.ends ?? []) a.ends.push([shown + s, was + n]);
+  a.read = was + read;
+  return a;
 }

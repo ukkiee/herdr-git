@@ -16,32 +16,44 @@ export const INCLUDED_FROM = Object.freeze(["changes", "unversioned", "picked", 
 //   isLocked: whether the operation staged every path of the row (row.paths), so its
 //     checkbox stays checked and off. Kept by row object: rows are built anew when what
 //     they list changes.
+// What it worked out sits in its own fields, each a list, set or map: the panel keeps the
+// cache in a field, and a closed panel is emptied by letGo (main.js close), which reaches a
+// plain object's fields one level down but nothing a closure holds. So no field may hold a
+// plain object, and the methods read `this`: letGo puts a copy in the panel's field.
 export function includedCache() {
-  let from = null, values = null, on = null, included = null, rows = null;
-  const take = (panel) => {
-    if (from && INCLUDED_FROM.every((key, i) => from[i] === panel[key])) return values;
-    from = INCLUDED_FROM.map((key) => panel[key]);
-    values = Object.fromEntries(INCLUDED_FROM.map((key, i) => [key, from[i]]));
-    on = null; included = null; rows = new WeakMap();
-    return values;
-  };
-  const onOf = (v) => (on ??= v.locked.size ? new Set([...v.picked, ...v.locked]) : v.picked);
   return {
-    on: (panel) => onOf(take(panel)),
+    // The objects the answers come from, in INCLUDED_FROM order; [] until the first ask
+    // and once emptied, which no panel's fields match.
+    from: [],
+    checked: null,
+    files: null,
+    rows: new WeakMap(),
+    take(panel) {
+      if (this.from.length === INCLUDED_FROM.length && INCLUDED_FROM.every((key, i) => this.from[i] === panel[key])) return;
+      this.from = INCLUDED_FROM.map((key) => panel[key]);
+      this.checked = null; this.files = null; this.rows = new WeakMap();
+    },
+    checkedOf(panel) {
+      return (this.checked ??= panel.locked.size ? new Set([...panel.picked, ...panel.locked]) : panel.picked);
+    },
+    on(panel) {
+      this.take(panel);
+      return this.checkedOf(panel);
+    },
     included(panel) {
-      const v = take(panel);
-      if (!included) {
-        const checked = onOf(v);
-        included = [...v.changes, ...v.unversioned].filter((file) => checked.has(file.path));
+      this.take(panel);
+      if (!this.files) {
+        const checked = this.checkedOf(panel);
+        this.files = [...panel.changes, ...panel.unversioned].filter((file) => checked.has(file.path));
       }
-      return included;
+      return this.files;
     },
     isLocked(panel, row) {
-      const v = take(panel);
-      let locked = rows.get(row);
+      this.take(panel);
+      let locked = this.rows.get(row);
       if (locked === undefined) {
-        locked = v.locked.size > 0 && row.paths.length > 0 && row.paths.every((path) => v.locked.has(path));
-        rows.set(row, locked);
+        locked = panel.locked.size > 0 && row.paths.length > 0 && row.paths.every((path) => panel.locked.has(path));
+        this.rows.set(row, locked);
       }
       return locked;
     },

@@ -4,16 +4,32 @@
 // - Each field of INCLUDED_FROM, given a new value, changes the answers as the new value says;
 //   a field left out of INCLUDED_FROM would leave the answers of the old one.
 // - An answer asked again with nothing changed is the one kept, the per-row answer too.
+// - Closed (letGo), the cache holds none of the lists it read, so they are freed.
 // - view-commit.js and the panel's parts never change one of those fields in place, which the
 //   answers kept would not see: the panel class imports gpui-kit, so its text is read.
+import "../../../../../tools/test-env.mjs";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { INCLUDED_FROM, includedCache } from "./commit-included.js";
+import { letGo } from "./let-go.js";
 
 const file = (path, status = "modified") => ({ path, status });
 const paths = (files) => files.map((f) => f.path);
+
+// Freed or not is seen through WeakRefs, which need a collection: bun has one at hand, node
+// only with --expose-gc, so under plain node the test runs itself again with that flag.
+const gcNow = globalThis.Bun ? () => globalThis.Bun.gc(true) : globalThis.gc;
+if (!gcNow) {
+  const again = spawnSync(process.execPath, ["--expose-gc", fileURLToPath(import.meta.url)], { stdio: "inherit" });
+  process.exit(again.status ?? 1);
+}
+// A WeakRef's target stays for the rest of the job that made or read it: wait a turn first.
+async function collect() {
+  for (let i = 0; i < 3; i++) { await new Promise((r) => setTimeout(r, 0)); gcNow(); }
+}
 
 // Every field, changed one at a time, with the answers expected after each change.
 {
@@ -55,6 +71,33 @@ const paths = (files) => files.map((f) => f.path);
   assert.equal(looked, once, "the row's answer kept");
   p.picked = new Set(["a"]);
   assert.notEqual(cache.included(p), first, "a field changed: worked out again");
+}
+
+// Closed: letGo (main.js close) empties the panel's fields, and the cache is one of them. It
+// keeps what it worked out in its own fields, so the emptied copy holds none of the old lists,
+// sets or files: a closed screen is never freed, and a merge's lists are thousands of files.
+{
+  const made = () => {
+    const panel = { changes: [], unversioned: [file("u", "unversioned")], picked: new Set(), locked: new Set(), rows: [] };
+    for (let i = 0; i < 2000; i++) panel.changes.push(file(`f${i}`));
+    panel.picked = new Set(panel.changes.slice(0, 1000).map((f) => f.path));
+    panel.locked = new Set(["f1500"]);
+    panel.rows = [{ paths: ["f1500"] }];
+    panel.including = includedCache();
+    assert.equal(panel.including.included(panel).length, 1001);
+    assert.equal(panel.including.on(panel).size, 1001);
+    assert.equal(panel.including.isLocked(panel, panel.rows[0]), true);
+    const kept = ["changes", "unversioned", "picked", "locked"].map((key) => new WeakRef(panel[key]));
+    kept.push(new WeakRef(panel.including.included(panel)), new WeakRef(panel.including.on(panel)), new WeakRef(panel.changes[0]));
+    return { panel, kept };
+  };
+  const { panel, kept } = made();
+  letGo(panel);
+  await collect();
+  assert.deepEqual(kept.map((ref) => ref.deref() === undefined), kept.map(() => true), "closed: the old lists, sets and files are freed");
+  // What still runs in the moment after the close finds empty answers.
+  assert.deepEqual(panel.including.included(panel), []);
+  assert.equal(panel.including.on(panel).size, 0);
 }
 
 // No field of INCLUDED_FROM is changed in place, in the panel (this.<field>) or by a part

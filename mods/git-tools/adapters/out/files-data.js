@@ -129,6 +129,17 @@ function changeOf(xy) {
   return "modified";
 }
 
+// One entry of `git status --porcelain=v2 -z` → { path, mark } (the path from the repository's
+// root; a whole untracked or ignored folder ends in "/"), or null for another kind of line.
+function entryMark(entry) {
+  const kind = entry[0];
+  if (kind === "1") return { path: pathAfter(entry, 8), mark: changeOf(entry.slice(2, 4)) };
+  if (kind === "u") return { path: pathAfter(entry, 10), mark: "conflict" };
+  if (kind === "?") return { path: entry.slice(2), mark: "added" };
+  if (kind === "!") return { path: entry.slice(2), mark: "ignored" };
+  return null;
+}
+
 // readMarks: the git mark of every changed or ignored path under `folder`.
 //   marks: { [path]: "modified" | "added" | "deleted" | "conflict" | "ignored" }, paths
 //   from `folder`. Untracked files are "added". A key ending in "/" is a whole folder:
@@ -154,13 +165,27 @@ export async function readMarks(exec, folder, { on = null } = {}) {
     else if (path.endsWith("/") && prefix.startsWith(path)) marks[""] = mark;
   };
   for (const entry of r.out.split("\0")) {
-    const kind = entry[0];
-    if (kind === "1") put(pathAfter(entry, 8), changeOf(entry.slice(2, 4)));
-    else if (kind === "u") put(pathAfter(entry, 10), "conflict");
-    else if (kind === "?") put(entry.slice(2), "added");
-    else if (kind === "!") put(entry.slice(2), "ignored");
+    const got = entryMark(entry);
+    if (got) put(got.path, got.mark);
   }
   return { ok: true, repo: where.repo, marks, err: "" };
+}
+
+// readMark(exec, root, path, { on }) → { ok, mark, err }: the git mark of one file, as readMarks
+// marks it, for the File popup's Show Diff. root: the repository's root; path: the file's
+// from there, with "/". mark: "modified", "added", "deleted" or "conflict", or null (clean,
+// ignored: nothing to compare, or not a file of the repository). Not ok when git can't read
+// the repository there.
+export async function readMark(exec, root, path, { on = null } = {}) {
+  const git = makeGit(exec, on);
+  const r = await git.read(root, ["status", "--porcelain=v2", "-z", "--no-renames", "--untracked-files=normal", "--", path]);
+  if (!r.ok) return { ok: false, mark: null, err: r.err };
+  for (const entry of r.out.split("\0")) {
+    const got = entryMark(entry);
+    // An untracked folder comes as one line ("? fresh/") for every file inside it.
+    if (got && (got.path === path || (got.path.endsWith("/") && path.startsWith(got.path)))) return { ok: true, mark: got.mark, err: "" };
+  }
+  return { ok: true, mark: null, err: "" };
 }
 
 // Every file below the current folder as "./path\0", .git skipped, links to folders not

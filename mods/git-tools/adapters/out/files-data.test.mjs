@@ -5,7 +5,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, symlinkSync, readdirSync, statSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
-import { readFolder, readMarks, readSearchList, roomFor } from "./files-data.js";
+import { readFolder, readMarks, readMark, readSearchList, roomFor } from "./files-data.js";
 import { markLookup } from "../in/logic/files-tree.js";
 
 const base = realpathSync(mkdtempSync(`${tmpdir()}/git-tools-files-`));
@@ -410,6 +410,40 @@ const sorted = (list) => [...list].sort();
   const missing = await readSearchList(exec, `${base}/no-such-folder`);
   assert.equal(missing.ok, false);
   assert.deepEqual(missing.files, []);
+}
+
+// One file's mark, as readMarks gives it, read from the repository's root with the path from
+// there (the File popup's Show Diff): none while it is clean, one once it changes, none again
+// once committed; untracked is "added", also inside an untracked folder; an ignored file has
+// none (nothing to compare); a path outside the repository's files has none.
+{
+  const repo = init("one-mark");
+  mkdirSync(`${repo}/src`);
+  writeFileSync(`${repo}/src/a.txt`, "a\n");
+  writeFileSync(`${repo}/.gitignore`, "*.log\n");
+  sh(repo, "git add -A && git commit -qm init");
+  const mark = async (path) => {
+    const r = await readMark(exec, repo, path);
+    assert.equal(r.ok, true, r.err);
+    return r.mark;
+  };
+  assert.equal(await mark("src/a.txt"), null);
+  writeFileSync(`${repo}/src/a.txt`, "b\n");
+  assert.equal(await mark("src/a.txt"), "modified");
+  sh(repo, "git commit -qam change");
+  assert.equal(await mark("src/a.txt"), null);
+  writeFileSync(`${repo}/src/new.txt`, "n\n");
+  assert.equal(await mark("src/new.txt"), "added");
+  mkdirSync(`${repo}/fresh`);
+  writeFileSync(`${repo}/fresh/in.txt`, "i\n");
+  assert.equal(await mark("fresh/in.txt"), "added");
+  writeFileSync(`${repo}/debug.log`, "l\n");
+  assert.equal(await mark("debug.log"), null);
+  sh(repo, "git rm -q src/a.txt");
+  assert.equal(await mark("src/a.txt"), "deleted");
+  assert.equal(await mark("no/such.txt"), null);
+  const outside = await readMark(exec, `${base}/not-a-repo-${Date.now()}`, "a.txt");
+  assert.equal(outside.ok, false, "a folder that isn't there is a failed read, not a clean file");
 }
 
 console.log("ok");

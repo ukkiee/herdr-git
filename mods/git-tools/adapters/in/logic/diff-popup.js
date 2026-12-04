@@ -14,9 +14,10 @@ import { MOD } from "../../out/mod-name.js";
 export const POPUP_SIZE = 0.8;
 
 // What only the popup's props have: the overlay id Herdr adds, the anchor, the opener's
-// language, and the File popup's Show Diff. A pane's or a tab's props are saved with it, so
-// none of these go there: a saved language would stay after the system's changed.
-const POPUP_ONLY = new Set(["overlay", "anchor", "lang", "diff"]);
+// language, and the File popup's repository and Show Diff. A pane's or a tab's props are
+// saved with it, so none of these go there: a saved language would stay after the system's
+// changed.
+const POPUP_ONLY = new Set(["overlay", "anchor", "lang", "repo", "diff"]);
 
 // The screen a popup's copy becomes when it moves to a pane or a tab: the File popup's rows
 // become the File tab's editor (view-file.js); a Diff popup's screen stays what it is.

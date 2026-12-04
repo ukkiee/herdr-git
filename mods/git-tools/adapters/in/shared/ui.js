@@ -219,6 +219,16 @@ export function broadcast(event) {
   post(event?.type === "changed" ? changesSlot : slot, event);
 }
 
+// ---- the File popup's close
+
+// The last File popup that closed, for the Files panel that opened it (view-files.js keeps its
+// popup's overlay id): { overlay, escaped, at }. A value of its own, not a bus event: a popup
+// closes for every file looked at, and the bus keeps only its last few events for every
+// screen. at: when it closed (Date.now()), since overlay ids may come again after a restart.
+const POPUP_CLOSED = sharedKey("file-popup-closed");
+export const tellPopupClosed = (overlay, escaped) => setShared(POPUP_CLOSED, { overlay, escaped: Boolean(escaped), at: Date.now() });
+export const popupClosed = () => shared(POPUP_CLOSED) ?? null;
+
 // ---- one git write at a time per repository
 
 // Every copy shares one lock value (lock.js) in Herdr's shared state: whichever screen

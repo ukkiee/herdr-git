@@ -6,21 +6,29 @@
 // can be edited, starting at the line the popup showed at its top. Esc and a click beside it
 // close it, as they close a Diff popup.
 //
-// props: { view: "file-popup", root, on, path, diff } and the popup's anchor and lang (ui.js
-// openFilePopup). root: the folder `path` is from (the Files panel's), on its machine (null:
-// this computer). diff: what Show Diff opens (view-diff.js openDiff's argument), or null.
+// props: { view: "file-popup", root, on, path, repo, diff } and the popup's anchor and lang
+// (ui.js openFilePopup). root: the folder `path` is from (the Files panel's), on its machine
+// (null: this computer). repo: { root, prefix } of the repository root is in (files-data.js
+// readMarks), or null. diff: what Show Diff opens (view-diff.js openDiff's argument), or null.
 //
-// It follows the file: read again when a folder watch reports a change to it (this computer
-// only) and every POLL while it is drawn.
+// It follows the file and its git mark: both read again when a folder watch reports a change
+// to it or to what git keeps (this computer only), and every POLL while it is drawn. Show
+// Diff comes and goes with the mark.
+//
+// When it closes it tells the Files panel (ui.js tellPopupClosed: its overlay id and whether
+// Esc closed it), which then knows no popup of its own is open and gives the search box the
+// keyboard back.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, readTextFile, panes } from "herdr";
-import { openTab, splitPane, close, watchSettled, notice, skeleton, skeletonSize, iconButton, spacer, fileGlyph, darkLook, notify, grouped } from "../shared/ui.js";
+import { theme, readTextFile, exec, panes } from "herdr";
+import { openTab, splitPane, close, watchSettled, notice, skeleton, skeletonSize, iconButton, spacer, fileGlyph, darkLook, notify, grouped, tellPopupClosed, takeEscape } from "../shared/ui.js";
 import { CodeRows, SCROLL_KEYS } from "../shared/code-rows.js";
 import { openDiff } from "../tabs/view-diff.js";
+import { readMark } from "../../out/files-data.js";
 import { popupExits, strayPress } from "../logic/diff-popup.js";
-import { joinPath, touchesFile, readOf, readRefusal, SHOW_LINES, SHOW_CHARS } from "../logic/file-edit.js";
+import { diffTarget } from "../logic/files-tree.js";
+import { joinPath, touchesFile, readOf, readRefusal, readStep, NOTES, SHOW_LINES, SHOW_CHARS } from "../logic/file-edit.js";
 import { oneTimer, spawnOrUndo } from "../logic/later.js";
 
 // How often the file is read again without a watch saying so: a space on another machine
@@ -29,22 +37,22 @@ const POLL = 10000;
 // ms: a first read still unanswered then is made again once.
 const FIRST_LOOK = 6000;
 
-// What the body says in place of the rows, by what the read found.
-export const NOTES = { gone: "files.read.gone", binary: "files.read.binary", tooLarge: "files.read.tooLarge", unreadable: "files.read.unreadable" };
-
 export default class FilePopup {
   init(p, cx) {
     this.root = p.root ?? null; this.on = p.on ?? null; this.path = p.path ?? "";
     this.file = this.root && this.path ? joinPath(this.root, this.path) : null;
     this.diff = p.diff ?? null;
+    this.repo = typeof p.repo?.root === "string" ? { root: p.repo.root, prefix: typeof p.repo.prefix === "string" ? p.repo.prefix : "" } : null;
+    // How it closed: "escape" when Esc closed it (told to the Files panel in close).
+    this.how = null;
     // The popup's overlay id and its anchor (null: no Keep Beside), and the props it moves with.
     this.overlay = p.overlay ?? null; this.anchor = p.anchor ?? null;
     this.opened = p;
     this.exits = null;
     this.code = new CodeRows("file-popup-rows", this);
     // What the last read found: null before the first answer, then { kind: "text" | "gone" |
-    // "binary" | "failed", why? }.
-    this.found = null;
+    // "binary" | "failed", why? }. shown: the text the rows show.
+    this.found = null; this.shown = null;
     this.handle = cx.focus_handle();
     // drawn: render ran since the last wake. stale: a wake came while it hadn't.
     this.drawn = false; this.stale = false;
@@ -70,12 +78,12 @@ export default class FilePopup {
     this.loading = true; this.again = false;
     spawnOrUndo(cx, () => { this.loading = false; }, async (cx) => {
       try {
-        const text = await readTextFile(this.file, { on: this.on });
+        let answer;
+        try { answer = { text: await readTextFile(this.file, { on: this.on }) }; }
+        catch (error) { answer = { refused: readRefusal(error) }; }
         if (this.closed) return;
-        this.take(text);
-      } catch (error) {
-        // A failed read again keeps the text read before.
-        if (!this.closed && this.found?.kind !== "text") this.found = { kind: "failed", why: readRefusal(error) };
+        this.take(answer);
+        try { await this.readDiff(); } catch { /* the mark stays as it was */ }
       } finally {
         this.loading = false;
         if (this.again) this.load(cx);
@@ -84,11 +92,30 @@ export default class FilePopup {
     });
   }
 
-  take(text) {
-    const read = readOf(text);
-    if (read.kind === "text") this.code.show(text, this.path);
-    else this.code.show("", this.path);
+  // A read's answer: { text } or { refused } (file-edit.js readStep). A refused read shows why
+  // in place of what was read before.
+  take(answer) {
+    const note = this.found ? (this.found.kind === "text" ? null : NOTES[this.found.kind === "failed" ? this.found.why : this.found.kind]) : null;
+    const step = readStep({ read: Boolean(this.found), shown: this.shown, note, unread: null, dirty: false }, answer);
+    if (step === "same") return;
+    if (step.note) {
+      this.code.show("", this.path); this.shown = null;
+      this.found = { kind: "failed", why: answer.refused };
+      return;
+    }
+    const read = readOf(answer.text);
+    this.shown = answer.text;
+    this.code.show(read.kind === "text" ? answer.text : "", this.path);
     this.found = { kind: read.kind };
+  }
+
+  // The file's git mark, read again with the file: Show Diff shows while it has one. A read
+  // git refuses keeps what was known.
+  async readDiff() {
+    if (!this.repo) return;
+    const r = await readMark(exec, this.repo.root, `${this.repo.prefix}${this.path}`, { on: this.on });
+    if (this.closed || !r.ok) return;
+    this.diff = diffTarget({ repoRoot: this.repo.root, prefix: this.repo.prefix, on: this.on, path: this.path, mark: r.mark });
   }
 
   // Only this computer's folders can be watched. The root's watch is the one the Files panel
@@ -98,7 +125,7 @@ export default class FilePopup {
     const mine = this.watcher = { handle: null };
     mine.handle = watchSettled(this.root, {
       live: () => !this.closed, settle: 0,
-      wakes: (changed) => touchesFile(changed, this.root, this.path), wake: (cx) => this.wake(cx),
+      wakes: (changed) => touchesFile(changed, this.root, this.path, { repo: this.repo?.root }), wake: (cx) => this.wake(cx),
       // The folder can't be watched: the timer still reads, and the next read tries again.
       failed: () => { if (this.watcher === mine) this.watcher = null; },
     }, cx);
@@ -118,7 +145,10 @@ export default class FilePopup {
     this.watch(cx);
   }
 
-  close() { this.closed = true; this.unwatch(); }
+  close() {
+    this.closed = true; this.unwatch();
+    tellPopupClosed(this.overlay, this.how === "escape");
+  }
 
   // The popup's ways out (diff-popup.js), in the Diff popup's order: Show Diff only for a file
   // with a git mark, Keep Beside only with an anchor, Open in New Tab, ×. One set for as long
@@ -129,7 +159,8 @@ export default class FilePopup {
       // at: the copy it moves to opens now, and takes the keyboard (view-file.js).
       get props() { return { ...screen.opened, line: screen.code.top(), at: Date.now() }; },
       panes, split: splitPane, openTab,
-      openDiff: this.diff ? () => openDiff(this.diff, { anchor: this.anchor }) : null,
+      // Read at the press: the mark may have come or gone since the popup opened.
+      get openDiff() { return screen.diff ? () => openDiff(screen.diff, { anchor: screen.anchor }) : null; },
       notify: (n) => notify(n, this.t), close: () => close(this.overlay), t: this.t,
       words: { besideFailed: "files.popup.besideFailed", anchorGone: "files.popup.anchorGone" },
     }));
@@ -155,6 +186,8 @@ export default class FilePopup {
       : null;
     return v_flex().id("file-popup").size_full().min_w(0).min_h(0).bg(t.background).text_color(t.foreground).text_size(13)
       .track_focus(this.handle)
+      // Herdr's Esc, taken to know that Esc closed it (close tells the Files panel).
+      .map((el) => takeEscape(el, () => { this.how = "escape"; close(this.overlay); }))
       .on_mouse_down("left", () => this.handle.focus())
       // The second press of the double-click that opened the popup, landing beside it, is
       // kept from closing it (diff-popup.js strayPress).

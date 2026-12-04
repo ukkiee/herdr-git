@@ -75,7 +75,7 @@ assert.equal(fileName({}), "");
 // top and without its Show Diff: the tab edits the file and has no Show Diff of its own.
 {
   const file = { root: "/w/sub", on: null, path: "src/a.js", line: 120 };
-  const props = { ...file, view: "file-popup", diff: { root: "/w", on: null, path: "sub/src/a.js", status: "modified" }, anchor: "p1", lang: "ko", overlay: "o1" };
+  const props = { ...file, view: "file-popup", repo: { root: "/w", prefix: "sub/" }, diff: { root: "/w", on: null, path: "sub/src/a.js", status: "modified" }, anchor: "p1", lang: "ko", overlay: "o1" };
   assert.deepEqual(movedProps(props), { ...file, view: "compare-file" });
   assert.deepEqual(newTabOf(props), { view: "compare-file", props: { ...file, view: "compare-file" }, name: "a.js" });
   assert.deepEqual(besideSplit(props, [term("p1")]), { pane: "p1", direction: "right", mod: "git-tools", props: { ...file, view: "compare-file", beside: "p1" } });

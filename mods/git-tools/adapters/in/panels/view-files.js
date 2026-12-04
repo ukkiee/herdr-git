@@ -30,8 +30,8 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
 import { exec, theme, window as hostWindow } from "herdr";
 import { readFolder, readMarks, readSearchList, roomFor, PER_FOLDER, TOTAL, SEARCH_LIMIT } from "../../out/files-data.js";
-import { markLookup, visibleRows, keepPressed, pressLands, stripFailure, pressFailure, failureKey, rankSearch, moveKey, pressOf, rowMenu, SEARCH_SHOWN } from "../logic/files-tree.js";
-import { tip, location, watchSettled, ICON, icon, uiGlyph, fileGlyph, folderGlyph, darkLook, panelFrame, toolbar, row, notice, skeleton, skeletonSize, errorStrip, WindowedList, openMenu, readFailure, reworded, openFilePopup, canOpenBeside, notify } from "../shared/ui.js";
+import { markLookup, visibleRows, keepPressed, pressLands, stripFailure, pressFailure, failureKey, rankSearch, moveKey, pressOf, rowMenu, diffTarget, LETTER, SEARCH_SHOWN } from "../logic/files-tree.js";
+import { tip, location, watchSettled, ICON, icon, uiGlyph, fileGlyph, folderGlyph, darkLook, panelFrame, toolbar, row, notice, skeleton, skeletonSize, errorStrip, WindowedList, openMenu, readFailure, reworded, openFilePopup, popupClosed, canOpenBeside, notify } from "../shared/ui.js";
 import { oneTimer, dwell, each, spawnOrUndo } from "../logic/later.js";
 import { openDiff } from "../tabs/view-diff.js";
 import { openFileView, openFileBeside } from "../tabs/view-file.js";
@@ -45,7 +45,6 @@ const SEEN = 8;
 // ms: Enter in the search box can come twice for one press (the box's submit, and the key
 // reaching the panel); the second opens nothing.
 const TWICE = 400;
-const LETTER = { modified: "M", added: "A", deleted: "D", conflict: "U" };
 const NO_LOOKUP = markLookup({});
 
 // The Commit panel's colors, so a file reads the same in both panels. Untracked files are
@@ -77,6 +76,10 @@ export default class FilesView {
     this.found = new WindowedList("files-found");
     this.waits = { tree: skeletonSize("files-tree-wait"), found: skeletonSize("files-found-wait") };
     this.opening = null; // { path, at }: the last file opened, for TWICE
+    // The File popup this panel opened and hasn't heard closed: { id, search, at } (search:
+    // Enter in the search box opened it; at: when). Its close is read in render (ui.js
+    // popupClosed) and taken in a timer.
+    this.popup = null; this.unpopping = oneTimer();
     // The panel takes the keyboard when a row is pressed, as the Commit panel does: the
     // mod isn't "focusable", so Herdr never hands it over.
     this.handle = cx.focus_handle();
@@ -350,15 +353,32 @@ export default class FilesView {
 
   // Enter in the box: the chosen result opens, as a press opens it.
   openHit(_cx, path = this.hit) {
-    if (path) this.openFile(path);
+    if (path) this.openFile(path, "popup", { search: true });
+  }
+
+  // This panel's File popup closed (closed: ui.js popupClosed). Closed by Esc after Enter in
+  // the search box opened it, the box gets the keyboard back, as before it opened.
+  popupGone(closed) {
+    if (!this.popup || closed?.overlay !== this.popup.id || !(closed.at >= this.popup.at)) return;
+    const { search } = this.popup;
+    this.popup = null;
+    if (closed.escaped && search && this.searching()) this.query.focus();
+  }
+
+  // A press's options for files-tree.js pressOf: the window's platform and whether this
+  // panel's popup is open. The popup's close is looked at here too: a double-click's second
+  // press can come before the redraw that takes it.
+  pressing() {
+    if (this.popup) this.popupGone(popupClosed());
+    return { platform: hostWindow()?.platform ?? null, popupOpen: Boolean(this.popup) };
   }
 
   // Opens a file of the tree or the results (`path` from the root). how: "popup" (a File
-  // popup: a press, Enter), "beside" (a File tab's pane right of the focused pane: a cmd
-  // press, Open Beside) or "tab" (Open in New Tab). With no pane to open beside, "beside"
-  // opens the popup, which then has no Keep Beside either. The same file asked for twice
-  // within TWICE ms opens once.
-  openFile(path, how = "popup") {
+  // popup: a press, Enter), "beside" (a File tab's pane right of the focused pane: a press
+  // with the open-beside key, Open Beside) or "tab" (Open in New Tab). With no pane to open
+  // beside, "beside" opens the popup, which then has no Keep Beside either. The same file
+  // asked for twice within TWICE ms opens once. search: Enter in the search box asked.
+  openFile(path, how = "popup", { search = false } = {}) {
     if (!this.root || !path) return;
     const now = Date.now();
     if (this.opening?.path === path && now - this.opening.at < TWICE) return;
@@ -373,7 +393,9 @@ export default class FilesView {
         return;
       }
     }
-    openFilePopup({ ...file, diff: this.diffFor(path) });
+    const repo = this.repoRoot ? { root: this.repoRoot, prefix: this.prefix } : null;
+    const id = openFilePopup({ ...file, repo, diff: this.diffFor(path) });
+    this.popup = id ? { id, search, at: Date.now() } : null;
   }
 
   // ---- rows
@@ -403,7 +425,7 @@ export default class FilesView {
   // e: the click (its count and modifiers), or nothing for Enter.
   press(r, cx, e) {
     this.select(r.path);
-    const does = pressOf(r, e);
+    const does = pressOf(r, e, this.pressing());
     if (does === "toggle") this.toggle(r.path, cx);
     else if (does) this.openFile(r.path, does);
   }
@@ -424,7 +446,7 @@ export default class FilesView {
       if (name !== "up" && name !== "down" && name !== "enter") return false;
       const move = moveKey(this.ranked?.items ?? [], this.hit, name);
       this.chooseHit(move.current);
-      if (move.open) this.openFile(move.open);
+      if (move.open) this.openFile(move.open, "popup", { search: true });
       return true;
     }
     if (!["up", "down", "left", "right", "enter"].includes(name)) return false;
@@ -442,9 +464,7 @@ export default class FilesView {
   // The Diff tab a file with a git mark opens (the working file against HEAD, as the
   // Commit panel opens it), or null. Ignored files have nothing to compare.
   diffFor(path) {
-    const mark = this.marks.mark(path);
-    if (!this.repoRoot || !LETTER[mark]) return null;
-    return { root: this.repoRoot, on: this.on, path: `${this.prefix}${path}`, status: mark };
+    return diffTarget({ repoRoot: this.repoRoot, prefix: this.prefix, on: this.on, path, mark: this.marks.mark(path) });
   }
 
   // Reveal in Finder only where Finder can show the file: a macOS window and a space on
@@ -556,7 +576,7 @@ export default class FilesView {
       .on_click((e, cx) => {
         this.handle.focus();
         this.chooseHit(it.path);
-        const does = pressOf(it, e);
+        const does = pressOf(it, e, this.pressing());
         if (does) this.openFile(it.path, does);
         cx.notify();
       })
@@ -601,6 +621,9 @@ export default class FilesView {
     if (this.contextKey() !== this.context?.key || this.stay.late()) {
       this.moving.after(cx, 0, (cx) => { if ((this.contextKey() !== this.context?.key || this.stay.late()) && this.refresh(cx)) cx.notify(); });
     }
+    // This panel's File popup closed: setting the value drew every shown copy again.
+    const closed = this.popup ? popupClosed() : null;
+    if (closed?.overlay === this.popup?.id) this.unpopping.after(cx, 0, () => this.popupGone(closed));
     // Not here: render may not make the redraw a new input needs.
     if (this.inputLang !== this.lang) {
       this.relabeling.after(cx, 1, (cx) => {

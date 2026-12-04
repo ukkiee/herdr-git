@@ -214,16 +214,37 @@ export function moveKey(shown, current, key) {
 
 // pressOf: what a press on a tree row or a search result does.
 //   row: visibleRows' row or rankSearch's item (no `folder`: a file). press: the click's
-//   { click_count, modifiers }.
-//   → "toggle" (a folder folds or unfolds, cmd held or not), "popup" (a file opens in a File
-//   popup), "beside" (a file with cmd held opens editable beside the focused pane), or null:
-//   a "reading" row, or a file's second press of a double-click, which the popup the first
-//   press opened is there to take (it neither opens a second popup nor closes the first).
-export function pressOf(row, press) {
+//   { click_count, modifiers }. platform: the window's (window().platform: "macos",
+//   "windows", "linux"; anything else is taken for macOS). popupOpen: a File popup this panel
+//   opened is open.
+//   → "toggle" (a folder folds or unfolds, the key held or not), "popup" (a file opens in a
+//   File popup), "beside" (a file with the open-beside key held opens editable beside the
+//   focused pane), or null: a "reading" row, or a file's second press of a double-click
+//   while the popup the first press opened is open (it neither opens a second popup nor
+//   closes the first). With no popup open the second press opens: the first one went to
+//   Herdr closing another popup, and opened nothing.
+//   The open-beside key is Cmd on macOS and Ctrl elsewhere: `modifiers.platform` is the
+//   Windows or Super key there.
+export function pressOf(row, press, { platform = null, popupOpen = false } = {}) {
   if (!row || row.loading) return null;
   if (row.folder) return "toggle";
-  if ((press?.click_count ?? 1) > 1) return null;
-  return press?.modifiers?.platform ? "beside" : "popup";
+  if ((press?.click_count ?? 1) > 1 && popupOpen) return null;
+  const held = platform === "windows" || platform === "linux" ? press?.modifiers?.control : press?.modifiers?.platform;
+  return held ? "beside" : "popup";
+}
+
+// The letter a row shows for each git mark (Files panel), and the marks Show Diff opens: an
+// ignored file has nothing to compare.
+export const LETTER = { modified: "M", added: "A", deleted: "D", conflict: "U" };
+
+// diffTarget({ repoRoot, prefix, on, path, mark }) → the Diff tab a file with a git mark opens
+// (the working file against HEAD, as the Commit panel opens it: view-diff.js openDiff's
+// argument), or null. repoRoot: the repository's root (null: not in one). prefix: the Files
+// root's path from it, with a trailing "/". path: the file's from the Files root. mark:
+// readMarks' (files-data.js).
+export function diffTarget({ repoRoot, prefix = "", on = null, path, mark }) {
+  if (!repoRoot || !LETTER[mark]) return null;
+  return { root: repoRoot, on, path: `${prefix}${path}`, status: mark };
 }
 
 // rowMenu: the items of a tree row's or a search result's menu, in order.

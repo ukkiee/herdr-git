@@ -238,14 +238,18 @@ The **File tab** is a tab, or a pane right of another pane (titled with the file
 a Diff kept beside is), `background`:
 
 - Header, 34px, line under it, 10px side padding, 8px gaps: the file's icon, its name
-  semibold (up to 360px), its folder in `dim`, then at 12px what holds: `● Unsaved` in
-  `accent` while it has edits not on disk; `Deleted on disk` in `ansi3`; for a file it
+  semibold (up to 360px), its folder in `dim`, then at 12px what holds, in this order:
+  `Deleted on disk` in `ansi3` (not during a conflict, whose band says it); `Can't read the
+  file on disk` (or `The file on disk is over 1 MiB`) in `ansi3` while a read again fails
+  with edits kept; `● Unsaved` in `accent` while it has edits not on disk; for a file it
   can't edit, `muted`, `Read only · not UTF-8 text`, `Read only · over 400,000
   characters`, `Read only · another machine's files can't be saved from a Windows
   window` or `Read only · this machine's files can't be saved`; for a commit's file its
-  short hash (`muted`). On the right `Save` (a text button, primary while there are
+  short hash (`muted`). The name, the folder and these marks shrink and cut with `…`, so
+  Save stays in a narrow pane. On the right `Save` (a text button, primary while there are
   edits, off without them or during a conflict, a spinner while it saves; tooltip
-  `Save (⌘S)`), not on a file it can't edit.
+  `Save (⌘S)` on macOS, `Save (Ctrl+S)` on Windows and Linux), not on a file it can't
+  edit.
 - A conflict, a band under the header (`raised`, 12.5px, the words in `ansi3`): `The file
   changed on disk. Overwrite it with your edits, or reload it from disk and drop them.`
   with `Overwrite` and `Reload from Disk`, or `The file was deleted on disk. Your edits
@@ -255,10 +259,11 @@ a Diff kept beside is), `background`:
   `ansi4`, types `ansi3`, numbers `ansi1`, constants `ansi6`); read only for a file it
   can't edit. A text over 400,000 characters is drawn as the File popup's rows instead,
   with its band.
-- A save that failed, an error strip at the bottom: `Not saved: no permission to write
-  this file. Your edits are kept.` (or `over 1 MiB`, `this machine's files can't be
-  saved`, `the machine is out of reach`, or `Not saved. Your edits are kept.` with the
-  system's words under it), closed with its `x`.
+- A save that failed, an error strip under the header (and the conflict band): `Not saved:
+  no permission to write this file. Your edits are kept.` (or `the file there can't be
+  read`, `over 1 MiB`, `this machine's files can't be saved`, `the machine is out of
+  reach`, or `Not saved. Your edits are kept.` with the system's words under it), closed
+  with its `x`.
 - States: those of the File popup.
 
 ### Git button
@@ -1037,8 +1042,10 @@ Diff popup changes nothing: they follow what had the focus under it.
   closes.
 - In the Commit list, Shift-click picks a range, Cmd-click adds or takes off one,
   Cmd-Shift-click adds a range; ← goes to the child commit and → to the parent.
-- In the Files panel, Cmd-click on a file opens it beside the focused pane, to edit.
-- **`cmd-s`** in a File tab saves the file, as its Save does.
+- In the Files panel, Cmd-click on a file (Ctrl-click on Windows and Linux) opens it beside
+  the focused pane, to edit.
+- **`cmd-s`** in a File tab saves the file, as its Save does (`ctrl-s` on Windows and
+  Linux).
 - The keys work only while the `git-tools` layout shows. F2 is Herdr's (renaming a tab)
   and doesn't rename a branch.
 
@@ -1167,16 +1174,21 @@ Diff popup changes nothing: they follow what had the focus under it.
   nothing (the Commit panel shows git's words); only a folder that can't be read shows
   an error. No read writes anything under `.git`.
 - **Click** a folder: folds or unfolds it (Cmd-click too). Click a file or a search
-  result: its File popup (below); the tree stays as it is. **Cmd-click** a file or a
-  result: its File tab in a pane right of the focused pane, to edit, where the popup's
-  Keep Beside puts it, with no popup; with the focus on no pane (a layout block's
-  terminal), a Cmd-click opens the popup, which then has no Keep Beside. A double-click
-  is one click: the popup the first click opened stays, and no second one opens.
+  result: its File popup (below); the tree stays as it is. **Cmd-click** (Ctrl-click on
+  Windows and Linux: there the Windows key is no click key) a file or a result: its File
+  tab in a pane right of the focused pane, to edit, where the popup's Keep Beside puts it,
+  with no popup; with the focus on no pane (a layout block's terminal), it opens the
+  popup, which then has no Keep Beside. A double-click opens one popup: while this panel's
+  popup is open the second press does nothing (the popup the first click opened stays);
+  when the first click only closed a popup, the second opens the file's. The panel knows
+  its popup closed from the popup itself (shared state `git-tools.file-popup-closed`,
+  matched by overlay id).
 - **Keys** (after a click on a row or in the search box): ↑ ↓ move, → unfolds (or goes
   to the first child), ← folds (or goes to the parent), Enter folds a folder or opens a
   file's File popup, Esc ends the search. While the search box has the keyboard and is
   empty, only ↑ ↓ go to the tree. On the results: ↑ ↓ move, Enter opens the File popup
-  (the box's Enter and the panel's for one press open it once).
+  (the box's Enter and the panel's for one press open it once); Esc on that popup gives the
+  search box the keyboard back.
 - **Search**: typing part of a path (any case) shows the matching files under the
   folder: files whose name holds the text first, then those matching only through their
   folders, each by path, at most 200. Inside a repository it looks through the tracked
@@ -1203,21 +1215,28 @@ Diff popup changes nothing: they follow what had the focus under it.
 - **File popup**: the file read only, up to 20,000 lines and 400,000 characters (the band
   says what is left out); a file over 1 MiB, one that can't be read, or one gone says so;
   a file with a NUL byte is binary. No editor: it opens and closes for each file pressed
-  without one. It follows the file: when the folder watch on the panel's folder reports it
-  (this computer only) and every 10 s, while drawn. Keys at once: ↑ ↓, PageUp PageDown
+  without one. It follows the file and its git mark: when the folder watch on the panel's
+  folder reports the file or a change under the repository's `.git` (this computer only)
+  and every 10 s, while drawn; a read that fails again (over 1 MiB now, no permission)
+  shows its notice in place of the text. Show Diff comes with a mark (a clean file
+  changed) and goes with it (after a commit). Keys at once: ↑ ↓, PageUp PageDown
   (and Space, Shift-Space), Home End, ← → 8 columns sideways; the wheel scrolls, a
   sideways swipe or shift-wheel sideways. **Show Diff** opens the file's Diff popup in its
   place (whose Keep Beside splits the pane the File popup had); **Keep Beside** and **Open
   in New Tab** move it into a File tab as the Diff popup moves a diff (the same words when
   the pane closed meanwhile, `Can't keep the file beside`), the cursor on the line that
-  was at the popup's top; **×**, Esc and a click beside it close it. Once one of them has
+  was at the popup's top and that line at the editor's top (the cursor goes to the end
+  first, then up to the line 50 ms after the first draw); **×**, Esc and a click beside it close it. Once one of them has
   moved or closed it, a second click does nothing.
 - **File tab**: the file on disk, to edit, opened by the popup's Keep Beside or Open in New
   Tab, by a Cmd-click, Open Beside or Open in New Tab in the Files panel, or by Edit Source
-  in Commit details. The copy opened just now takes the keyboard; one Herdr opens again
-  after a restart starts on the same line without it. Open Repository Version opens a
+  in Commit details. The copy opened just now takes the keyboard, once: a body made again
+  later (the file grew past 400,000 characters, a notice went) takes it only when the
+  one before had it. One Herdr opens again after a restart starts on the same line
+  without it. Open Repository Version opens a
   commit's file in one, read only, read once.
-- **Saving** only with `cmd-s` or Save: nothing is saved on its own. A save writes only
+- **Saving** only with `cmd-s` (`ctrl-s` on Windows and Linux) or Save: nothing is saved on
+  its own. A save writes only
   over the text the edits started from: when the file changed on disk since, nothing is
   written and the conflict band asks: Overwrite puts the edits over what is there now
   (once more a conflict should it change again before), Reload from Disk drops the edits
@@ -1230,18 +1249,28 @@ Diff popup changes nothing: they follow what had the focus under it.
   in place (the cursor where it was); a deleted file stays shown, marked `Deleted on
   disk`, and Save makes it again. With edits nothing is lost: a change on disk is the
   conflict above, a deletion `The file was deleted on disk. Your edits are kept.` with
-  Save Again.
+  Save Again. A file missing at the first read shows `This file is no longer available`.
+  A read that fails again (over 1 MiB now, no permission): with no edits the notice takes
+  the editor's place; with edits they stay and the header says the disk can't be read.
 - **Read only** (with the reason): a text with U+FFFD in it (bytes that weren't UTF-8 are
   read as that mark, so writing it back would change them), a text over 400,000
   characters, a file opened from a Windows window on another machine, or on a machine
   with no `sh` (Windows). A file over 1 MiB, binary, or unreadable opens as a notice.
 - **A failed save** (no permission, a read-only disk, the machine out of reach) writes
-  nothing, keeps every edit and says why in the error strip.
+  nothing, keeps every edit and says why in the error strip. Herdr writes a file by
+  replacing it (a new file beside it, renamed over it, with its permissions), which a
+  read-only file doesn't stop: so a file you can't write (`test -w`) is refused first on
+  this computer too, and a folder you can't write refuses the new file (`Permission
+  denied`).
 - **On another machine** the file is read there and compared before each save, then
   written by `hc file write --on <machine> <path>` from a copy in the app home's
   `git-tools/remote-saves/` (a folder only the user can read; the copy goes right
-  after; one a crash left is removed by a later save once it is 10 minutes old). A file there that can't be written
-  is refused first (`hc` would replace it anyway).
+  after, removed by the same `sh` that runs `hc`, so a tab closed during the save
+  doesn't leave it; one a crash left, or a tab closed before `hc` started, is removed by
+  a later save once it is 10 minutes old). A file there that can't be written is refused
+  first (`hc` would replace it anyway). Herdr reads a file there as "none" for any
+  failure, so a save expecting no file asks `sh` first: a file there that exists but
+  can't be read is refused (`the file there can't be read`), not written over.
 - **Closing** a File tab or its pane, switching the layout or quitting Herdr drops unsaved
   edits without asking: Herdr gives a mod no way to keep a tab open (README's known
   limits).
@@ -2371,8 +2400,8 @@ repositories):
 | `git-log-filter.js` | `DATE_PRESETS` (`{ label, key, since }`: `label` is the saved English name, `key` the words), `datePreset(label)`, `dateText(t, { dateLabel, since, until })`, `isDate`, `filterArgs` (`users: [{ name } \| { text }]` besides `user`), `isHash`, `readMe`, `userOf`, `readAuthors(git, root)` → `{ ok, err, authors: [{ name, emails }] }`, `matchAuthors(authors, query)`, `readBranchNames` |
 | `i18n.js` | `LANGS` (`["en", "ko"]`), `pickLang(tags)`, `readAppleLanguages(stdout)`, `readLocaleEnv(stdout)`, `systemLang(platform, read)` (→ `"ko" \| "en"`, or null when it isn't known; `platform` `"macos"`, `"linux"` or `"windows"`, where an empty answer is not known), `TABLES`, `translator(lang, tables?)` → `t(key, args)` (`t.lang`), `sentence(t, msg, text)`, `formatTime(seconds, lang, now?)`, `formatDateTime(seconds, lang)`, `formatDay(seconds, lang, now?)` (`Today`, `Yesterday` or the date) |
 | `messages-<area>.js` | `en` and `ko` (one file per area, see "Words") |
-| `files-data.js` | `PER_FOLDER` (500), `TOTAL` (5000), `SEARCH_LIMIT` (20000), `readFolder(exec, folder, { on, platform, limit, room })` → `{ ok, entries: [{ name, dir }], limited, gone, denied, err }` (`denied`: there but without permission to list or enter it; `sh` only), `readMarks(exec, folder, { on })` → `{ ok, repo: { root, prefix } \| null, marks: { [path]: mark }, err }` (key `""`: the folder itself is inside an untracked or ignored folder), `readSearchList(exec, folder, { on, platform, limit })` → `{ ok, repo, files: [path], limited, err }` (at most `limit` files, inside a repository or not; no submodules), `roomFor(loaded, path, total?)` (a folder's share of `TOTAL`) |
-| `files-tree.js` | `markLookup(marks)` → `{ mark(path), dot(folder) }`, `SEARCH_SHOWN` (200), `rankSearch(files, query, { limit })` → `{ items: [{ path, name, dir }], limited }`, `visibleRows(entries, open, failed?)` → `[{ path, name, folder, depth, open, loading? }]` (a `loading` row under an open folder neither read nor in `failed`), `keepPressed(read, now, open)` → Map (a refresh's folder reads with the unfolded folders read meanwhile; none below a folder that failed), `pressLands(folders, open, path)` → boolean (an unfolded folder's read goes in only while it is open and every folder above it read fine), `failureKey({ folder, error })` → string, `stripFailure(failures, closed)` → `{ show, closed }` (the first folder read failure not closed by hand), `pressFailure(failure, closed)` → `{ show, closed }` (an unfolded folder's failure shows and leaves the closed ones), `moveKey(rows, current, key)` → `{ current, expand, collapse, open }` (skips `loading` rows; `open`: the file Enter opens), `pressOf(row, press)` → `"toggle"`, `"popup"`, `"beside"` (cmd held on a file) or null (a double-click's second press on a file, a `loading` row), `rowMenu({ folder, diff, beside, reveal })` → `[{ key, value, rule? }]` (the row menu's items in order: Open Beside only with `beside`, Open in New Tab and Show Diff for files) |
+| `files-data.js` | `PER_FOLDER` (500), `TOTAL` (5000), `SEARCH_LIMIT` (20000), `readFolder(exec, folder, { on, platform, limit, room })` → `{ ok, entries: [{ name, dir }], limited, gone, denied, err }` (`denied`: there but without permission to list or enter it; `sh` only), `readMarks(exec, folder, { on })` → `{ ok, repo: { root, prefix } \| null, marks: { [path]: mark }, err }` (key `""`: the folder itself is inside an untracked or ignored folder), `readMark(exec, root, path, { on })` → `{ ok, mark, err }` (one file's mark, `path` from the repository's root; null: clean, ignored or not the repository's), `readSearchList(exec, folder, { on, platform, limit })` → `{ ok, repo, files: [path], limited, err }` (at most `limit` files, inside a repository or not; no submodules), `roomFor(loaded, path, total?)` (a folder's share of `TOTAL`) |
+| `files-tree.js` | `markLookup(marks)` → `{ mark(path), dot(folder) }`, `SEARCH_SHOWN` (200), `rankSearch(files, query, { limit })` → `{ items: [{ path, name, dir }], limited }`, `visibleRows(entries, open, failed?)` → `[{ path, name, folder, depth, open, loading? }]` (a `loading` row under an open folder neither read nor in `failed`), `keepPressed(read, now, open)` → Map (a refresh's folder reads with the unfolded folders read meanwhile; none below a folder that failed), `pressLands(folders, open, path)` → boolean (an unfolded folder's read goes in only while it is open and every folder above it read fine), `failureKey({ folder, error })` → string, `stripFailure(failures, closed)` → `{ show, closed }` (the first folder read failure not closed by hand), `pressFailure(failure, closed)` → `{ show, closed }` (an unfolded folder's failure shows and leaves the closed ones), `moveKey(rows, current, key)` → `{ current, expand, collapse, open }` (skips `loading` rows; `open`: the file Enter opens), `pressOf(row, press, { platform, popupOpen })` → `"toggle"`, `"popup"`, `"beside"` (Cmd held on a file on macOS, Ctrl on Windows and Linux) or null (a double-click's second press on a file while this panel's popup is open, a `loading` row), `LETTER` (a mark's letter; the marks Show Diff opens), `diffTarget({ repoRoot, prefix, on, path, mark })` → the Diff tab's file or null, `rowMenu({ folder, diff, beside, reveal })` → `[{ key, value, rule? }]` (the row menu's items in order: Open Beside only with `beside`, Open in New Tab and Show Diff for files) |
 | `file-edit.js` | `EDIT_CHARS` (400000: the longest text the File tab edits), `SHOW_LINES` (20000), `SHOW_CHARS` (400000: what the File popup's rows show at most), `joinPath(root, path)` (in the root's own separator), `touchesFile(changed, root, path, { repo })` (whether a watch batch can change the file, or with `repo` its git mark), `NOTES` (the message keys said in place of the text), `readOf(text)` → `{ kind: "gone" \| "binary" \| "text", lock: null \| "notUtf8" \| "tooLong" }`, `readRefusal(error)` → `"tooLarge"` or `"unreadable"`, `readStep(state, answer)` → `"same"`, `"text"`, `{ note }` or `{ unread }` (what a read changes on screen), `headerMarks(marks)` → the File tab header's marks in order, `keyboardOf({ first, fresh, had })` (whether a new body takes the keyboard), `saveKey(platform)` → `{ keystroke, label }` (Cmd+S on macOS, Ctrl+S elsewhere), `codeLines(text, { lines, chars })` → `{ lines, cut }` (no line ends, a CRLF one included), `lineEnds(text)` → `"crlf"`, `"lf"`, `"mixed"` or `"none"`, `keepLineEnds(original, edited)` (the edited text with the file's own line ends), `lineStart(text, line)` (never past the end), the File tab's doc: `opened(text)`, `dirty(doc, value)`, `diskRead(doc, disk, value)` → `{ doc, load }`, `saveOf(doc, value)` → `{ text, expected, value }` or null (no edits, or a conflict), `overwriteOf(doc, value)`, `discard(doc)` → `{ doc, load }` or null, `savedAs(doc, save, outcome)` |
 | `file-write.js` | `SAVES` (`<APP_FOLDER>/remote-saves`: the copies a save on another machine hands `hc`), `refusalOf(message)` → `"large"`, `"permission"`, `"machine"`, `"unreachable"` or `"other"`, `writeFile(host, path, text, expected, { on })` → `{ saved: true }`, `{ saved: false, disk }` (the disk didn't hold `expected`: its text now, null when gone) or `{ saved: false, failure: { reason, detail } }` (`host`: `exec`, `readTextFile`, `writeTextFile`, `appHome`), `saveLock(host, { on, platform })` → null, `"window"` (another machine from a Windows window) or `"machine"` (no `sh` there) |
 | `editor-language.js` | `editorLanguage(name)` (the extension the File tab hands the editor: the file's own, or a close syntax's for a language the editor lacks) |
@@ -2483,8 +2512,8 @@ Apply Patch's patch file, and the app home's `console.jsonl` and `settings.json`
 `appHome`,
 `openOverlay` (with `at` for the Push dialog's ▾ menu), `closeOverlay`, the app action
 `overlay.close` (Esc; answered with `on_action`), `shared`,
-`setShared` (keys `git-tools.bus`, `git-tools.copy`, `git-tools.lock`, `git-tools.lang`, `git-tools.menu-rows`, `git-tools.menus`
-and `git-tools.tabs`), `window` (its `platform`, for reading the system language, the
+`setShared` (keys `git-tools.bus`, `git-tools.copy`, `git-tools.file-popup-closed`, `git-tools.lock`, `git-tools.lang`,
+`git-tools.menu-rows`, `git-tools.menus` and `git-tools.tabs`), `window` (its `platform`, for reading the system language, the
 Files panel's folder reads, Reveal in Finder and whether the File tab can save on another
 machine) and `settings().dark` (Herdr's look, for
 the dark icon variants only when the theme's color can't be read). Also
@@ -3274,9 +3303,10 @@ in English.
   is written only by a deleted branch's Restore, putting back that branch's
   `branch.<name>.remote` and `.merge`. The Files panel writes nothing.
 - **Outside the mod folder**: the clipboard (Copy Revision Number, Copy Path, Copy
-  Relative Path, Create Patch to the clipboard), seven keys of the app
+  Relative Path, Create Patch to the clipboard), eight keys of the app
   home's `shared.json` (through `setShared`): `git-tools.bus` (the last 8 events),
-  `git-tools.copy` (the app's scratch index id, `appCopyId`), `git-tools.lock` (`{}` when nothing writes), `git-tools.lang` (`"en"` or `"ko"`),
+  `git-tools.copy` (the app's scratch index id, `appCopyId`), `git-tools.file-popup-closed` (the
+  last File popup that closed: its overlay id, whether Esc closed it, when), `git-tools.lock` (`{}` when nothing writes), `git-tools.lang` (`"en"` or `"ko"`),
   `git-tools.menu-rows` (the open menu's settled rows), `git-tools.menus` (the open menus' count) and `git-tools.tabs` (the git-tools tabs'
   panes and repositories; a closed pane's entry stays until the next write), `localStorage`, and the app home's `git-tools/` folder:
   `console.jsonl` (at most 512 KiB), `settings.json`, and a `git-tools-result.XXXXXXXX`
@@ -4961,19 +4991,23 @@ and `b.txt` and a new file `c.txt`)
 with `\r\n` line ends)
 
 283. Press a file, then double-click another: one File popup each time, and the
-     double-click's popup stays open. Esc, `×` and a click beside it close it.
+     double-click's popup stays open. Esc, `×` and a click beside it close it. With a
+     popup open, double-click another file: the first click closes the popup, the second
+     opens the other file's. Type in the search box, Enter, then Esc: the popup closes and
+     typing goes on in the box.
 284. In a File popup, scroll down, then Keep Beside: a pane right of the pane that had the
      focus, titled with the file's name, its cursor on the line that was at the popup's
-     top (the editor scrolled to it) and the keyboard in it. Open in New Tab does the same
+     top, that line the editor's first line, and the keyboard in it. Open in New Tab does the same
      in a tab. With the focus on a layout block's terminal there is no Keep Beside.
 285. A changed file's File popup → Show Diff: its Diff popup takes the File popup's place,
-     and its Keep Beside opens beside the same pane.
-286. Cmd-click a file in the tree and in the search results: its File tab beside the
+     and its Keep Beside opens beside the same pane. A clean file's File popup left open:
+     change the file from a terminal, Show Diff comes; commit it, Show Diff goes.
+286. Cmd-click (Ctrl-click on Windows and Linux) a file in the tree and in the search results: its File tab beside the
      focused pane at once, no popup; Cmd-click a folder folds it. With the focus on no
      pane, a Cmd-click opens the popup (no Keep Beside). The row menu's Open Beside and
      Open in New Tab open the same; Open Beside isn't listed with the focus on no pane.
 287. In a File tab, type: `● Unsaved`; leave the tab and come back: still unsaved, nothing
-     written. `cmd-s` (and Save): written, the mark goes. Undo back to what is on disk:
+     written. `cmd-s` (`ctrl-s` on Windows and Linux; and Save): written, the mark goes. Undo back to what is on disk:
      the mark goes without a save.
 288. In `a.txt`'s File tab add a line and save; `od -c a.txt` shows `\r \n` at every line
      end, the new one included.
@@ -4983,14 +5017,23 @@ with `\r\n` line ends)
      within about 2 s.
 290. With edits, delete the file from a terminal: `The file was deleted on disk. Your edits
      are kept.`; Save Again makes it with the edits. Without edits it shows `Deleted on
-     disk` and Save after an edit makes it again.
+     disk`; an edit then shows `Deleted on disk` and `● Unsaved` both, and Save makes it
+     again. A File tab opened on a file deleted just before shows `This file is no longer
+     available`, not the skeleton.
 291. `chmod 444` a file and save edits in its File tab: `Not saved: no permission to write
-     this file. Your edits are kept.`; the edits stay. `chmod 644` and save: written.
+     this file. Your edits are kept.` under the header; the file is unchanged and the
+     edits stay. `chmod 644` and save: written. `chmod 555` its folder and save: the same
+     strip (`Permission denied`). With no edits, `chmod 000` the file: the tab and its
+     popup show `This file can't be read`; with edits, they stay and the header says
+     `Can't read the file on disk`.
 292. A file with Latin-1 bytes (`printf 'caf\xe9\n' > l1.txt`): its File tab says
      `Read only · not UTF-8 text` (or it can't be read); nothing can be typed. A file
      over 400,000 characters: `Read only · over 400,000 characters` and the popup's rows.
 293. In a space on another machine, edit and save a file: the file there holds the edits;
-     `git-tools/remote-saves/` in the app home is empty afterwards. A file there made
-     read-only: `Not saved: no permission…`.
+     `git-tools/remote-saves/` in the app home is empty afterwards, also when the tab is
+     closed right after Save. A file there made read-only: `Not saved: no permission…`. With
+     edits, delete the file there and make it again with `chmod 000`: the tab says `Deleted
+     on disk` (Herdr reads it as none), and Save Again says `Not saved: the file there
+     can't be read…`.
 294. Close a File tab with unsaved edits: it closes without a question (README's known
      limits).

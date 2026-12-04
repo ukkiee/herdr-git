@@ -133,7 +133,8 @@ git update-ref -d refs/git-tools/deleted-branches
   - The focused pane's folder as a tree. Names are colored by their git status, with a
     dot beside folders with changes inside.
   - A search box finds files by part of their path. Press a file to open it in a **File
-    popup**; Cmd-click it to open it beside the focused pane, to edit (a **File tab**).
+    popup**; Cmd-click it (Ctrl-click on Windows and Linux) to open it beside the focused
+    pane, to edit (a **File tab**).
   - Right-click a row for Open Beside, Open in New Tab, Copy Path and Copy Relative Path,
     plus Show Diff on a changed file and Reveal in Finder on macOS for a space on this
     computer.
@@ -184,13 +185,14 @@ git update-ref -d refs/git-tools/deleted-branches
     Tab in the Stash tab, and Show Changes to Parents on a merge commit (a tab per
     parent).
 - **File popup**: a file from the Files panel over the window, read only, with line
-  numbers and syntax colors. It follows the file as it changes.
-  - Show Diff (a changed file) opens its Diff popup instead; **Keep Beside** and **Open in
+  numbers and syntax colors. It follows the file and its git status as they change.
+  - Show Diff (a changed file; it comes and goes with the change) opens its Diff popup instead; **Keep Beside** and **Open in
     New Tab** move it to a File tab, at the line you were looking at; ×, Esc or a click
     outside closes it.
 - **File tab**: the file to edit, in a tab or a pane beside. Edit Source in Commit details
   opens one too; Open Repository Version opens a commit's file read only.
-  - Saved only with `cmd-s` or Save. The header says when there are unsaved edits.
+  - Saved only with `cmd-s` (`ctrl-s` on Windows and Linux) or Save. The header says when
+    there are unsaved edits, and when the file on disk was deleted or can't be read.
   - When the file changed on disk since you started editing, saving writes nothing and
     asks: Overwrite, or Reload from Disk and drop your edits. Without edits a change on
     disk just loads.
@@ -326,9 +328,10 @@ the system language, restart Herdr. git's own messages are shown as git writes t
     space runs (`mkdir -p`, `mktemp`, `printf`, `cp -p`, `mv`, `rm`); saving a merge
     result also reads it with `cat` there.
   - Apply Patch with a `~` path in a space on another machine runs `printenv HOME` there.
-  - Saving a File tab in a space on another machine runs `sh` there (`test`, to stop
-    at a file you can't write) and, on your own computer, `hc file write --on` with the
-    text on its input.
+  - Saving a File tab runs `sh` where the space runs (`test`, to stop at a file you
+    can't write or read). In a space on another machine it then runs, on your own
+    computer, `sh` with `hc file write --on` taking the text on its input and `rm` for
+    the copy it read.
 - **Network**: nothing goes out but these.
   - `git fetch` when you press Fetch, Pull, Update Project, Update or Checkout and
     Update, or save a remote with Fetch from the remote on.
@@ -398,7 +401,7 @@ the system language, restart Herdr. git's own messages are shown as git writes t
     that machine's temporary folder instead).
   - In the same folder a File tab saving to another machine keeps a copy of the text in
     `remote-saves/` (readable by you alone) until `hc` has written it; one left behind
-    by a crash goes at a later save after 10 minutes.
+    (a crash, a tab closed before `hc` started) goes at a later save after 10 minutes.
   - It writes to the clipboard only for Copy Revision Number, Copy Path, Copy Relative
     Path and Create Patch to the clipboard, and reads it only for Apply Patch from
     Clipboard.
@@ -455,7 +458,12 @@ the system language, restart Herdr. git's own messages are shown as git writes t
   The File popup colors lines as a diff does, with the same gaps.
 - **Closing a File tab drops its unsaved edits without asking**, and so do closing its
   pane, switching the layout and quitting Herdr: Herdr gives a mod no way to stop a tab
-  from closing.
+  from closing. A save to another machine already handed to `hc` still finishes; a tab
+  closed in the moment before that writes nothing.
+- **On another machine, a file you can't read shows as deleted**: Herdr reads it as no
+  file. Saving over it is refused.
+- **A save replaces the file with a new one** holding the same permissions: a hard link to
+  it then keeps the old text, and the file's owner and extended attributes aren't kept.
 - **Some files open read only in a File tab**: one with characters that aren't UTF-8 (or
   that holds U+FFFD), one over 400,000 characters, and one in a space on another machine
   when the window is on Windows or that machine has no `sh` (Windows). A file over 1 MiB

@@ -1404,13 +1404,21 @@ layout is told the same as a peek, so the screens hold then too.
 - **Commit list**:
   - All branches, remote branches, tags and HEAD, by commit date. 1,000 commits are read
     at first; scrolling near the end reads the next 1,000, and the graph carries on.
+  - Read again over itself (refs moved: the 10 s check or the folder watch saw another
+    refs' state, or a checkout, fetch or delete here), the list reads from the top as
+    far as the last row in view and 60 rows below it, and as far as the lowest commit
+    picked, in whole batches of 1,000. The rows past that go; scrolling down reads them
+    again as next batches. A list scrolled through 10,000 commits and looked at from its
+    top reads 1,000 again. When the person scrolls or picks further down while that read
+    runs, it reads on that far before it lands, so the rows in view stay. Another branch
+    limit, filter or graph option reads the first 1,000 alone.
   - The first look at a repository, a branch or a filter is read twice at once: without
     tags (no tag labels, no commits that only a tag reaches), which shows as soon as it
     answers, and in full, which replaces it when it lands (a preview that answers
     after the full read is dropped). The Refresh button spins until then, and the next
     1,000 are read only after the full read. When the full read replaces a preview
     that was scrolled, the commit on top stays on top if it is among the commits the
-    full read brought (1,000, or as many as the list held before), else the list stays
+    full read brought (the first 1,000), else the list stays
     at the same row number; a list at its top stays at the top; a selected commit that
     is not among them is no longer selected. A list already
     on screen is read in full only.
@@ -2472,6 +2480,7 @@ repositories):
 | `commit-shown.js` | `SHOWN` (the Commit panel's fields render, the rows and the commit form draw from), `shownOf(panel)` (those fields as they are, and `reading`: whether a read runs), `sameShown(a, b)` (field by field by content; false when either is missing), `same(a, b)` (content equality: plain objects, arrays, Sets in any order, Maps; functions and class instances only equal themselves): a read that ends with what the last frame drew asks for no redraw |
 | `commit-included.js` | `INCLUDED_FROM` (the Commit panel's fields its Included files and locked rows come from: `changes`, `unversioned`, `picked`, `locked`), `includedCache()` → `{ on(panel), included(panel), isLocked(panel, row) }` (the checked paths, picked and locked together; the checked files of both groups in list order; whether the operation staged every path of a row), each kept until one of those fields holds another object, the row's answer by row: a frame during a merge that staged thousands of files doesn't go over them all again. What it keeps sits in the cache's own fields (lists, sets, a WeakMap, no plain object) and its methods read `this`, so a closed panel's `letGo` empties it too |
 | `recent.js` | `keepRecent(map, key, value, limit)` (the newest last; past `limit` the oldest go: what a panel keeps of the folders it left), `takeRecent(map, key)` (taken out as it is used), `moveRecent(map, from, kept, to, limit)` (a move: the folder come back to is taken out before the one left goes in, so `limit` folders are kept besides the one shown), `newestKept(map, test)` (the newest value kept that `test` takes, left in the map: the Log panel's view of a repository kept on another of its folders), `firstBatch({ commits, seen, through }, batch)` → the Commit list's first `batch` commits, or null under No Merges with merges left out past one batch (where they end in git's order is lost) |
+| `reread.js` | `rereadCount(ends, need, batch)` → how many commits the Commit list reads when read again over itself: whole batches down to the batch git gave the `need`th commit held in (`ends`: commits held and commits git gave after each batch, apart under No Merges), at least one, never past what git gave |
 | `shared-text.js` | `SHARED_CHARS` (4000), `SHOWN_CHARS` (100000), `shareText(text, mark, max?)` (a failure's text for a shared value: a URL's credentials hidden and the text within `max`; a longer one cut to its two ends first, then hidden, `hideEnds`, and so is one hiding takes over `max`, its gap counted in git's characters), `shareAnswer(err, msg, mark, max?)` → `{ err, msg? }` (a dialog's answer: the msg's key kept, its words hidden and cut with err so all of it fits in `max`; err cut once, as it came), `shownUrl(url, mark)` (a URL given whole, a remote's: as shownText, a quote in it the URL's own), `shownText(text, mark)` and `shownNote(n, mark)` (git's words and a notification as a screen shows them: shareText within `SHOWN_CHARS`; a notification's title or body prepared already goes as its shown words), `prepared(text, inConsole, mark)` → `{ text, shown, inConsole }` (an error strip's failure, made once where it comes in: the words whole, as shown, and whether the Git console has them, exactly as told) |
 | `diff-colors.js` | `DARK_ROW` (0.12: a row's lightness on a dark background), `LIGHT_ROW` (0.92: on a light one), `rowColor(color, dark)` → `#rrggbb` (a Diff tab row: `color`'s hue at full saturation and that lightness; a gray stays gray; null for what isn't `#rgb`, `#rrggbb`, `#rrggbbaa` or `rgb(…)`) |
 | `diff-popup.js` | `POPUP_SIZE` (0.8: the Diff popup's share of the window's width and height), `anchorPane({ focused, panes })` → the focused pane as `panes()` lists it, or null (the pane Keep Beside splits), `popupOverlay(view, props, { anchor, lang })` → the `openOverlay` spec (a dialog, not modal, `POPUP_SIZE` each way, the props with `view`, `anchor` and `lang`), `movedProps(props)` (the props without `overlay`, `anchor`, `lang` and `diff`; a File popup's `view` becomes the File tab's, `compare-file`), `besideSplit(props, panes)` → `{ pane, direction: "right", mod, props }` with `beside` the anchor, or null once the anchor is gone, `fileName(props)` → the file's name (`""` without a path), `newTabOf(props)` → `{ view, props, name }` (`fileName`), `strayPress(press)` (a click's second press or later: a double-click's), `popupExits(host)` → `{ keepBeside, toTab, showDiff, close }`, each given the click and returning whether it did anything (Keep Beside splits, passing `fileName` for the pane's name, then closes, or posts `besideFailed` and stays; Open in New Tab opens the tab then closes; Show Diff, for a host with `openDiff`, opens the Diff popup then closes; `host.props` is read at the press, `host.words` gives a File popup its own words; once one has moved or closed the popup, or for a stray press, none does anything) |
@@ -4001,7 +4010,7 @@ Each line is one check: do what it says, see what follows.
 **Offline**
 
 1. Run `bun layout.test.mjs` and `bun install.test.mjs` at the root, `bun <file>` for
-   every `*.test.mjs` in `mods/git-tools` (94 files), `bun tools/gen-icon-theme.test.mjs`
+   every `*.test.mjs` in `mods/git-tools` (95 files), `bun tools/gen-icon-theme.test.mjs`
    and `bun tools/docs.test.mjs`: each exits 0 and prints `ok` (`docs: pass` for the last; the
    icon theme's after `skip: …` unless `ICON_THEME_SOURCE` is set). `node layout.test.mjs`
    and `node install.test.mjs` pass too: the install runs on node.

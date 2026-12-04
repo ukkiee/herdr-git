@@ -2057,7 +2057,7 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
     const repoOf = { git: makeGit(realExec, null), root: repo, on: null, folder: repo };
     const make = () => {
       const list = new LogList();
-      list.init({ repo: repoOf, branch: null, filterArgs: [], options: readOptions({}) }, cx);
+      list.init({ repo: repoOf, branch: null, filterArgs: [], options: readOptions({}), picks: { picked: new Set(), anchor: null, lead: null } }, cx);
       return list;
     };
     // What a row is drawn from, as plain values.
@@ -2085,6 +2085,8 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
     assert.ok(wide, "a row with three lines or more");
     for (const m of list.rows) assert.ok(held(m) <= 4, `row ${m.commit.hash} holds ${held(m)} objects besides its lines`);
     assert.ok(list.rows.some((m) => m.hide.length > 0), "a long edge is cut");
+    // Scrolled to the last rows: the read again reaches every batch read.
+    list.list.top = list.rows.length - 1;
 
     const moves = [
       ["a commit on top", () => fast([{ ref: "refs/heads/main", msg: "top", at: T + 3000 * 60, from: "refs/heads/main^0" }])],
@@ -2107,6 +2109,69 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
     const hashes = list.rows.map((m) => m.commit.hash);
     assert.ok(hashes.indexOf(at("old")) >= 1000, "the old branch's tip lands past the first batch");
     assert.ok(hashes.indexOf(at("lonely")) >= 1000, "the tagged commit lands past the first batch");
+
+    // Read again over itself, the list reads as far as the person can see or has picked,
+    // in whole batches of 1,000 (and 60 rows below the last in view, where the next batch
+    // starts reading), not as far as it was once scrolled: the rows past that are let go
+    // and read again as next batches. Each case first reads three batches, then a commit
+    // lands on top.
+    let tops = 0;
+    const onTop = () => fast([{ ref: "refs/heads/main", msg: `top${++tops}`, at: T + (3000 + tops) * 60, from: "refs/heads/main^0" }]);
+    const threeBatches = async () => {
+      const l = make();
+      await l.fetch(true);
+      while (l.more && l.rows.length < 3000) await l.fetch(false);
+      assert.equal(l.rows.length, 3000, "three batches read first");
+      return l;
+    };
+    // The rows a list read from scratch has at the same length.
+    const freshTo = async (n) => {
+      const f = make();
+      await f.fetch(true);
+      while (f.more && f.rows.length < n) await f.fetch(false);
+      return f;
+    };
+    const same = async (l, what) => {
+      assert.deepEqual(l.rows.map((m) => m.commit.hash), order(l.rows.length), `${what}: git's commits, in git's order`);
+      const f = await freshTo(l.rows.length);
+      assert.deepEqual(l.rows.map(look), f.rows.map(look), `${what}: the rows a new list builds`);
+      assert.equal(l.more, f.more, `${what}: more to read`);
+    };
+    {
+      const l = await threeBatches();
+      l.list.top = 0;
+      onTop();
+      await l.fetch(true);
+      assert.equal(l.rows.length, 1000, "the top in view: one batch read again, the two below it let go");
+      assert.equal(l.seen, 1000, "the top in view: the next batch goes on from the first");
+      assert.equal(l.more, true, "the top in view: more to read below");
+      await same(l, "the top in view");
+      await l.fetch(false);
+      assert.equal(l.rows.length, 2000, "scrolled down after: the next batch read on");
+      await same(l, "scrolled down after");
+    }
+    {
+      const l = await threeBatches();
+      l.list.top = 0;
+      const deep = l.rows[2500].commit.hash;
+      l.host.picks = { picked: new Set([deep]), anchor: deep, lead: deep };
+      onTop();
+      await l.fetch(true);
+      assert.equal(l.rows.length, 3000, "a commit picked in the third batch: three batches read again");
+      assert.ok(l.index.has(deep), "the commit picked is still a row");
+      await same(l, "a commit picked deep");
+    }
+    {
+      const l = await threeBatches();
+      l.list.top = 0;
+      onTop();
+      const work = l.fetch(true);
+      // Scrolled down to row 1,500 while git answered: rows 1,500 to 1,561 are in the second batch.
+      l.list.top = 1500;
+      await work;
+      assert.equal(l.rows.length, 2000, "scrolled to row 1,500 while the read ran: two batches, the rows in view kept");
+      await same(l, "scrolled while the read ran");
+    }
   } finally {
     rmSync(base, { recursive: true, force: true });
   }

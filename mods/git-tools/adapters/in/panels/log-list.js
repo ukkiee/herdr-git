@@ -77,9 +77,12 @@ import { openCommitMenu } from "./log-details.js";
 import { tip, ROW, row, notice, skeleton, skeletonSize, strokePath, WindowedList, openMenu, uiGlyph, peeking } from "../shared/ui.js";
 import { relatives } from "../../../core/app/git-revision.js";
 import { firstBatch } from "../logic/recent.js";
+import { rereadCount } from "../logic/reread.js";
 import { oneTimer, each } from "../logic/later.js";
 
 const BATCH = 1000;
+// Rows past the last one in view within which the next batch starts reading.
+const NEAR = 60;
 const LANE = 14, PAD = 5, MID = ROW / 2;
 const laneX = (lane) => PAD + lane * LANE + LANE / 2;
 const lanePalette = (t) => [t.ansi4, t.ansi2, t.ansi3, t.ansi5, t.ansi6, t.ansi1, t.ansi12, t.ansi10, t.ansi13, t.ansi14];
@@ -142,7 +145,7 @@ export default class LogList {
     // that failed there is read again on the wheel itself: once per input, never while a
     // read runs (loadMore checks), never from a redraw alone.
     this.list.onWheel = (rows, cx) => {
-      if (rows > 0 && this.stalled && this.list.nearEnd(this.rows.length, 60)) this.loadMore(cx);
+      if (rows > 0 && this.stalled && this.list.nearEnd(this.rows.length, NEAR)) this.loadMore(cx);
     };
     this.handle = cx.focus_handle();
     this.rows = [];
@@ -155,6 +158,9 @@ export default class LogList {
     this.loaded = new Set();
     this.seen = 0;
     this.through = [];
+    // [commits held, seen] after each batch added: where git's batches end among the
+    // commits (reread.js rereadCount).
+    this.ends = [];
     this.graphRows = []; // layoutGraph's row for each row in this.rows
     this.cuts = new Map(); // graph.js longEdges' answer the rows are drawn with
     this.collapsed = false; // Collapse Linear Branches is in effect (until Expand)
@@ -191,10 +197,11 @@ export default class LogList {
   // r: a readLog answer. Collapsed, the whole list is laid out again (a commit read now
   // may make one above it a fork); else the new rows go on from the carry.
   add(r, fresh) {
-    if (fresh) { this.commits = []; this.loaded = new Set(); this.seen = 0; this.through = []; this.carry = null; this.previewed = false; this.clearRows(); }
+    if (fresh) { this.commits = []; this.loaded = new Set(); this.seen = 0; this.through = []; this.ends = []; this.carry = null; this.previewed = false; this.clearRows(); }
     this.commits.push(...r.commits);
     for (const c of r.commits) this.loaded.add(c.hash);
     this.seen += r.read ?? r.commits.length;
+    this.ends.push([this.commits.length, this.seen]);
     if (r.through?.length) this.through.push(...r.through);
     if (this.collapsed && this.graphed()) this.relayout();
     else this.place(r.commits);
@@ -286,16 +293,46 @@ export default class LogList {
     });
   }
 
-  // One read. `fresh`: from the top again, as many as are shown now; else the next batch.
-  // Resolves when the rows are in place. A newer reload makes an older read's answer void.
-  fetch(fresh) {
+  // How many of the commits held the list must hold again: those down to the rows in view
+  // and NEAR below them (so the read doesn't land at once at the point where the next batch
+  // starts), and down to the last commit picked (Commit details and the toolbar act on it).
+  reach() {
+    const n = this.rows.length;
+    if (!n) return 0;
+    let last = Math.min(n - 1, this.list.top + this.list.fit + NEAR);
+    for (const hash of this.host.picks.picked) {
+      const at = this.index.get(hash);
+      if (at !== undefined && at > last) last = at;
+    }
+    // Collapsed, a row is not the commit of the same number: where its commit was read.
+    if (n === this.commits.length) return last + 1;
+    const hash = this.rows[last].commit.hash;
+    return this.commits.findIndex((c) => c.hash === hash) + 1;
+  }
+
+  // One read. `fresh`: from the top again, as far as reach() needs (reread.js; `top`: the
+  // first batch alone, for another view, shown from its top); else the next batch. The rows
+  // past that are let go. Resolves when the rows are in place. A newer reload makes an
+  // older read's answer void.
+  fetch(fresh, top = false) {
     const { host } = this, repo = host.repo, turn = fresh ? ++this.turn : this.turn;
     const skip = fresh ? 0 : this.seen;
-    const count = fresh ? Math.max(BATCH, Math.ceil(this.seen / BATCH) * BATCH) : BATCH;
+    const needed = () => (top ? BATCH : rereadCount(this.ends, this.reach(), BATCH));
+    let count = fresh ? needed() : BATCH;
     this.loading = true;
     const work = (async () => {
-      const r = await readLog(repo.git, repo.root, { skip, count, branch: host.branch, extra: host.filterArgs, ...readArgs(host.options) });
-      if (turn !== this.turn) return null;
+      let r;
+      for (;;) {
+        r = await readLog(repo.git, repo.root, { skip, count, branch: host.branch, extra: host.filterArgs, ...readArgs(host.options) });
+        if (turn !== this.turn) return null;
+        // Scrolled or picked past what this read reaches while git answered: read that far,
+        // else the rows in view would be gone when it lands. Each try reaches further and
+        // stops at the rows held, so this ends.
+        if (!fresh || !r.ok || (r.read ?? r.commits.length) < count) break;
+        const now = needed();
+        if (now <= count) break;
+        count = now;
+      }
       this.loading = false; this.read = true; this.pending = null;
       // The full read is here (or failed): a preview that lands after it is void, also
       // while a next batch is being read.
@@ -367,7 +404,7 @@ export default class LogList {
     // Rows of this view already on screen are left as they are until the full read lands.
     const first = moved || !this.rows.length;
     cx.spawn(async (cx) => {
-      const work = this.fetch(true);
+      const work = this.fetch(true, moved);
       this.awaited = first ? this.turn : null;
       // A preview the host refuses leaves the full read to land alone.
       if (first) each(() => this.preview(this.turn, moved, cx));
@@ -430,7 +467,7 @@ export default class LogList {
   // Nothing read is kept: another repository, or none.
   forget() {
     this.clearRows();
-    this.commits = []; this.loaded = new Set(); this.seen = 0; this.through = []; this.current = new Set(); this.notPicked = null;
+    this.commits = []; this.loaded = new Set(); this.seen = 0; this.through = []; this.ends = []; this.current = new Set(); this.notPicked = null;
   }
 
   // Under Herdr's peek the next batch waits (ui.js peeking): the list's first draw once it
@@ -701,7 +738,7 @@ export default class LogList {
     // The next batch starts in a timer: nothing may start inside render.
     const scrolled = !this.stalled || this.stalled.top !== this.list.top;
     // A timer the host refuses leaves nothing set: the next render tries again (later.js).
-    if (this.list.nearEnd(n, 60) && this.more && !this.loading && scrolled) this.later.after(cx, 0, (cx) => this.loadMore(cx));
+    if (this.list.nearEnd(n, NEAR) && this.more && !this.loading && scrolled) this.later.after(cx, 0, (cx) => this.loadMore(cx));
     const palette = lanePalette(t), width = host.listWidth ?? 9999;
     const v = this.graphView(width), cols = this.columns(width);
     const labelSpace = {

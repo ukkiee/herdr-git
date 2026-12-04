@@ -10,8 +10,8 @@
 - 레이아웃 맨 위의 `link_handlers`는 터미널 링크의 Ctrl/Cmd-클릭을 받을 mod와 그 순서다. Herdr는 `mod.json`에 링크 규칙이 있는 mod를 처음 볼 때 보이던 개인 레이아웃의 이 목록에 더하고, `seen.json`에 `links:<mod>`로 기억한다. 그 뒤로는 목록에서 빠져도 어느 레이아웃에도 다시 넣지 않는다. 내장 레이아웃에는 넣지 않는다. [문서/소스] 그래서 설치 스크립트가 `git-tools` 레이아웃을 다시 만들 때 옛 파일의 목록을 옮긴다(`layout.mjs`의 `carryOver`).
 - **갤러리는 이름이 겹치면 새 것의 이름을 바꿔 넣는다.** 앱 홈 `AGENTS.md`의 갤러리 절차는 덮어쓰지 말고 새 것의 파일·폴더 이름, 레이아웃의 `mod` 이름, mod 코드의 `mods/<name>/` 경로를 바꾸라고 한다. mod 코드의 다른 글자(이름을 담은 상수 등)는 말하지 않는다. `mod.clone`도 복제본 코드의 `mods/<name>/` 경로와 자기를 여는 오버레이 이름만 바꾼다. [문서]
 - `mod.json`의 `"place": "bottom" | "right"`는 내장 `main`에 자동 도킹되지 않는다. 실행 중에도 재시작 뒤에도. [실험]
-- `main`의 뼈대: `root(row) = [sidebar, work(column) = [tabs, work-body(row) = [main, panel], status]]`. `panel` > `panel-body`(stack) > `files`, `changes` 블록. `work` column은 `resizable: false`라 그 안에 직접 넣은 블록은 경계 드래그가 안 된다. [코드]
-- 우상단 Files/Changes 버튼은 내장 `tabs` mod가 그리고, 레이아웃 노드 id(`files`, `changes`)를 `layout.select` + `layout.show`로 연다. 보일 버튼은 `shared("workspace.panels")`가 정한다. [코드]
+- `main`의 뼈대(Herdr 0.1.19 이상): `root(row) = [sidebar, work(column) = [tabs, work-body(row) = [sheet-left-margin, sheet(row) = [main, panel], sheet-right-margin], work-bottom]]`. `sheet`는 작업 영역과 사이드 패널을 담는 둥근 카드(`background`, `corners`, 1px `divider`)이고, 여백 노드 셋이 그 둘레 8px를 맡는다. 상태 줄은 없다. `panel` > `panel-body`(stack) > `files`, `changes` 블록이고, 둘은 `props: {bare: true}`로 테두리·둥근 모서리 없이 시트의 바탕 위에 그려진다. `work`와 `work-body`는 `resizable: false`라 그 안에 직접 넣은 블록은 경계 드래그가 안 된다. 루트 `options.pane_gaps.set`은 `sheet`, `main`, `panel`을 id로 패치한다. [코드]
+- 우상단 Files/Changes 버튼은 내장 `sheet-tabs` mod가 46px 행의 아래쪽 35px 띠에 그리고, 레이아웃 노드 id(`files`, `changes`)를 `layout.select` + `layout.show`로 연다. 보일 버튼은 `shared("workspace.panels")`가 정한다. [코드]
 - 같은 mod를 레이아웃에 여러 번 넣고 `props`로 역할을 가를 수 있다. [코드]
 - mod를 탭(`tab.new {mod, props}`), pane(`pane.split {direction, mod, props}`), 오버레이(`openOverlay({mod, kind: "dialog" | "popup" | "window", props})`)로 열 수 있다. [문서]
 - `kind: "popup"` 오버레이는 mod가 그린 내용의 높이를 따른다. 그 안의 `size_full()`·`flex_1()`은 0이 되어, 높이를 px로 주지 않은 목록은 검색 줄 높이로만 열리고 항목이 보이지 않았다. [실험]
@@ -28,7 +28,7 @@
 - 텍스트 칸의 `submit` 사건은 키 수식을 싣는다(`secondary`: Cmd/Ctrl). 그래서 칸 안의 ⌘↩는 칸의 `submit`으로 받는다. 창 루트의 `on_key_down`에는 편집기에 포커스가 있을 때 오지 않는다. [문서] 실제로 오는지는 [미확인].
 - 창 header mod는 `props().pane`으로 자기 pane id를 받는다. 탭 안 mod가 받는지는 문서에 없어 [미확인]이다. `tab.new` 바로 뒤의 `panes()`에 새 pane이 보이는지도 [미확인]. [문서]
 - 탭 정보(`TabInfo`)에는 그 탭을 연 mod의 props가 없다. 같은 종류의 탭을 찾으려면 탭 이름으로 찾아야 한다. [문서]
-- **mod pane에는 폴더와 브랜치가 없다.** `panes()`의 mod pane에는 `pane`, `mod`, `tab`, `title`, `name`, `focused`, `zoomed`만 있고, mod pane이 자기 폴더를 알릴 명령이나 props도 없다(`tab.new`의 `folder`는 터미널 탭에만 쓰인다). [문서] `spaces()`의 `branch`는 그 space의 보이는 탭에서 포커스된 pane(없으면 첫 pane)의 터미널에서만 읽는다. `pane.split {mod}`는 새 pane에 포커스를 주고, `tab.new {mod}`는 mod pane 하나뿐인 탭을 보인다. [소스] 그래서 옆에 둔 Diff pane에 포커스가 있거나 git-tools 탭이 보이는 동안 `branch`가 `null`이고, Herdr 기본 상태 바(`workspace-status`)는 브랜치를 빼고 그린다. Herdr 기본 mod로 연 탭에서도 같았다. [실험: herdr-app 0.1.18, macOS]
+- **mod pane에는 폴더와 브랜치가 없다.** `panes()`의 mod pane에는 `pane`, `mod`, `tab`, `title`, `name`, `focused`, `zoomed`만 있고, mod pane이 자기 폴더를 알릴 명령이나 props도 없다(`tab.new`의 `folder`는 터미널 탭에만 쓰인다). [문서] `spaces()`의 `branch`는 그 space의 보이는 탭에서 포커스된 pane(없으면 첫 pane)의 터미널에서만 읽는다. `pane.split {mod}`는 새 pane에 포커스를 주고, `tab.new {mod}`는 mod pane 하나뿐인 탭을 보인다. [소스] 그래서 옆에 둔 Diff pane에 포커스가 있거나 git-tools 탭이 보이는 동안 `branch`가 `null`이고, 이 값을 읽는 mod(개인 레이아웃에 쓸 수 있는 Herdr의 `workspace-status` 등)는 그동안 브랜치를 빼고 그린다. Herdr 기본 mod로 연 탭에서도 같았다. [실험: herdr-app 0.1.18, macOS] `main`에는 상태 줄이 없다. [코드]
 - space의 마지막 탭을 닫으면 space가 닫힌다고 보고, 탭을 바꿔 열 때는 새 탭을 먼저 열고 옛 탭을 닫는다. [미확인]
 - `space.new {folder, machine, name}`으로 mod가 다른 머신의 폴더에도 새 space를 연다. [문서]
 - **stack의 `header`는 구조체다**: `{content, height, position?, reveal?}`. 문자열 `"tabs"`는 `expected struct Header`로 거절된다. `{"content": "tabs"}`는 자식의 차례 번호("1", "2")만 그리고 노드의 `title`은 쓰지 않는다. [실험: herdr-app 0.1.18, macOS]

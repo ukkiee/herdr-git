@@ -11,7 +11,7 @@ Herdr 데스크톱 앱 안에서 변경을 커밋하고 기록을 살펴보는 G
 _Avoid_: Changes 창, 변경 창, 커밋 뷰
 
 **Git panel**:
-작업 영역 아래에서 Log panel과 Git console을 탭 두 개로 두는 자리. 머리의 탭 줄로 둘 가운데 하나를 앞에 내고, Git button이 통째로 보이고 숨긴다.
+시트(작업 영역과 사이드 패널을 담은 카드) 아래의 별도 카드로, Log panel과 Git console을 탭 두 개로 두는 자리. 머리의 탭 줄로 둘 가운데 하나를 앞에 내고, Git button이 통째로 보이고 숨긴다.
 _Avoid_: 하단 창, 아래 패널, Log 창(Log panel과 헷갈림)
 
 **Log panel**:

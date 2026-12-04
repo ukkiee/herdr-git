@@ -20,7 +20,7 @@ or Korean.
 
 You need:
 
-- the [Herdr](https://herdr.dev) desktop app, to try the mod;
+- the [Herdr](https://herdr.dev) desktop app, 0.1.19 or later, to try the mod;
 - `node`, which runs `install.mjs`;
 - `git` 2.37 or later;
 - `bun`, which runs the tests and the lint.

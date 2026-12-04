@@ -26,7 +26,7 @@
   표시, 바뀐 파일이 든 폴더의 점, 이름의 일부로 찾는 찾기 칸, 화살표·Enter·Esc 키, 줄의 우클릭
   메뉴(Show Diff, 경로 복사, Finder에서 보기)가 있다. 읽기는 `files-data.js`, 판단은
   `files-tree.js`가 한다.
-- **Git panel**: 작업 영역 아래 stack `git-log`. Log panel과 Git console을 탭 두 개로 두고, stack 머리의
+- **Git panel**: 시트(작업 영역과 사이드 패널을 담은 Herdr의 카드) 아래의 별도 카드인 stack `git-log`. Log panel과 Git console을 탭 두 개로 두고, stack 머리의
   탭 줄(`view-panel-tabs.js`)이 둘 가운데 하나를 앞에 낸다. 어디로 열지, 어느 탭이 앞인지는
   `git-panel.js`가 Herdr의 `layout()`으로 판단한다.
 - **Log panel** (`view-log.js`): Git panel의 첫 탭, 블록 `git-log-panel`. 세 열은 각자의 파일이 그린다.
@@ -546,7 +546,7 @@ Herdr의 내장 `main` 레이아웃은 구조 변경을 받지 않는다. 그래
   기준이다. `link_handlers`는 Herdr가 사람마다 가진 mod로 채우는 목록이라 싣지 않는다.
   `cloned_from`은 Herdr의 `layout.clone`이 남기는 것과 같은 꼴로, 어느 버전의 `main`인지 보이려고
   단다. Herdr는 복제본을 업데이트하지 않으므로 이 값으로 파일을 바꾸지 않는다.
-- **`node install.mjs`:** 지금 쓰는 Herdr의 `main`에서 만들고, macOS에서는 탭 바 옆에 Git 버튼과
+- **`node install.mjs`:** 지금 쓰는 Herdr(0.1.19 이상)의 `main`에서 만들고, macOS에서는 탭 바 옆에 Git 버튼과
   VCS widget을 더한다. 갤러리로 받은 파일이 있으면 그 자리에 다시 만든다.
 - 공용판은 `node layout.mjs --portable <앱 홈>/layouts/main.json layouts/git-tools.json`으로 다시
   만든다(버전은 `herdr-app --version`에서 읽는다). Herdr는 시작할 때마다 `main`을 그 버전의
@@ -575,12 +575,22 @@ Herdr의 내장 `main` 레이아웃은 구조 변경을 받지 않는다. 그래
   이름이 `git-tools`이면 모든 열쇠와 경로가 전과 바이트 단위로 같아, 쓰던 공유 값과 기록이 그대로 이어진다
   (`mod-name.test.mjs`).
 
+- `main`은 Herdr 0.1.19 이상의 것만 받는다. 작업 영역과 사이드 패널이 둥근 카드 `sheet`(row) 하나에 들고,
+  `work-body` = `[sheet-left-margin, sheet, sheet-right-margin]`, 그 아래 `work-bottom`이 시트 둘레의 8px
+  여백을 맡는다. 자리를 고른 이유는 [ADR 0001](adr/0001-clone-main-layout.md)에 있다.
 - `panel-body`의 `changes` 블록은 id를 그대로 두고 내용만 Commit panel로 바꾼다. 탭 바의
   Changes 버튼이 이 id를 열기 때문이다.
 - 같은 이유로 `panel-body`의 `files` 블록도 id를 두고 내용만 Files panel로 바꾼다. Git 버튼과
   달리 모든 OS에서 바꾼다.
-- `work` column은 크기를 조절할 수 없으므로, `work-body`를 새 column `git-work`로 감싸고 그
-  아래에 Git panel stack `git-log`(기본 320px, 숨김, 120~900px)를 넣는다. 자식은 Log panel 블록
+- **패널은 레이아웃이 `bare`를 줄 때만 테두리 없이 그린다.** `files`·`changes`는 Herdr의 원래 블록이
+  `props.bare: true`일 때만 `bare`를 받고(`main`에서 읽는다), Git panel의 두 자식은 늘 받는다. `bare`인 화면은
+  `panelFrame`의 둥근 모서리와 테두리를 빼고 바탕만 칠해, 레이아웃의 카드(시트나 Git panel)가 모서리를
+  자른다. 탭(Diff tab 등)은 레이아웃 블록이 아니라 늘 카드로 그린다.
+- `work-body`는 크기를 조절할 수 없는 row이므로, `sheet` 자리를 새 column `git-work` = `[sheet, git-log]`
+  (gap 8)로 바꾸고 그 아래에 Git panel stack `git-log`(기본 320px, 숨김, 120~900px)를 넣는다. 여백 노드와
+  `work-bottom`은 그대로라 Git panel은 시트와 같은 선에 서고, `git-log`는 시트의 `background`와
+  `corners`를 옮겨 달아 같은 꼴의 카드가 된다. 패딩은 없다. 루트 `options`(Pane gaps)가 id로 패치하는
+  `sheet`, `main`, `panel`은 id와 구조를 그대로 두고, 루트 `preview`는 Git panel이 없는 `main`의 그림이라 뺀다. 자식은 Log panel 블록
   `git-log-panel`과 Git console 블록 `git-console`(props `panel: true`), header는 탭 줄을 그리는 git-tools
   사본(`panel-tabs`, 28px)이다. Herdr의 내장 header(`"content": "tabs"`)는 자식을 "1" "2" 번호로만
   그려 이름을 붙일 수 없다. 두 화면이 각자 같은 줄을 그리는 길보다 사본 하나가 짧다: 화면은 자기가
@@ -591,7 +601,7 @@ Herdr의 내장 `main` 레이아웃은 구조 변경을 받지 않는다. 그래
   다시 받을 때 덮지 않으므로 블록 그대로 남을 수 있다. 그래서 화면은 두 꼴을 다 읽는다(`git-panel.js`):
   블록이면 탭 줄이 없고, Log panel이 자기 숨기기를 그리고, Git console은 space 탭으로 연다.
 - 탭 바 블록 `tabs`를 새 row `git-tabs`로 감싸고 오른쪽에 블록 `git-vcs-widget`(VCS widget,
-  레이아웃의 처음 너비 240px)과 64px 블록 `git-log-button`(Git 버튼)을 차례로 둔다. 탭 바의 mod는
+  레이아웃의 처음 너비 240px)과 68px 블록 `git-log-button`(Git 버튼)을 차례로 둔다. 탭 바의 mod는
   Files와 Changes 버튼을 직접 그리고 다른 버튼을 받지 않기 때문이다. row가 탭 바의 높이를 받고 블록
   사이에는 끌 수 있는 경계가 없다.
 - **위젯 블록은 위젯 너비에 맞춘다.** 위젯이 자기 내용의 너비를 재어, 값이 바뀔 때만
@@ -604,8 +614,13 @@ Herdr의 내장 `main` 레이아웃은 구조 변경을 받지 않는다. 그래
   움직인다). macOS에서만 넣는다. 다른 OS에서는 탭 바의 오른쪽 끝에 창 버튼(최소화, 최대화,
   닫기)이 있어서 블록이 그 바깥에 놓이기 때문이다. 그런 OS에서는 Log panel이 Commit list 툴바
   왼쪽 끝에 같은 위젯을 그린다.
+- **두 블록의 내용은 탭 바의 아래쪽 35px 띠 가운데에 둔다**(`ui-size.js`의 `TAB_BAND`). Herdr의 탭 바
+  (`sheet-tabs`)가 탭과 Files·Changes 버튼을 그 띠에 그리기 때문이다. 띠 바탕은 `chrome`이고 아래 줄이 없다.
+  Git 버튼은 탭 바의 두 버튼과 같은 치수(`GIT_BUTTON`)이고, 블록 너비 68px는 그 버튼과 탭 바의 오른쪽
+  여백 12px를 담는다(`layout.test.mjs`가 `gitButtonWidth`와 견준다).
 - 변환은 `layout.mjs`의 순수 함수 `toMainGit`이다. 기대하는 노드(`work`, `tabs`,
-  `work-body`, `panel-body`, `changes`, `files`)가 없으면 아무것도 쓰지 않고 없는 노드를 알린다.
+  `work-body`, `sheet`, `panel-body`, `changes`, `files`)가 없으면 아무것도 쓰지 않고 없는 노드를 알린다.
+  `sheet`가 없으면(0.1.18 이하의 `main`) Herdr를 0.1.19 이상으로 업데이트하라는 말로 끝난다.
   짐작해서 고치지 않는 것은, Herdr 업데이트로 `main`의 구조가 바뀐 것을 알아채야 하기
   때문이다.
 - **설치는 node로 돈다**(`node install.mjs`). 쓰는 사람에게 bun을 요구하지 않으려는 것이다. 그래서
@@ -2221,8 +2236,8 @@ mods/git-tools`가 통과한다(그 명령이 없으면 skip으로 적는다). `
 - 새로고침이 읽은 폴더는 새로고침의 결과가 이긴다. 새로고침이 도는 사이 같은 폴더를 닫았다 다시
   펼쳐 더 새로 읽었으면 다음 새로고침까지 한 번 옛 항목이 보인다.
 - Git 버튼과 VCS widget 블록은 macOS에만 있다. 다른 OS에서는 `cmd-shift-g`와 Commit panel의 Git Log
-  버튼으로 Log panel을 열고, VCS widget은 Commit list 툴바 왼쪽 끝에 있다. 버튼은 탭 바 밖의 블록이어서 Changes 버튼과의 간격이 13px로, 탭 바 안의
-  버튼 사이(3px)보다 넓다.
+  버튼으로 Log panel을 열고, VCS widget은 Commit list 툴바 왼쪽 끝에 있다. 버튼은 탭 바 밖의 블록이어서 Changes 버튼과의 사이에 탭 바의 오른쪽 여백 12px와 VCS widget 블록이 끼어, 탭 바 안의
+  두 버튼처럼 붙어 있지 않다.
 - Log tab에서 Commit list가 약 280px보다 좁으면 필터 단추와 검색칸 토글, 모두 지우기를 다 ⋯ 뒤로 접어도
   검색칸의 입력 칸이 40px보다 좁아진다. 도구 단추는 접지 않는다.
 - User 필터에서 고른 이름은 대소문자까지 같은 작성자만 건다. 다만 Match Case를 끈 검색이나 직접

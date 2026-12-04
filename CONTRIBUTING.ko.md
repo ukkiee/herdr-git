@@ -20,7 +20,7 @@
 
 필요한 것:
 
-- mod를 써 볼 [Herdr](https://herdr.dev) 데스크톱 앱
+- mod를 써 볼 [Herdr](https://herdr.dev) 데스크톱 앱(0.1.19 이상)
 - `install.mjs`를 돌리는 `node`
 - `git` 2.37 이상
 - 테스트와 린트를 돌리는 `bun`

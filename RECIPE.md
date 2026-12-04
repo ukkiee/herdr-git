@@ -85,7 +85,9 @@ under Mod).
 ### Commit panel
 
 The right side panel, in place of Herdr's own Changes. A card: 10px corners, 1px
-`border`, `background`. Top to bottom:
+`border`, `background`. Where the layout gives the block `bare` (the `git-tools` layout,
+wherever Herdr's `main` has its own panel bare), no corners and no border: the layout's
+card around it has both. Top to bottom:
 
 - **Toolbar**, 34px, line under it. Icon buttons, left to right: Refresh (`refresh`,
   spins while a read runs), Rollback… (`rollback`), Restore Rolled-Back Changes…
@@ -225,28 +227,30 @@ OS. The same card as the Commit panel. Top to bottom:
 
 ### Git button
 
-On macOS only. A 64px block right of the tab bar, in the tab bar's row and as tall as
-it, drawn as a continuation of it: `chrome` background, the 1px `border` line under it,
-no line between the two. In it, 10px from the right edge, one button drawn like the tab
-bar's own Files and Changes buttons: 26px tall, 8px side padding, 6px corners, the
-`branch-item` icon at 14px, a 5px gap, `Git` at 12px. `muted` on `chrome`; `foreground`
-on `selected` while the Git panel shows; `hover` under the pointer. Tooltip `Git Log`.
-It stands 13px from the Changes button (the tab bar's own 10px right padding and 3px);
-Files and Changes are 3px apart. Dragging the block around the button moves the window,
-as dragging the tab bar does.
+On macOS only. A 68px block right of the tab bar, in the tab bar's row and as tall as
+it, drawn as a continuation of it: `chrome` background, no line under it or between the
+two. In it, 12px from the right edge (the tab bar's own right padding), in the middle of
+the row's bottom 35px where the tab bar puts its tabs and buttons, one button drawn like
+the tab bar's own Files and Changes buttons: 28px tall, 9px side padding, 7px corners,
+the `branch-item` icon at 14px, a 6px gap, `Git` at 12.5px. `muted` on `chrome`;
+`foreground` on `selected` while the Git panel shows; `hover` under the pointer. Tooltip
+`Git Log`. Between the Changes button and it are the tab bar's 12px right padding and the
+VCS widget's block. Dragging the block around the button moves the window, as dragging
+the tab bar does.
 
 ### Git panel
 
-A stack under the tab bar, the work area and the side panel, above the status bar, 8px
-in from both sides, with two tabs: the Log panel, in front at first, and the Git console.
-320px tall at first, hidden at first. The Git button shows and hides it whole, with the
-tab in front as it was. Its header, 28px, is the tab line: `Git` semibold, then `Log`
-and `Console` at 12.5px with 10px side padding (the tab in front `foreground`,
-semibold, a 2px `accent` line under it; the other `muted`, `foreground` under the
-pointer), and at the right Hide (`x`, 22px, tooltip `Hide`), which hides the panel.
-A press on a tab brings it to the front at once: the screen behind stays as it was (the
-Log panel's columns and place in its list, the console's scroll). Each tab is 8px above
-the status bar.
+A card of its own under the sheet (Herdr's card around the work area and the side
+panel), 8px below it, in line with it between Herdr's 8px margins left, right and below,
+with the sheet's background and corners. Two tabs: the Log panel, in front at first, and
+the Git console, each drawn `bare` from edge to edge of the card. 320px tall at first,
+hidden at first. The Git button shows and hides it whole, with the tab in front as it was.
+Its header, 28px, is the tab line at the card's top, a 1px `border` line under it: `Git`
+semibold, then `Log` and `Console` at 12.5px with 10px side padding (the tab in front
+`foreground`, semibold, a 2px `accent` line under it; the other `muted`, `foreground`
+under the pointer), and at the right Hide (`x`, 22px, tooltip `Hide`), which hides the
+panel. A press on a tab brings it to the front at once: the screen behind stays as it was
+(the Log panel's columns and place in its list, the console's scroll).
 
 In a `git-tools` layout written before the Git panel (see Layout below) the Log panel is
 the block itself: no tab line, its own Hide, and the Git console opens as a space tab.
@@ -776,8 +780,9 @@ Every word of these screens is in the tables named under "Words"; the sizes are 
 dialog's own (`openDialog` in its file).
 
 - **VCS widget** (block `git-vcs-widget`, macOS, 240px at first and then as wide as the
-  widget plus 2px each side, at the left of the block right after the Changes button;
-  elsewhere the Commit list toolbar's left end): the branch icon, the branch name ▾, commits to pull (blue ↓) and
+  widget plus 2px each side, at the left of the block right after the Changes button, in
+  the middle of the row's bottom 35px as the Git button is, on a `chrome` strip with no
+  line under it; elsewhere the Commit list toolbar's left end): the branch icon, the branch name ▾, commits to pull (blue ↓) and
   to push (green ↑); a detached HEAD shows its 7-char hash, as the Branch tree does; an operation in progress shows
   `⚠ Merging main` and the like (`ops.merging`, `ops.rebasing`, `ops.cherryPicking`,
   `ops.reverting`, named after the current branch) with a green ≫ (resolve, or continue when no conflict is left) and a red
@@ -1671,34 +1676,43 @@ The rules and their reasons are in `docs/design.md` (section 4); what a person s
 ### Layout: `layouts/git-tools.json`
 
 `install.mjs` builds it from the person's current `layouts/main.json` with `layout.mjs`.
+That `main` is Herdr's from 0.1.19 on: `work` = `[tabs, work-body, work-bottom]`,
+`work-body` = `[sheet-left-margin, sheet, sheet-right-margin]`, the sheet a row (a card:
+`background`, `corners`) of `main` and `panel`, whose stack `panel-body` holds the blocks
+`files` and `changes`.
 `toMainGit(main, { button })` is pure and returns `{ ok: true, layout }` or
-`{ ok: false, error }`. Four changes, nothing else:
+`{ ok: false, error }`. Five changes, nothing else:
 
 - `panel-body` (stack) > `changes`: same id (the tab bar's Changes button opens it by
-  id), content `{ "mod": "git-tools", "props": { "view": "commit" } }`.
+  id), content `{ "mod": "git-tools", "props": { "view": "commit", "bare": true } }`, with
+  `bare` only where Herdr's own `changes` block has `"bare": true` in its props.
 - `panel-body` (stack) > `files`: same id (the tab bar's Files button opens it by id),
-  content `{ "mod": "git-tools", "props": { "view": "files" } }`. On every OS, also with
-  `button: false`; the stack's `active` and its children's order stay.
-- `work` (column, `resizable: false`): its child `work-body` is replaced by a column
-  `git-work` = `[work-body, git-log]`. `git-log`, the Git panel:
-  `{ "id": "git-log", "type": "stack", "hidden": true, "size": { "px": 320 }, "min": 120, "max": 900, "padding": [0, 8], "header": { "content": { "mod": "git-tools", "props": { "view": "panel-tabs" } }, "height": 28 }, "active": "git-log-panel", "children": [...] }`
+  content `{ "mod": "git-tools", "props": { "view": "files", "bare": true } }`, `bare` as
+  for `changes`. On every OS, also with `button: false`; the stack's `active` and its
+  children's order stay.
+- `work-body` (row, `resizable: false`): its child `sheet` is replaced by a column
+  `git-work` = `[sheet, git-log]` with `"gap": 8`, between the same margin nodes;
+  `work-bottom` stays under `work-body`. `git-log`, the Git panel:
+  `{ "id": "git-log", "type": "stack", "hidden": true, "size": { "px": 320 }, "min": 120, "max": 900, "background": "background", "corners": { "radii": [11, 11, 11, 11], "outside": "chrome" }, "header": { "content": { "mod": "git-tools", "props": { "view": "panel-tabs" } }, "height": 28 }, "active": "git-log-panel", "children": [...] }`
   with the children
-  `{ "id": "git-log-panel", "type": "block", "content": { "mod": "git-tools", "props": { "view": "log" } } }` and
-  `{ "id": "git-console", "type": "block", "content": { "mod": "git-tools", "props": { "view": "console", "panel": true } } }`.
-  Each tab's own view adds 8px at its bottom; `work-body` pads the top. The header is a
-  git-tools screen because Herdr's own stack header (`"content": "tabs"`) names the tabs
-  only by number. `props.panel` tells the console it is a layout block, not a space tab.
-  The stack keeps the id an older layout's Log panel block had (`"type": "block"` with
-  the Log panel's content): the keys and the Git button name it, and the height and shown
-  state Herdr saved for that id carry over. Installing over such a layout puts the stack
-  in its place; a copy from the gallery keeps the block until it is replaced (README).
+  `{ "id": "git-log-panel", "type": "block", "content": { "mod": "git-tools", "props": { "view": "log", "bare": true } } }` and
+  `{ "id": "git-console", "type": "block", "content": { "mod": "git-tools", "props": { "view": "console", "panel": true, "bare": true } } }`.
+  `background` and `corners` are copies of the sheet's, each left out when the sheet has
+  none. The margins and the gap give the space around the card, so neither it nor its
+  tabs pad themselves. The header is a git-tools screen because Herdr's own stack header
+  (`"content": "tabs"`) names the tabs only by number. `props.panel` tells the console it
+  is a layout block, not a space tab. The stack keeps the id an older layout's Log panel
+  block had (`"type": "block"` with the Log panel's content): the keys and the Git button
+  name it, and the height and shown state Herdr saved for that id carry over. Installing
+  over such a layout puts the stack in its place; a copy from the gallery keeps the block
+  until it is replaced (README).
 - `work` > `tabs` (the tab bar's block) is replaced by a row `git-tabs` =
-  `[tabs, git-vcs-widget, git-log-button]`, so `work` = `[git-tabs, git-work, status]`.
+  `[tabs, git-vcs-widget, git-log-button]`, so `work` = `[git-tabs, work-body, work-bottom]`.
   The row takes the tab bar's `size` (its height) and is `resizable: false`; `tabs` keeps
   everything else it had. `git-vcs-widget`:
   `{ "id": "git-vcs-widget", "type": "block", "size": { "px": 240 }, "window_drag": true, "content": { "mod": "git-tools", "props": { "view": "vcs-widget" } } }`;
   `git-log-button`:
-  `{ "id": "git-log-button", "type": "block", "size": { "px": 64 }, "window_drag": true, "content": { "mod": "git-tools", "props": { "view": "log-button" } } }`,
+  `{ "id": "git-log-button", "type": "block", "size": { "px": 68 }, "window_drag": true, "content": { "mod": "git-tools", "props": { "view": "log-button" } } }`,
   where `window_drag` is the tab bar's own and is left out of both when the tab bar has
   none. The 240px is where the widget block starts: the widget then resizes it to its own
   width plus 2px each side (`layout.resize {id: "git-vcs-widget", px}` from
@@ -1706,14 +1720,19 @@ The rules and their reasons are in `docs/design.md` (section 4); what a person s
   The tab bar's mod draws the Files and Changes buttons itself and takes no others,
   which is why the Git button is a block beside it. With `button: false` the tab bar is
   left as Herdr has it (and put back on a layout that has the row), so `work` =
-  `[tabs, git-work, status]`. The command line passes `button: true` only on macOS
+  `[tabs, work-body, work-bottom]`. The command line passes `button: true` only on macOS
   (`process.platform === "darwin"`): elsewhere the tab bar ends with the window's
   minimize, maximize and close buttons, and a block right of it would sit outside them.
+- The root's `preview` (the picture Settings shows) goes: it is a picture of `main`, which
+  has no Git panel. The root's `options` stay as they are, with the nodes they patch by id
+  (`sheet`, `main`, `panel`).
 
 It refuses, writing nothing and naming the node, unless `work` is a column holding the
-block `tabs` and `work-body`, which holds the stack `panel-body`, which holds the blocks
-`changes` and `files`. On its own output it finds `work-body` inside `git-work` and `tabs` inside
-`git-tabs` and rebuilds the same thing.
+block `tabs` and `work-body`, which holds the row `sheet`, which holds the stack
+`panel-body`, which holds the blocks `changes` and `files`. Without the `sheet` (the `main`
+of Herdr 0.1.18 and before) the reason ends `update Herdr to 0.1.19 or later and run this
+again`. On its own output it finds `sheet` inside `git-work` and `tabs` inside `git-tabs`
+and rebuilds the same thing.
 `node layout.mjs <main.json>` only checks; `node layout.mjs <main.json> <out.json>`
 writes, keeping `cloned_from` and `link_handlers` of an existing file
 (`carryOver(layout, old)`: Herdr adds a mod with link rules to a layout's `link_handlers`
@@ -2083,7 +2102,7 @@ pane yet, the pane's screen names it from `claimTab`);
 opening copy's, `this.bus` on a screen, `host.bus` in a Log panel part; `at`: `{ x, y }`
 in window coordinates, a mouse event's `position`, passed to `openOverlay` as its `at`),
 `answerMenu(bus, key, value)`,
-`menuMetrics`; `panelFrame`, `toolbar`, `spacer`, `row`, `iconButton`, `checkbox`,
+`menuMetrics`; `panelFrame(id, t, { bare })` (a panel's card; `bare`: no corners and no border, for a block the layout gives `bare`), `toolbar`, `spacer`, `row`, `iconButton`, `checkbox`,
 `button`, `notice`, `skeleton(t, specs, size)` (the loading skeleton: a screen's
 description of its rows, `skeleton.js`, or none for the plain shape; `size`, a
 `skeletonSize(id)` the screen keeps, one per list, where the list remembers its measured
@@ -2275,7 +2294,7 @@ repositories):
 | `git-compare.js`, `git-revision.js`, `git-worktree.js` | comparisons, patches, Get from, Show Changes to Parents (`parentDiffs`); a revision's files, history, child commits; new worktrees and Checkout Tag or Revision |
 | `git-patch.js` | `readPatchFiles(text)` (pure: a patch's files, statuses and names as `git apply -p1` takes them), `applyPatch(git, root, { file, paths })` (checked files only, always named with `--include`, in parts when there are many; a 3-way retry; conflicts from `ls-files -u`), `READ_LIMIT`, `readMayBeCut(text)` (the 1 MiB read limit in UTF-8 bytes), `homePath(typed, home)` (a leading `~` or `~/` as that machine's home), `changesCommit(git, root, { paths, message })` (a commit of the checked local changes on HEAD, no ref) |
 | `git-console.js`, `log-menus.js`, `log-select.js`, `log-options.js`, `branch-order.js`, `vcs-ops.js`, `ui-icons.js` | console records, with a URL's credentials hidden (`hideCredentials`, found from each "://", its @ looked for in its user part only and its scheme read back once; in its query, the value of a parameter whose name holds token, secret, passw, pwd, key, signature, credential or auth, or is sig, pass or pw, its %XX decoded to tell; a ? or ; that starts no parameter is the secret's; a query in a query's URL goes on; `hideUrl` for a URL given whole, a quote in it the URL's own), and a text cut to its two ends (`cutMiddle`, `keepEnds`, and `hideEnds`, which cuts first and hides what it keeps, what a cut leaves of a URL's user part or of a secret in its query too, and counts the gap in git's characters); the Log panel's menus; picking commits; graph and view options; branch order and favorites (the widget popup's favorites first) and the Branch tree's rows (`treeRows`, a tag's row made when asked for); the VCS Operations popup's items and the widget its Branches… opens with (the Log panel's own only on the same repository and machine); UI icons |
-| `ui-size.js`, `focus-repo.js` | `textWidth`, `menuWidth`, `menuChecks`, `menuStates`, `MENU_TEXT`, `HINT_TEXT`, `MENU_GAP`, `MENU_CHECK`, `CHIP`, `chipWidth(label, value, narrow)` (a Log filter button's estimated px, its `x` included), `foldFilters(room, { keep, least, chips, gap, more, tail, box })` → `{ shown, least, toggles, tail }` (how many filter buttons stay in the row, the search box's least width there, and whether its toggles and Clear all filters stay in the row), `WIDGET`, `widgetWidth({ name, behind, ahead, progress })` (the VCS widget's estimated px), `belowSpot`, `pressSpot`, `sideOf`, `dialogFills`, `dialogRoom`, `ERROR_BOX`, `ERROR_ROOM`, `widgetBlockWidth`; `whereFocused`, `layoutLoading({ space, machines })` (whether a missing folder is only Herdr still reading a layout: the active space's machine `loading`, or with no active space any machine `loading` or none listed), `newPanes`, `rememberTab`, `noteOpened(record, { before, after, props })` → `{ added, record }` (the new panes' ids, and the record with the pane noted under `props.claim` when they hold exactly one), `isTabScreen`, `registerTab` (→ `{ pane, record }`, `record` null when nothing changes), `paneRename(added, name)` → `{ pane, name }` for `pane.rename` when the new panes' ids hold exactly one and the name isn't empty, else null, `ownPaneRename(props, pane, panes, tabs)` → the same for a screen naming the pane it found, only while `panes()` lists that pane with no name: a Diff kept beside (`props.beside`) after its file, any other after its tab when the tab is named, else null |
+| `ui-size.js`, `focus-repo.js` | `textWidth`, `menuWidth`, `menuChecks`, `menuStates`, `MENU_TEXT`, `HINT_TEXT`, `MENU_GAP`, `MENU_CHECK`, `CHIP`, `chipWidth(label, value, narrow)` (a Log filter button's estimated px, its `x` included), `foldFilters(room, { keep, least, chips, gap, more, tail, box })` → `{ shown, least, toggles, tail }` (how many filter buttons stay in the row, the search box's least width there, and whether its toggles and Clear all filters stay in the row), `WIDGET`, `widgetWidth({ name, behind, ahead, progress })` (the VCS widget's estimated px), `TAB_BAND` (the tab bar row's bottom 35px, where the Git button and the VCS widget sit as the tab bar's own buttons do), `GIT_BUTTON` (the Git button's sizes and the row's right padding), `gitButtonWidth()` (the px those take: `layout.mjs` `BUTTON_WIDTH` holds it), `belowSpot`, `pressSpot`, `sideOf`, `dialogFills`, `dialogRoom`, `ERROR_BOX`, `ERROR_ROOM`, `widgetBlockWidth`; `whereFocused`, `layoutLoading({ space, machines })` (whether a missing folder is only Herdr still reading a layout: the active space's machine `loading`, or with no active space any machine `loading` or none listed), `newPanes`, `rememberTab`, `noteOpened(record, { before, after, props })` → `{ added, record }` (the new panes' ids, and the record with the pane noted under `props.claim` when they hold exactly one), `isTabScreen`, `registerTab` (→ `{ pane, record }`, `record` null when nothing changes), `paneRename(added, name)` → `{ pane, name }` for `pane.rename` when the new panes' ids hold exactly one and the name isn't empty, else null, `ownPaneRename(props, pane, panes, tabs)` → the same for a screen naming the pane it found, only while `panes()` lists that pane with no name: a Diff kept beside (`props.beside`) after its file, any other after its tab when the tab is named, else null |
 | `console-wrap.js` | `wrapJob(rows, width, ...earlier)` (the console's rows cut a part at a time: `shown`, each command and output cut into pieces that fit a list `width` layout px wide, a command's later pieces with `more: true` and, under its time and place on a row of their own, `alone: true`, a row that fits the same object; `from` and `shift`, the row each piece came from as `from - shift`; `at`, where in that row's text it starts, -1 for a command's own row of time and place; `done`; given an earlier wrap of the same width whose rows these still have, the log read again, it takes the pieces cut of them), `wrapSome(job, budget)` (one part: rows cut until about `budget`, `SLICE` by default, was spent, the characters cut and `ROW_COST` for each row shown), `wrapTurn(job, now)` (parts until `TURN` ms passed, one at least), `wrapRows(rows, width)` → `{ rows, from, at, shift }` (all at once), `cutText(text, cols)` → `{ starts, ends }` or null when it fits, `wrapText(text, cols)` (after the last space that fits, else where the columns run out, never inside a drawn character: a surrogate pair, a mark (Unicode category M), a Hangul jamo written apart, a joined emoji, a flag), `lastSpace(s, from, end)`, `textColumns(text)` (a wide character two), `commandColumns(row, width)` (null when the time and place leave fewer than 8), `outputColumns(width)`, `rowOf(wrap, k)`, `firstOf(wrap, row)`, `pieceAt(wrap, row, offset)` (the piece holding that character of the row, to keep it at the top), `recordAt(rows, i)` → `[id, n]` (the command at or before a row and how far after it) and `rowAtRecord(rows, [id, n])` (that row again in another read, -1 with its record gone), `place(row)` (a command's `[repository (machine)]`), and the row's layout `TEXT_SIZE`, `COLUMN`, `PAD`, `INDENT`, `GAP` that `view-console.js` draws with |
 | `git-panel.js` | `gitPanel(tree)` → `{ id, stack, hidden, log, console, active }` or null (the Git panel in Herdr's `layout()`: the stack `git-log` with its children found by the screen they show, or an older layout's Log panel block; `active` is the child Herdr shows: the stack's `active` while that child is there and not hidden, else its first child not hidden), `logInFront(tree)` (whether the Log panel shows: false behind the console, null with no Log panel), `pickSteps(tree, view)` → the `layout.select` that brings `"log"` or `"console"` to the front of the stack, and `layout.show` of that child when it is hidden itself (`[]` for an older layout's block, null with no place for it; the tab line picks with it), `showSteps(tree, view)` → `pickSteps` and then `layout.show` of the panel, or null when the layout has no place for it (the console opens as a space tab), `consoleEndFor(e, { panel, tab, space })` → `"own"` for the console a `console-end` brought forward, `"end"` for a space tab's console that doesn't know its tab (to its end only), else null, `panelTabs(tree)` → `{ id, tabs, active }` for the tab line |
 | `log-frame.js` | `logFrame({ repo, notRepo, read })` → `{ columns, waiting, empty }` (what the Log panel draws while it looks for the folder's repository: `columns`, the three columns, unless the folder is outside any repository; `waiting`, no repository yet, so the filter rows are faded and Fetch and Go to Hash off; `empty`, the search ended without a repository, so no skeleton), `inRepo({ folder, on }, repo)` (the folder is the repository's root or below it, on the same machine: a move the Log panel doesn't draw at once; Windows paths compared with `/` for `\` and in one case) |
@@ -4101,7 +4120,8 @@ two emails, and one author reached only by a tag)
 **Git button** (macOS)
 
 103. A `Git` button stands right of Changes, in a strip that continues the tab bar (same
-     height, color and line under it, no line between them). Click it: the Log panel
+     height and color, no line under it or between them), level with Files and Changes
+     and the same size. Click it: the Log panel
      shows and the button is lit like Changes. Click it again: the panel hides and the
      button reads like Files. The Commit panel's toolbar has no Git Log button.
 104. Drag the tab bar where it is empty, then the strip beside the Git button: each

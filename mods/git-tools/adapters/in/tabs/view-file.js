@@ -30,7 +30,7 @@ import { writeFile, saveLock } from "../../out/file-write.js";
 import { readRevisionFile } from "../../../core/app/git-compare.js";
 import { editorLanguage } from "../logic/editor-language.js";
 import { oneTimer, spawnOrUndo } from "../logic/later.js";
-import { joinPath, touchesFile, readOf, readRefusal, lineStart, opened, dirty, diskRead, saveOf, overwriteOf, discard, savedAs, EDIT_CHARS, SHOW_LINES, SHOW_CHARS } from "../logic/file-edit.js";
+import { joinPath, touchesFile, readOf, readRefusal, readStep, headerMarks, keyboardOf, saveKey, lineStart, opened, dirty, diskRead, saveOf, overwriteOf, discard, savedAs, NOTES, EDIT_CHARS, SHOW_LINES, SHOW_CHARS } from "../logic/file-edit.js";
 
 const SHORT = 7;
 const short = (hash) => String(hash ?? "").slice(0, SHORT);
@@ -42,9 +42,10 @@ const POLL = 10000;
 const FIRST_LOOK = 6000;
 // ms: a copy opened longer ago than this was made again by Herdr (a restart), not just now.
 const FRESH = 10000;
-// What the body says in place of the text, by what the read found (file-edit.js readOf,
-// readRefusal).
-const NOTES = { gone: "files.read.gone", binary: "files.read.binary", tooLarge: "files.read.tooLarge", unreadable: "files.read.unreadable" };
+// ms after the editor is first drawn with its cursor at the end of the text: the cursor then
+// goes up to the line asked for, and the editor, scrolling up only as far as it must, shows
+// that line at its top. A frame has been drawn by then.
+const AIM = 50;
 // What file-write.js needs of Herdr.
 const HOST = { exec, readTextFile, writeTextFile, appHome };
 
@@ -90,6 +91,15 @@ export default class FileTab {
     // saveLock's answer for this tab's machine, asked once: undefined until it comes.
     this.machineLock = this.rev ? null : undefined;
     this.unsaved = false; this.saving = false;
+    // read: an answer was taken (until then any answer shows, a missing file too). unread: why
+    // the disk can't be read now, while there are edits to keep (file-edit.js readStep).
+    this.read = false; this.unread = null;
+    // made: a body (editor, rows) was made before: only the first one may take the keyboard
+    // for being fresh (file-edit.js keyboardOf). typing: the editor has the keyboard.
+    this.made = false; this.typing = false;
+    // The line the cursor goes to once the editor has been drawn (AIM), or null.
+    this.aim = null; this.aiming = oneTimer();
+    this.keys = saveKey(hostWindow()?.platform ?? null);
     this.handle = cx.focus_handle();
     // drawn: render ran since the last wake. stale: a wake came while it hadn't.
     this.drawn = false; this.stale = false;
@@ -117,20 +127,18 @@ export default class FileTab {
           const r = await readRevisionFile(makeGit(exec, this.on, { wait: this.wait }), this.root, { rev: this.rev, path: this.path });
           if (this.closed) return;
           this.answered = true;
-          if (!r.ok) this.note = NOTES.unreadable;
-          else this.take(r.binary ? "\0" : r.text);
+          this.take(r.ok ? { text: r.binary ? "\0" : r.text } : { refused: "unreadable" });
         } else {
           if (this.machineLock === undefined) this.machineLock = await saveLock(HOST, { on: this.on, platform: hostWindow()?.platform ?? null });
           const text = await readTextFile(this.file, { on: this.on });
           if (this.closed) return;
           this.answered = true;
-          this.take(text);
+          this.take({ text });
         }
       } catch (error) {
-        // A refused read again keeps what was read before.
         if (this.closed) return;
         this.answered = true;
-        if (!this.editor && !this.rows) this.note = NOTES[readRefusal(error)];
+        this.take({ refused: readRefusal(error) });
       } finally {
         this.loading = false;
         if (this.again && !this.closed) this.load(cx);
@@ -139,14 +147,24 @@ export default class FileTab {
     });
   }
 
-  // A read's answer (text, or null: no file there).
-  take(text) {
+  // A read's answer: { text } (readTextFile's: null when no file is there) or { refused }
+  // (file-edit.js readRefusal). With edits, a text goes to follow; else readStep decides.
+  take(answer) {
+    const first = !this.read;
+    this.read = true;
+    if (this.doc && !("refused" in answer)) { this.unread = null; this.follow(answer.text); return; }
+    const step = readStep({ read: !first, shown: this.shown, note: this.note, unread: this.unread, dirty: this.unsaved }, answer);
+    if (step === "same") return;
+    if (step.unread) { this.unread = step.unread; return; }
+    this.unread = null;
+    if (step.note) { this.showNote(step.note); return; }
+    const read = readOf(answer.text);
+    if (!this.refresh(answer.text, read)) this.show(answer.text, read);
+  }
+
+  // A new read of the file being edited (text: null when it is gone), beside the edits.
+  follow(text) {
     const read = readOf(text);
-    if (!this.doc) {
-      if (text === this.shown && !this.note) return;
-      if (!this.refresh(text, read)) this.show(text, read);
-      return;
-    }
     const value = this.editor.value();
     if (read.kind === "binary" || read.lock) {
       // The disk now holds what can't be edited: shown so with no edits; with edits, a
@@ -174,9 +192,30 @@ export default class FileTab {
     return true;
   }
 
+  // A notice in place of the text (a NOTES key): what was shown goes, edits there were none.
+  showNote(note) {
+    this.drop();
+    this.doc = null; this.unsaved = false; this.shown = null; this.lock = null;
+    this.note = note;
+  }
+
+  // Whether the body shown now has the keyboard: the editor (its focus and blur), or the rows
+  // (the tab's own handle).
+  hasKeyboard() {
+    if (this.editor) return this.typing;
+    return Boolean(this.rows) && this.handle.is_focused();
+  }
+
+  // Whether the body about to be made takes the keyboard (file-edit.js keyboardOf).
+  takesKeyboard(had) {
+    const takes = keyboardOf({ first: !this.made, fresh: this.fresh, had });
+    this.made = true;
+    return takes;
+  }
+
   // Shows a text afresh: in an editor (to edit unless locked), as rows, or as a note.
   show(text, read) {
-    const at = this.cursor();
+    const at = this.cursor(), had = this.hasKeyboard();
     this.drop();
     this.doc = null; this.unsaved = false; this.shown = text;
     if (read.kind !== "text") { this.note = NOTES[read.kind]; this.lock = null; return; }
@@ -186,7 +225,7 @@ export default class FileTab {
       this.rows = new CodeRows("file-tab-rows", this);
       this.rows.show(text, this.path);
       if (!this.placed) { this.rows.scrollToLine(this.line); this.placed = true; }
-      if (this.fresh) this.handle.focus();
+      if (this.takesKeyboard(had)) this.handle.focus();
       return;
     }
     const t = theme(), tabs = /^\t/m.test(text);
@@ -200,11 +239,20 @@ export default class FileTab {
       this.doc = opened(text);
       this.editor.on("change", (_e, cx) => this.edited(cx));
     }
-    // The cursor on the line asked for, the first time; afterwards where it was. The editor
-    // scrolls to show it once it has the keyboard.
-    this.put(this.placed ? Math.min(at, text.length) : lineStart(text, this.line));
+    this.editor.on("focus", () => { this.typing = true; });
+    this.editor.on("blur", () => { this.typing = false; });
+    // The cursor on the line asked for, the first time; afterwards where it was. An editor
+    // scrolls only as far as shows its cursor, so the first time the cursor starts at the end
+    // and goes up to the line once drawn (AIM): the line is then at the top, as it was at the
+    // top of the File popup.
+    if (this.placed) this.put(Math.min(at, text.length));
+    else {
+      const start = lineStart(text, this.line);
+      this.put(start > 0 ? text.length : 0);
+      this.aim = start > 0 ? start : null;
+    }
     this.placed = true;
-    if (this.fresh) this.editor.focus();
+    if (this.takesKeyboard(had)) this.editor.focus();
   }
 
   cursor() {
@@ -225,7 +273,7 @@ export default class FileTab {
 
   drop() {
     this.editor?.release();
-    this.editor = null; this.rows = null;
+    this.editor = null; this.rows = null; this.typing = false; this.aim = null;
   }
 
   edited(cx) {
@@ -296,16 +344,29 @@ export default class FileTab {
     this.watch(cx);
   }
 
-  close() { this.closed = true; this.unwatch(); this.drop(); }
+  // What a closed copy holds goes now: letGo (main.js close) empties one level of the screen
+  // only, and a conflict keeps the whole file's text a level down.
+  close() {
+    this.closed = true; this.unwatch(); this.drop();
+    this.doc = null; this.shown = null;
+  }
 
-  // The words after the file's name: the commit, why it is read only, a file gone from disk,
-  // unsaved edits.
-  state(t) {
-    if (this.rev) return div().flex_none().text_size(12).text_color(t.muted).child(short(this.rev));
-    if (this.lock) return div().flex_none().min_w(0).truncate().text_size(12).text_color(t.muted).child(this.t(`files.edit.lock.${this.lock}`, { n: grouped(EDIT_CHARS) }));
-    if (this.doc?.gone && !this.doc.conflict) return div().flex_none().text_size(12).text_color(t.ansi3).child(this.t("files.edit.gone"));
-    if (this.unsaved) return div().flex_none().text_size(12).text_color(t.accent).child(`● ${this.t("files.edit.unsaved")}`);
-    return null;
+  // The words after the file's name (file-edit.js headerMarks): the commit, why it is read
+  // only, a file gone from disk, a disk that can't be read now, unsaved edits. They give way
+  // before the Save button does.
+  marks(t) {
+    const words = {
+      rev: () => [t.muted, short(this.rev)],
+      lock: () => [t.muted, this.t(`files.edit.lock.${this.lock}`, { n: grouped(EDIT_CHARS) })],
+      gone: () => [t.ansi3, this.t("files.edit.gone")],
+      unread: () => [t.ansi3, this.t(this.unread === "tooLarge" ? "files.edit.unreadLarge" : "files.edit.unread")],
+      unsaved: () => [t.accent, `● ${this.t("files.edit.unsaved")}`],
+    };
+    const marks = headerMarks({ rev: Boolean(this.rev), lock: Boolean(this.lock), gone: Boolean(this.doc?.gone), conflict: Boolean(this.doc?.conflict), unread: Boolean(this.unread), unsaved: this.unsaved });
+    return marks.map((mark) => {
+      const [color, text] = words[mark]();
+      return div().min_w(0).flex_shrink_1().truncate().text_size(12).text_color(color).child(text);
+    });
   }
 
   // A conflict: the file changed (or was deleted) on disk while there were edits.
@@ -330,6 +391,7 @@ export default class FileTab {
     this.drawn = true;
     // Nothing may start inside render: the read a hidden copy skipped starts in a timer.
     if (this.stale) this.waking.after(cx, 0, (cx) => this.wake(cx));
+    if (this.aim !== null && this.editor) this.aiming.after(cx, AIM, () => { if (this.aim !== null && this.editor) this.put(this.aim); this.aim = null; });
     const t = theme();
     const parts = this.path.split("/"), name = parts.pop(), folder = parts.join("/");
     const body = this.editor ? Editor.new(this.editor).flex_1().min_h(0)
@@ -338,13 +400,13 @@ export default class FileTab {
       : div().flex_1().min_h(0).w_full().child(skeleton(t, undefined, this.waitSize ??= skeletonSize("file-tab-wait")));
     const cut = this.rows?.cut === "lines" ? this.t("files.read.cutLines", { n: grouped(SHOW_LINES) })
       : this.rows?.cut === "chars" ? this.t("files.read.cutChars", { n: grouped(SHOW_CHARS) }) : null;
-    const state = this.state(t), conflict = this.conflictBar(t), failure = this.failureStrip(t);
+    const marks = this.marks(t), conflict = this.conflictBar(t), failure = this.failureStrip(t);
     return v_flex().id("file-tab").size_full().min_w(0).min_h(0).bg(t.background).text_color(t.foreground).text_size(13)
       .track_focus(this.handle)
       .when(Boolean(this.rows), (el) => el.on_mouse_down("left", () => this.handle.focus()))
       // Keys reach here while the tab or the editor in it has the keyboard.
       .on_key_down((e, cx) => {
-        if (e.keystroke === "cmd-s" && this.doc) { cx.stop_propagation(); this.save(cx); cx.notify(); return; }
+        if (e.keystroke === this.keys.keystroke && this.doc) { cx.stop_propagation(); this.save(cx); cx.notify(); return; }
         const scroll = this.rows && SCROLL_KEYS[e.keystroke];
         if (!scroll) return;
         cx.stop_propagation();
@@ -352,17 +414,18 @@ export default class FileTab {
       })
       .child(h_flex().h(ROW + 10).flex_none().w_full().min_w(0).px(10).gap(8).items_center().border_b(1).border_color(t.border)
         .child(fileGlyph(this.path, { dark: darkLook(t.background) }))
-        .child(div().flex_none().max_w(360).truncate().font_semibold().child(name))
-        .when(Boolean(folder), (el) => el.child(div().min_w(0).truncate().text_color(t.dim).child(folder)))
-        .when(Boolean(state), (el) => el.child(state))
+        .child(div().flex_shrink_1().min_w(0).max_w(360).truncate().font_semibold().child(name))
+        .when(Boolean(folder), (el) => el.child(div().flex_shrink_1().min_w(0).truncate().text_color(t.dim).child(folder)))
+        .children(marks)
         .child(spacer())
         .when(Boolean(this.doc), (el) => el.child(button("file-tab-save", this.t("files.edit.save"), t, {
           kind: this.unsaved ? "primary" : "plain", disabled: !this.unsaved || Boolean(this.doc?.conflict), busy: this.saving,
-          title: this.t("files.edit.saveTip"), onClick: (_e, cx) => { this.save(cx); cx.notify(); },
+          title: this.t("files.edit.saveTip", { key: this.keys.label }), onClick: (_e, cx) => { this.save(cx); cx.notify(); },
         }))))
       .when(Boolean(conflict), (el) => el.child(conflict))
+      // Under the header, beside the Save that failed: at the foot of a tall pane it is out of sight.
+      .when(Boolean(failure), (el) => el.child(failure))
       .when(Boolean(cut), (el) => el.child(div().flex_none().w_full().px(10).py(5).border_b(1).border_color(t.border).bg(t.raised).text_size(12).text_color(t.ansi3).child(cut ?? "")))
-      .child(body)
-      .when(Boolean(failure), (el) => el.child(failure));
+      .child(body);
   }
 }

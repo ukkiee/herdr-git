@@ -8,9 +8,10 @@
 // can't be told from the other), and at most EDIT_CHARS characters. Anything else it shows
 // read only, as the File popup does, so no save can write back less than the file held.
 //
-//   joinPath(root, path), touchesFile(changed, root, path)
+//   joinPath(root, path), touchesFile(changed, root, path, { repo })
 //   readOf(text) → { kind: "gone" | "binary" | "text", lock }
 //   readRefusal(error) → "tooLarge" | "unreadable"
+//   readStep(state, answer), headerMarks(marks), keyboardOf(body), saveKey(platform)
 //   codeLines(text, { lines, chars }) → { lines, cut }
 //   lineEnds(text), keepLineEnds(original, edited), lineStart(text, line)
 //   opened(text), dirty(doc, value), diskRead(doc, disk, value), saveOf(doc, value),
@@ -24,6 +25,10 @@ export const EDIT_CHARS = 400000;
 export const SHOW_LINES = 20000;
 export const SHOW_CHARS = 400000;
 
+// What the File popup and the File tab say in place of the text (message keys), by what the
+// read found: readOf's kind ("gone", "binary") or readRefusal's answer.
+export const NOTES = { gone: "files.read.gone", binary: "files.read.binary", tooLarge: "files.read.tooLarge", unreadable: "files.read.unreadable" };
+
 // joinPath(root, path) → the absolute path of `path` (from `root`, with "/"), joined with the
 // root's own separator, so a Windows folder gives a Windows path.
 export function joinPath(root, path) {
@@ -31,16 +36,19 @@ export function joinPath(root, path) {
   return `${root.replace(/\/+$/, "")}/${path}`;
 }
 
-// touchesFile(changed, root, path) → whether a batch of changes a folder watch on `root`
-// reported (absolute paths) can change the file `path` (from root): the file, a folder above
-// it, anything under its name (a folder took its place), and any path not under `root` as
-// written: the root itself stands for "anything may have changed", and a path spelled
-// another way can't be judged.
-export function touchesFile(changed, root, path) {
+// touchesFile(changed, root, path, { repo }) → whether a batch of changes a folder watch on
+// `root` reported (absolute paths) can change the file `path` (from root), or its git mark:
+// the file, a folder above it, anything under its name (a folder took its place), what git
+// keeps in `.git` of the repository's root `repo` (a commit, a stage), and any path not
+// under `root` as written: the root itself stands for "anything may have changed", and a
+// path spelled another way can't be judged.
+export function touchesFile(changed, root, path, { repo = null } = {}) {
   const slashed = (text) => String(text ?? "").replace(/\\/g, "/");
   const base = slashed(root).replace(/\/+$/, ""), file = `${base}/${path}`;
+  const git = repo ? `${slashed(repo).replace(/\/+$/, "")}/.git/` : null;
   return (changed ?? []).some((entry) => {
     const at = slashed(entry).replace(/\/+$/, "");
+    if (git && `${at}/`.startsWith(git)) return true;
     if (!at.startsWith(`${base}/`)) return true;
     return at === file || file.startsWith(`${at}/`) || at.startsWith(`${file}/`);
   });
@@ -62,6 +70,51 @@ export function readOf(text) {
 // permission, the machine out of reach).
 export function readRefusal(error) {
   return /exceeds 1 MiB/.test(String(error?.message ?? error ?? "")) ? "tooLarge" : "unreadable";
+}
+
+// readStep(state, answer) → what a read of the file changes on screen.
+//   state: { read, shown, note, unread, dirty }. read: an answer was taken before (until
+//   then nothing is shown, so any answer shows). shown: the text last shown (null: there was
+//   no file). note: the NOTES key shown in place of the text, or null. unread: why the last
+//   read of a file with edits was refused, or null. dirty: there are unsaved edits.
+//   answer: { text } (readTextFile's: a string, or null for no file) or { refused }
+//   (readRefusal's).
+//   → "same" (nothing changes), "text" (take answer.text: show it, or follow it with the
+//   edits, diskRead), { note } (say that in place of what was shown: a refused read with no
+//   edits) or { unread } (keep the text and its edits, and mark why the disk can't be read).
+export function readStep(state, answer) {
+  if (answer && "refused" in answer) {
+    if (state.dirty) return state.unread === answer.refused ? "same" : { unread: answer.refused };
+    const note = NOTES[answer.refused] ?? NOTES.unreadable;
+    return state.note === note ? "same" : { note };
+  }
+  if (state.read && !state.note && !state.unread && answer?.text === state.shown) return "same";
+  return "text";
+}
+
+// headerMarks({ rev, lock, gone, conflict, unread, unsaved }) → the marks after the File
+// tab's file name, in order: "rev" (a commit's file: its short hash) or "lock" (why it is read
+// only), alone; else each that holds of "gone" (deleted on disk: the conflict's band says so
+// when there is one), "unread" (the disk can't be read now) and "unsaved".
+export function headerMarks({ rev = false, lock = false, gone = false, conflict = false, unread = false, unsaved = false } = {}) {
+  if (rev) return ["rev"];
+  if (lock) return ["lock"];
+  return [gone && !conflict && "gone", unread && "unread", unsaved && "unsaved"].filter(Boolean);
+}
+
+// keyboardOf({ first, fresh, had }) → whether a body the File tab just made (an editor, the
+// rows) takes the keyboard: the copy's first one only when the copy was opened just now
+// (`fresh`: not one Herdr made again on a restart), a later one only when the body it
+// replaces had the keyboard (`had`), so a reload never takes it from where the person is.
+export function keyboardOf({ first, fresh, had }) {
+  return Boolean(first ? fresh : had);
+}
+
+// saveKey(platform) → { keystroke, label }: the File tab's save key in the window's platform
+// (window().platform). Cmd+S on macOS (and a platform not known), Ctrl+S on Windows and Linux:
+// the keystroke's "cmd" is the Windows or Super key there.
+export function saveKey(platform) {
+  return platform === "windows" || platform === "linux" ? { keystroke: "ctrl-s", label: "Ctrl+S" } : { keystroke: "cmd-s", label: "⌘S" };
 }
 
 // codeLines(text, { lines, chars }) → { lines: [string], cut }: the text's lines for the rows,

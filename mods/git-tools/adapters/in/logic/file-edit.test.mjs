@@ -1,7 +1,7 @@
 // node file-edit.test.mjs: what the File popup and the File tab make of a file's text, and
 // what saving does with the edits (no app, no files).
 import assert from "node:assert/strict";
-import { EDIT_CHARS, SHOW_LINES, joinPath, touchesFile, readOf, readRefusal, codeLines, lineEnds, keepLineEnds, lineStart, opened, dirty, diskRead, saveOf, overwriteOf, discard, savedAs } from "./file-edit.js";
+import { EDIT_CHARS, SHOW_LINES, NOTES, joinPath, touchesFile, readOf, readRefusal, readStep, headerMarks, keyboardOf, saveKey, codeLines, lineEnds, keepLineEnds, lineStart, opened, dirty, diskRead, saveOf, overwriteOf, discard, savedAs } from "./file-edit.js";
 
 // A file's absolute path, in its root's own spelling.
 {
@@ -25,6 +25,12 @@ import { EDIT_CHARS, SHOW_LINES, joinPath, touchesFile, readOf, readRefusal, cod
   no(["/w/repo/src/b.js", "/w/repo/src/a.json", "/w/repo/.git/index"]);
   no([]);
   assert.equal(touchesFile(["C:\\w\\src\\a.js"], "C:\\w", "src/a.js"), true);
+  // With the repository's root: what git keeps there too (its index, HEAD, refs), so a commit
+  // or a stage changes the file's mark.
+  const repo = { repo: "/w/repo" };
+  assert.equal(touchesFile(["/w/repo/.git/index"], "/w/repo", "src/a.js", repo), true);
+  assert.equal(touchesFile(["/w/repo/.git/refs/heads/main"], "/w/repo/src", "a.js", repo), true, "the Files root inside the repository");
+  assert.equal(touchesFile(["/w/repo/.gitignore", "/w/repo/src/b.js"], "/w/repo", "src/a.js", repo), false);
 }
 
 // What a read holds. Only text read whole, without a NUL or U+FFFD and not too long, is
@@ -146,6 +152,60 @@ import { EDIT_CHARS, SHOW_LINES, joinPath, touchesFile, readOf, readRefusal, cod
   assert.deepEqual(savedAs(doc, save, { saved: false, disk: "b\n" }), { base: "b\n", raw: "b\n", gone: false, conflict: null, failure: null }, "the disk already holds the save");
   assert.deepEqual(savedAs(doc, save, { saved: false, failure: { reason: "permission" } }), { ...doc, failure: { reason: "permission" } });
   assert.equal(dirty(savedAs(doc, save, { saved: false, failure: { reason: "permission" } }), "b\n"), true, "a failed save keeps the edits");
+}
+
+// What a read changes on screen. A first answer always shows, a missing file too; later the
+// same text changes nothing. A refused read with no edits shows why in place of what was read
+// before; with edits it keeps them and marks that the disk can't be read; the next good read
+// clears that.
+{
+  const before = { read: false, shown: null, note: null, unread: null, dirty: false };
+  assert.equal(readStep(before, { text: null }), "text", "a file missing at the first read shows so");
+  assert.equal(readStep(before, { text: "a\n" }), "text");
+  const showing = { read: true, shown: "a\n", note: null, unread: null, dirty: false };
+  assert.equal(readStep(showing, { text: "a\n" }), "same");
+  assert.equal(readStep(showing, { text: "b\n" }), "text");
+  assert.equal(readStep(showing, { text: null }), "text");
+  assert.equal(readStep({ ...showing, shown: null }, { text: null }), "same");
+  assert.deepEqual(readStep(showing, { refused: "tooLarge" }), { note: NOTES.tooLarge });
+  assert.deepEqual(readStep(showing, { refused: "unreadable" }), { note: NOTES.unreadable });
+  assert.equal(readStep({ ...showing, note: NOTES.unreadable }, { refused: "unreadable" }), "same");
+  assert.equal(readStep({ ...showing, note: NOTES.unreadable }, { text: "a\n" }), "text", "readable again");
+  const editing = { ...showing, dirty: true };
+  assert.deepEqual(readStep(editing, { refused: "unreadable" }), { unread: "unreadable" });
+  assert.equal(readStep({ ...editing, unread: "unreadable" }, { refused: "unreadable" }), "same");
+  assert.deepEqual(readStep({ ...editing, unread: "unreadable" }, { refused: "tooLarge" }), { unread: "tooLarge" });
+  assert.equal(readStep({ ...editing, unread: "unreadable" }, { text: "a\n" }), "text", "readable again clears the mark");
+  assert.deepEqual(Object.keys(NOTES).sort(), ["binary", "gone", "tooLarge", "unreadable"]);
+}
+
+// The File tab's header marks after the file's name: a commit's hash or why it is read only,
+// alone; else each that holds, a deleted file with edits showing both.
+{
+  assert.deepEqual(headerMarks({ rev: true, unsaved: true }), ["rev"]);
+  assert.deepEqual(headerMarks({ lock: true, gone: true }), ["lock"]);
+  assert.deepEqual(headerMarks({ gone: true, unsaved: true }), ["gone", "unsaved"]);
+  assert.deepEqual(headerMarks({ gone: true, conflict: true, unsaved: true }), ["unsaved"], "the conflict's band says it was deleted");
+  assert.deepEqual(headerMarks({ unread: true, unsaved: true }), ["unread", "unsaved"]);
+  assert.deepEqual(headerMarks({}), []);
+}
+
+// Who takes the keyboard when a File tab shows a body: the first one in a copy opened just
+// now, a later one only where the one before it had the keyboard.
+{
+  assert.equal(keyboardOf({ first: true, fresh: true, had: false }), true);
+  assert.equal(keyboardOf({ first: true, fresh: false, had: false }), false, "a tab Herdr made again");
+  assert.equal(keyboardOf({ first: false, fresh: true, had: false }), false, "opened just now, but the person has moved on");
+  assert.equal(keyboardOf({ first: false, fresh: false, had: true }), true);
+}
+
+// The save key: Cmd+S on macOS, Ctrl+S on Windows and Linux (Cmd there is the Windows or
+// Super key, spelled "cmd" in a keystroke on every platform).
+{
+  assert.deepEqual(saveKey("macos"), { keystroke: "cmd-s", label: "⌘S" });
+  assert.deepEqual(saveKey("windows"), { keystroke: "ctrl-s", label: "Ctrl+S" });
+  assert.deepEqual(saveKey("linux"), { keystroke: "ctrl-s", label: "Ctrl+S" });
+  assert.deepEqual(saveKey(null), saveKey("macos"), "an unknown platform is taken for macOS");
 }
 
 console.log("ok");

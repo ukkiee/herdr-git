@@ -100,6 +100,7 @@ const LEFT_OUT = {
   lost: "whether the next read asks for the root again; nothing draws it",
   watching: "the watches' handles",
   checks: "the checkbox states worked out from rows, picked and locked, which are in SHOWN",
+  including: "worked out from changes, unversioned, picked and locked, which are in SHOWN (commit-included.js)",
   reads: "drawn as `reading`, which shownOf adds",
   drawn: "what the last frame drew",
   context: "the folder taken up; a move redraws itself (refresh, render)",

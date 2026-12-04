@@ -103,7 +103,7 @@ export default class LogBranches {
     this.rows = treeRows(null);
     this.stale = true; // rows must be worked out again (see current)
     this.builds = 0; // how many times the rows were worked out (see restore)
-    this.held = null; // { top, shown, builds }: the scroll restore left short of (see restore)
+    this.held = null; // { top, shown, builds, moves }: the scroll restore left short of (see restore)
     // What render leaves to a timer, each one at a time: a new filter input, the rows.
     this.relabeling = oneTimer(); this.building = oneTimer();
     this.list = new WindowedList("log-branch-rows");
@@ -232,14 +232,15 @@ export default class LogBranches {
     // the scroll on to where it was left (reload), unless the rows changed since.
     const shown = Math.min(was.top, this.list.limit(this.rows.length));
     this.list.top = shown;
-    this.held = shown < was.top ? { top: was.top, shown, builds: this.builds } : null;
+    this.held = shown < was.top ? { top: was.top, shown, builds: this.builds, moves: this.list.moves } : null;
   }
 
-  // The top restore left short of, while the list is still where restore left it and its
-  // rows are the ones it built (no scroll, fold or filter since); else null.
+  // The top restore left short of, while the list has not scrolled since restore left it
+  // and its rows are the ones it built (no fold or filter since); else null. A scroll there
+  // and back still counts (list.moves), and so does a top set without scrolling.
   heldTop() {
     const h = this.held;
-    return h && h.builds === this.builds && this.list.top === h.shown ? h.top : null;
+    return h && h.builds === this.builds && h.moves === this.list.moves && this.list.top === h.shown ? h.top : null;
   }
 
   // The limit this tree set on the Commit list follows what it was set on: HEAD moves

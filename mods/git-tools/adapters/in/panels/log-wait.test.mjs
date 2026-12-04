@@ -1023,6 +1023,28 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
       tree.reload(run);
       await settle();
     }
+
+    // Scrolled a row and back before the tags came: the place restore left short of goes at
+    // the first move, and a list back where restore left it does not bring it back.
+    for (const after of ["left", "read"]) {
+      const deep = tree.rows.length - 5;
+      tree.list.top = deep;
+      go("/elsewhere");
+      go(repo);
+      const shown = tree.list.top;
+      assert.ok(shown > 0 && shown < deep, `back with the tags still to come: the list stops short of where it was left (${shown} of ${deep})`);
+      assert.ok(tree.list.scrollBy(-1, tree.rows.length) && tree.list.scrollBy(1, tree.rows.length) && tree.list.top === shown, "scrolled a row up and back down");
+      if (after === "left") {
+        go("/elsewhere");
+        assert.equal(log.seen.get(JSON.stringify([repo, null]))?.branches?.top, shown, "left again, scrolled there and back since the return: the folder keeps where the list is");
+        go(repo);
+        assert.equal(tree.list.top, shown, "back once more: the list is where it was left, not where it was before");
+      }
+      tree.reload(run);
+      await settle();
+      assert.equal(inTree(), 40, `${after}: the read brings every tag back`);
+      assert.equal(tree.list.top, shown, `${after}, scrolled there and back: the read that brings the tags back leaves the list where it is`);
+    }
   } finally {
     EXEC = never;
     rmSync(base, { recursive: true, force: true });

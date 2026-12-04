@@ -2295,7 +2295,7 @@ repositories):
 | `icon-theme.js` | `THEME_ROOT` (`"mods/git-tools/icons/theme"`), `DEFAULT_FILE_ICON` (`"file"`), `DEFAULT_FOLDER_ICON` (`"folder"`), `DEFAULT_DISABLED_PACKS` (`["ANGULAR"]`), `DEFAULT_EXCLUDE` (`["Zeit Now Ignore"]`), `ICON_MEMO_MAX` (`2048`, the paths and folder names a theme remembers, the least recently looked up going first), `makeIconTheme({ fileRules, folderRules, disabledPacks, exclude, root, memoMax })` → `{ fileIcon, folderIcon, warm, stats }`, and the shared `fileIcon(path, { dark })`, `folderIcon(name, { open })` → the icon's path, `fileIconPath(icon, { dark, root })` (an icon name's file, its `_dark` variant on a dark background when it has one), `warmIcons()` (compiles the shared rules; `main.js` init) |
 | `icon-theme-data.js` | generated: `SOURCE`, `FILE_RULES`, `FOLDER_RULES` (`{ name, pattern, priority, icon, pack? }`, in source order), `DARK_FILE_ICONS`, `CLOSED_ONLY_FOLDER_ICONS`, `SKIPPED_RULES` |
 | `git-show.js` | `readCommit`, `readLastCommit(git, root, { known })` → `{ ok, err, hash, subject, files, same }` (`hash` null without a commit; `same`: HEAD is still `known`, nothing else read), `readContaining` |
-| `graph.js` | `layoutGraph(commits, carry)`, `graphWindow({ widest, listWidth, others, left })` → `{ room, left, max }`, `indexSegments(segments)`, `segmentsIn(index, from, to)`, `fitLabels(labels, room, { char, pad, gap, most })` → `{ shown, rest }` (`rest` 0 when not even `+N` fits), `reachableFrom(commits, start, { firstParent, through })` → Set (the hashes `start` reaches by the lines the graph draws), `collapseLinear(commits, { firstParent, through })` (the commits shown with linear branches folded: one parent, one child and no Ref label is left out), `longEdges(rows, { long, part })` → Map (with long edges off, where a line of `long` rows or more is cut and an arrow marks each cut) |
+| `graph.js` | `layoutGraph(commits, carry)`, `graphWindow({ widest, listWidth, others, left })` → `{ room, left, max }`, `lineReach(row, x)` → px (the most one of a row's lines spans sideways), `linesIn(row, from, to, { x, reach, hide })` → line indexes (a row's lines that touch the px range, by their left end, less the hidden ones), `fitLabels(labels, room, { char, pad, gap, most })` → `{ shown, rest }` (`rest` 0 when not even `+N` fits), `reachableFrom(commits, start, { firstParent, through })` → Set (the hashes `start` reaches by the lines the graph draws), `collapseLinear(commits, { firstParent, through })` (the commits shown with linear branches folded: one parent, one child and no Ref label is left out), `longEdges(rows, { long, part })` → Map (with long edges off, where a line of `long` rows or more is cut and an arrow marks each cut) |
 | `tree.js` | `buildRows(items, { grouped, collapsed, compact })`, `folderKeys`, `parentIndex`, `checkState`, `toggleIncluded`, `keepIncluded` |
 | `bus.js` | `KEEP`, `latest`, `era`, `append`, `take`, `post`, `makeCopy` |
 | `lock.js` | `BEAT`, `STALE`, `lockKey`, `sameRepo(a, b)` (same machine and root; false when either has no root), `writeTarget(screen, shown)` (where a write asked on `shown` goes: the screen's `writeRepo()`, the repository it has found for the folder the focus is on, when that is `shown`; else null), `repoName(root)` (the root's last folder name), `makeLocks` |
@@ -2329,10 +2329,10 @@ repositories):
 
 Each of these files' header says what it exports and why.
 
-`log-list.js` works out each row's graph once when its commits arrive (`indexSegments`
-of its lines, its width `5 + 5 + 14 × cols` px). On each render it takes the widest row in
+`log-list.js` works out each row's graph once when its commits arrive (its lines, their
+`lineReach` and its width `5 + 5 + 14 × cols` px). On each render it takes the widest row in
 view for `graphWindow` (the graph part's room, at most half the list and no more than the
-row's padding, gaps and columns leave, and how far it may scroll), draws only the lines `segmentsIn` the visible range, and fits each row's labels
+row's padding, gaps and columns leave, and how far it may scroll), draws only the lines `linesIn` the visible range, and fits each row's labels
 with `fitLabels` (kept until the room changes). Commit details draws the message with
 `gpui-kit`'s `list` (one item per line, only the items in view) and a
 `Scrollbar.vertical` over it.

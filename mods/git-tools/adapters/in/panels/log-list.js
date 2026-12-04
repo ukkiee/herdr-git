@@ -71,7 +71,7 @@ import { h_flex } from "gpui-base";
 import { theme } from "herdr";
 import { readLog, readNotPicked, labelRefs } from "../../../core/app/git-log.js";
 import { formatTime } from "../../../core/i18n/i18n.js";
-import { layoutGraph, collapseLinear, reachableFrom, longEdges, graphWindow, indexSegments, segmentsIn, fitLabels } from "../logic/graph.js";
+import { layoutGraph, collapseLinear, reachableFrom, longEdges, graphWindow, lineReach, linesIn, fitLabels } from "../logic/graph.js";
 import { readArgs } from "../logic/log-options.js";
 import { openCommitMenu } from "./log-details.js";
 import { tip, ROW, row, notice, skeleton, skeletonSize, strokePath, WindowedList, openMenu, uiGlyph } from "../shared/ui.js";
@@ -96,20 +96,8 @@ const SUBJECT_MIN = 40;
 const LABEL_LOOK = { char: 6.5, pad: 12, gap: 4, most: 3 };
 const STRIP = 3; // the sideways scroll strip under the graph part
 
-// A row's lines as segments, less the ones a long edge cut hides (graph.js longEdges).
-function segmentsOf(graph, cut) {
-  const hide = new Set(cut?.hide ?? []);
-  const segments = [];
-  graph.lines.forEach((l, i) => {
-    if (hide.has(i)) return;
-    segments.push({
-      color: l.color, folded: Boolean(l.folded),
-      x1: laneX(l.from ?? graph.lane), y1: l.from === null ? MID : 0,
-      x2: laneX(l.to ?? graph.lane), y2: l.to === null ? MID : ROW,
-    });
-  });
-  return indexSegments(segments);
-}
+// A row's long edge cut when it has none: shared, never changed.
+const NONE = Object.freeze([]);
 
 // A straight line from (x1, y1) to (x2, y2) in dashes, on a path builder.
 function dashed(p, x1, y1, x2, y2) {
@@ -127,9 +115,11 @@ function dashed(p, x1, y1, x2, y2) {
 const labelLook = (options) => ({ compact: options.compactRefs, tagNames: options.tagNames });
 
 // What a row draws, worked out once when the commits arrive: render only places it.
+// The lines are graph.lines alone (render turns the ones in view into strokes); hide and
+// arrows: the long edge cut's (graph.js longEdges), reach: graph.js lineReach's.
 function rowModel(commit, graph, options) {
   return {
-    commit, graph, segments: segmentsOf(graph, null), arrows: [],
+    commit, graph, hide: NONE, arrows: NONE, reach: lineReach(graph, laneX),
     lane: graph.lane, color: graph.color,
     width: PAD * 2 + graph.cols * LANE,
     labels: labelRefs(commit.refs, labelLook(options)),
@@ -251,8 +241,8 @@ export default class LogList {
       const m = this.rows[i];
       if (!m) continue;
       const cut = cuts.get(i) ?? null;
-      m.segments = segmentsOf(m.graph, cut);
-      m.arrows = cut?.arrows ?? [];
+      m.hide = cut?.hide ?? NONE;
+      m.arrows = cut?.arrows ?? NONE;
     }
     this.cuts = cuts;
     const head = this.commits.find((c) => c.refs.some((ref) => ref.kind === "head"));
@@ -595,9 +585,12 @@ export default class LogList {
     const w = Math.min(m.width, v.room), left = v.left;
     const color = palette[m.color % palette.length], x = laneX(m.lane) - left;
     let cell = div().relative().flex_none().h(ROW).w(w).overflow_hidden();
-    for (const s of segmentsIn(m.segments, left, left + w)) {
-      const stroke = palette[s.color % palette.length];
-      cell = cell.child(strokePath((p) => (s.folded ? dashed(p, s.x1 - left, s.y1, s.x2 - left, s.y2) : p.move_to(s.x1 - left, s.y1).line_to(s.x2 - left, s.y2)), stroke, 1.5));
+    const { lines, lane } = m.graph;
+    for (const i of linesIn(m.graph, left, left + w, { x: laneX, reach: m.reach, hide: m.hide })) {
+      const l = lines[i], stroke = palette[l.color % palette.length];
+      const x1 = laneX(l.from ?? lane) - left, y1 = l.from === null ? MID : 0;
+      const x2 = laneX(l.to ?? lane) - left, y2 = l.to === null ? MID : ROW;
+      cell = cell.child(strokePath((p) => (l.folded ? dashed(p, x1, y1, x2, y2) : p.move_to(x1, y1).line_to(x2, y2)), stroke, 1.5));
     }
     // Where a long edge is cut: a chevron pointing the way the line goes on.
     for (const a of m.arrows) {

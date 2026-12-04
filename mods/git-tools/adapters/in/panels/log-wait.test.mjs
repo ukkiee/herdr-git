@@ -9,8 +9,9 @@
 // meanwhile, and where a write goes: a menu picked after the screen moved, a remembered
 // folder before its repository is found again, a button drawn before the screen moved.
 // Nothing is read: the timers and tasks it asks for run only when a check calls them.
-// Branches… from the panel and the VCS widget's read of a remembered folder are the scenes
-// that run git, each in a repository of its own.
+// Branches… from the panel, the VCS widget's read of a remembered folder and the Commit
+// list read again after refs moved are the scenes that run git, each in a repository of
+// its own.
 import "../../../../../tools/test-env.mjs";
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
@@ -1633,6 +1634,108 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
     }
   } finally {
     EXEC = never; OVERLAY = () => {};
+  }
+}
+
+// The Commit list read again after refs moved shows what a list read from scratch shows,
+// over more than one batch: a commit on top, a branch of old commits that lands deep in
+// the list, a commit only a tag reaches, a branch deleted. git's own order is the
+// reference for which commits and where; the rows (graph, labels, long edge cuts) must be
+// those a new list builds. And a row holds each of its graph lines once.
+{
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "git-tools-log-reread-")));
+  const repo = join(base, "repo");
+  try {
+    git(base, "init", "-q", "-b", "main", repo);
+    const T = 1700000000;
+    // Commits through git fast-import: { ref, from, merge, at } each, marks in order.
+    const fast = (list) => {
+      let text = "";
+      list.forEach((c, i) => {
+        text += `commit ${c.ref}\nmark :${i + 1}\nauthor T <t@t> ${c.at} +0000\ncommitter T <t@t> ${c.at} +0000\ndata ${c.msg.length}\n${c.msg}\n`;
+        if (c.from) text += `from ${c.from}\n`;
+        if (c.merge) text += `merge ${c.merge}\n`;
+        text += "\n";
+      });
+      const r = spawnSync("git", ["fast-import", "--quiet"], { cwd: repo, env: gitEnv, input: text, encoding: "utf8" });
+      assert.equal(r.status, 0, r.stderr);
+    };
+    // main: 2,600 commits a minute apart; side forks at main's 700th and is merged at its 400th.
+    const start = [];
+    for (let i = 0; i < 2600; i++) start.push({ ref: "refs/heads/main", msg: `m${i}`, at: T + i * 60, from: i ? `:${i}` : null });
+    for (let j = 0; j < 500; j++) start.push({ ref: "refs/heads/side", msg: `s${j}`, at: T + (700 + j) * 60 + 30, from: j ? `:${2600 + j}` : ":700" });
+    fast(start);
+    const at = (rev) => git(repo, "rev-parse", rev).stdout.trim();
+    const mergeAt = at("main~1099"), sideAt = at("side~100");
+    git(repo, "update-ref", "refs/heads/merged", mergeAt);
+    // The merge sits on main's history: main is rebuilt above it with the merge in place.
+    fast([{ ref: "refs/heads/rebuilt", msg: "merge side", at: T + 1501 * 60 + 15, from: mergeAt, merge: sideAt }]);
+    const above = [];
+    for (let i = 1501; i < 2600; i++) above.push({ ref: "refs/heads/rebuilt", msg: `m${i}'`, at: T + i * 60 + 20, from: i === 1501 ? "refs/heads/rebuilt^0" : `:${i - 1501}` });
+    fast(above);
+    git(repo, "update-ref", "refs/heads/main", at("rebuilt"));
+    git(repo, "update-ref", "-d", "refs/heads/rebuilt");
+    git(repo, "update-ref", "-d", "refs/heads/merged");
+    git(repo, "symbolic-ref", "HEAD", "refs/heads/main");
+
+    const { default: LogList } = await import("./log-list.js");
+    const { readOptions } = await import("../logic/log-options.js");
+    const { makeGit } = await import("../../out/git.js");
+    const repoOf = { git: makeGit(realExec, null), root: repo, on: null, folder: repo };
+    const make = () => {
+      const list = new LogList();
+      list.init({ repo: repoOf, branch: null, filterArgs: [], options: readOptions({}) }, cx);
+      return list;
+    };
+    // What a row is drawn from, as plain values.
+    const look = (m) => ({ hash: m.commit.hash, labels: m.labels, lane: m.lane, color: m.color, width: m.width, merge: m.merge, head: m.head, lines: m.graph.lines, hide: [...m.hide], arrows: m.arrows });
+    const order = (n) => git(repo, "log", "--date-order", "--format=%H", `--max-count=${n}`, "--branches", "--remotes", "--tags", "HEAD").stdout.trim().split("\n");
+    // Objects a row holds besides its commit and labels: its graph lines and its cut's
+    // arrows once each, and no more than four others (the graph, its lines array, the cut's
+    // two arrays).
+    const held = (m) => {
+      const seen = new Set();
+      const walk = (v) => {
+        if (v === null || typeof v !== "object" || seen.has(v)) return;
+        seen.add(v);
+        for (const k of Object.keys(v)) if (!(v === m && (k === "commit" || k === "labels" || k === "fit"))) walk(v[k]);
+      };
+      walk(m);
+      return seen.size - 1 - m.graph.lines.length - m.arrows.length;
+    };
+
+    const list = make();
+    await list.fetch(true);
+    while (list.more && list.rows.length < 2500) await list.fetch(false);
+    assert.equal(list.rows.length, 3000, "three batches read");
+    const wide = list.rows.find((m) => m.graph.lines.length >= 3);
+    assert.ok(wide, "a row with three lines or more");
+    for (const m of list.rows) assert.ok(held(m) <= 4, `row ${m.commit.hash} holds ${held(m)} objects besides its lines`);
+    assert.ok(list.rows.some((m) => m.hide.length > 0), "a long edge is cut");
+
+    const moves = [
+      ["a commit on top", () => fast([{ ref: "refs/heads/main", msg: "top", at: T + 3000 * 60, from: "refs/heads/main^0" }])],
+      ["a branch of old commits", () => fast(Array.from({ length: 40 }, (_, k) => ({ ref: "refs/heads/old", msg: `o${k}`, at: T + 200 * 60 + 5 + k, from: k ? `:${k}` : at("main~2399") })))],
+      ["a commit only a tag reaches", () => fast([{ ref: "refs/tags/lonely", msg: "lonely", at: T + 900 * 60 + 10, from: at("main~1700") }])],
+      ["a branch deleted", () => git(repo, "update-ref", "-d", "refs/heads/side")],
+    ];
+    for (const [name, move] of moves) {
+      move();
+      await list.fetch(true);
+      const fresh = make();
+      await fresh.fetch(true);
+      while (fresh.more && fresh.rows.length < list.rows.length) await fresh.fetch(false);
+      assert.deepEqual(list.rows.map((m) => m.commit.hash), order(list.rows.length), `${name}: git's commits, in git's order`);
+      assert.equal(fresh.rows.length, list.rows.length, `${name}: as many rows`);
+      assert.deepEqual(list.rows.map(look), fresh.rows.map(look), `${name}: the rows a new list builds`);
+      assert.deepEqual([...list.current].sort(), [...fresh.current].sort(), `${name}: the current branch's commits`);
+      assert.equal(list.more, fresh.more, `${name}: more to read`);
+    }
+    const hashes = list.rows.map((m) => m.commit.hash);
+    assert.ok(hashes.indexOf(at("old")) >= 1000, "the old branch's tip lands past the first batch");
+    assert.ok(hashes.indexOf(at("lonely")) >= 1000, "the tagged commit lands past the first batch");
+  } finally {
+    rmSync(base, { recursive: true, force: true });
   }
 }
 

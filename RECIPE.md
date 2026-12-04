@@ -64,7 +64,8 @@ Pull's two pickers are laid out as once read, each as wide as its value, with a 
 usual name's width (40px for the remote, 64px for the branch) and ⌄ right after it, so ⌄
 moves only by how much the real name differs.
 A spinner stays only in short places: a filter menu's item, `Show more`, an unfolded
-folder's row, and buttons.
+folder's row, and buttons. Commit details shows its skeleton only once a pick's read has
+taken 300 ms (below).
 
 The words quoted here are the English ones. On a computer whose first preferred language
 is Korean every word the mod writes is Korean instead (see "Language" under How it
@@ -494,6 +495,13 @@ the one it has found.
   column below the toolbar (whole rows, at least 2), with a line under it, whatever the
   commit, its number of files or whether they are still read: the loading skeleton,
   `No changes` (no files) and the rows are drawn inside it, and more rows scroll.
+- While a picked commit's files are read, for 300 ms from the pick (picking on meanwhile
+  doesn't start it again) the column keeps what it showed: the last commit's files,
+  `N files` and message stay, taking no click, key or right-click, and the new commit's
+  replace them in one step. With none shown (the first pick, a read still under way or
+  failed, `Select commit to view changes`) the message shows what the list knows at
+  once over a blank tree. Past 300 ms: what the list knows and the skeleton. A failed
+  read shows at once.
 - The message area, 10px by 8px padding, the rest of the column, one list that scrolls
   as a whole with a scrollbar on its right: the subject in semibold, the whole body
   however long, then at 12px `muted`:
@@ -1304,8 +1312,9 @@ Diff popup changes nothing: they follow what had the focus under it.
     branch limit. Moving to another repository clears them all.
   - With a search, User, Date or Path filter in force the graph shows dots only (the
     commits in between are missing). A branch limit alone keeps the lines.
-- **Commit details**: shows the selected commit at once from what the list knows; the
-  files and full message follow, the containing branches last. Selecting fast through the
+- **Commit details**: a commit whose files are read within 300 ms replaces the one shown
+  in one step, with no skeleton; a slower one shows what the list knows, then the
+  skeleton until its files and full message follow; the containing branches come last. Selecting fast through the
   list only ever shows the last one. Double-click or Enter on a file opens the Diff popup of
   that commit's change; a folder folds. Keys: ↑ ↓ ← → Enter. Right-click a file: Show Diff.
   The message area scrolls with the wheel to the end of the message, however long, and
@@ -2258,7 +2267,7 @@ repositories):
 | `git-root.js` | `repoRoot(git, folder)` → `{ ok: true, root }` or `{ ok: false, notRepo, gone, err }` (`gone`, one case of `notRepo`: the folder isn't there; git is given the folder with `-C`, never started in it) |
 | `read-turns.js` | `readTurns({ stuck, now, most })` → `{ start, ask, again, busy, stuck, use, end, drop }` (a screen's repeated read: going only for `stuck` ms after it starts, a newer one may always start, up to `most` going at once through `ask`, the asks past it kept as one that `again` starts once a read ends; an answer is dropped only when a newer one was used), `pageAt(list, skip, page)` (the list with a page read from `skip` after it, or null when the list no longer ends there: a next page answered twice is placed once), `STUCK` (80 s) |
 | `clock.js` | `makeClock(arm, now?)` → `{ wait(ms, ring) → stop, close() }` (the copy's one clock for its git runners: one host timer, `arm` = `cx.timer.after`, set for the soonest deadline and cancelled once no call waits; `wait` throws when the host refuses the timer and none is set; `close` drops every deadline and the timer) |
-| `later.js` | `oneTimer()` → `{ after(cx, ms, fn), busy() }` (what render leaves to a timer, one at a time; a refused timer leaves nothing set), `DWELL` (500 ms), `dwell({ now })` → `{ moved, hold(cx, fn), late }` (a followed folder is read once it has stayed `DWELL` ms; `hold` sets one timer for the time left; `late` says a held read lost its timer and the time is up), `each(...fns)` (calls every fn, also past one whose task or timer the host refuses; the refusal is not thrown on, any other error is once all have run), `spawnOrUndo(cx, undo, body)` (`cx.spawn`; a refused task runs `undo` and is thrown on) |
+| `later.js` | `oneTimer()` → `{ after(cx, ms, fn), busy() }` (what render leaves to a timer, one at a time; a refused timer leaves nothing set), `DWELL` (500 ms), `dwell({ now })` → `{ moved, hold(cx, fn), late }` (a followed folder is read once it has stayed `DWELL` ms; `hold` sets one timer for the time left; `late` says a held read lost its timer and the time is up), `GRACE` (300 ms), `grace({ now })` → `{ start(cx, fn), skip, waiting, over, end }` (a wait a screen shows only once it has lasted `GRACE` ms: `start` counts from the first start until `end`, so starting again doesn't push it back, and sets one timer per wait; `skip` makes a wait already shown over at once), `each(...fns)` (calls every fn, also past one whose task or timer the host refuses; the refusal is not thrown on, any other error is once all have run), `spawnOrUndo(cx, undo, body)` (`cx.spawn`; a refused task runs `undo` and is thrown on) |
 | `folder-watch.js` | `SETTLE` (1 s), `watchSettled(watchFolder, dir, { live, wakes, wake, failed, settle }, cx)` → `{ stop }` (wakes after each change and once more `settle` ms later; `stop` cancels the pending `watchFolder` call at once; a refused second look or a wake that throws keeps the watch going) |
 | `mod-name.js` | `SHIPPED` (`"git-tools"`), `modName(stack)` (the name of the folder that holds `mod-name.js` in an Error's stack, else `SHIPPED`), `MOD` (the installed name, read when the module loads), `ASSETS` (`mods/<name>/`), `appFolder(name)` (`git-tools`, else `git-tools/installed-as/<name>`), `APP_FOLDER` (this one's), `sharedKey(key)` (`<name>.<key>`) and `commonKey(key)` (`git-tools.<key>`, shared by every installed copy) |
 | `one-at-a-time.js` | `oneAtATime(run)` → `ask(arg)` (at most one `run` going; a newer ask replaces a waiting one, which resolves undefined without running: Commit details' branch walks while arrowing through the log) |
@@ -4804,3 +4813,8 @@ and `b.txt` and a new file `c.txt`)
      window until ⋯'s popup can't hold its buttons, values set, in one row: they wrap, every
      `x` in reach. Where the Log panel's toolbar has the VCS widget, on `main`, the four
      stay in a Commit list about 780px wide.
+282. In the Log panel, click one commit after another, then hold ↓ through the list:
+     Commit details never shows its skeleton or a blank tree between two commits whose
+     files come at once, and the message under the tree doesn't jump. With a commit's
+     files shown, click another and at once click a file row or press ↓ in the tree:
+     nothing happens until the new commit's files are in.

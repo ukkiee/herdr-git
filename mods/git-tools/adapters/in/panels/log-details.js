@@ -11,7 +11,9 @@
 // The commit and its files are read at once; the containing branches are read apart
 // (git walks back from every branch) and fill in when they arrive. Each show() takes a
 // new turn, and an answer from an older turn is dropped: moving through the list fast
-// never lets an earlier commit's answer land on a later one.
+// never lets an earlier commit's answer land on a later one. A read that answers within
+// GRACE ms (later.js grace) shows no skeleton: the column keeps what it showed until the
+// answer replaces it (holdShown).
 //
 // Also here: the commit row's right-click menu (openCommitMenu, called by log-list.js).
 //
@@ -33,7 +35,7 @@ import { tip, ROW, ICON, icon, uiGlyph, fileGlyph, folderGlyph, darkLook, row, t
 import { formatDateTime } from "../../../core/i18n/i18n.js";
 import { DETAILS_KEY, readDetailsOptions, toggleDetailsOption, detailsMenu } from "../logic/log-options.js";
 import { appSetting, saveAppSetting } from "../../out/app-files.js";
-import { spawnOrUndo, each, dwell } from "../logic/later.js";
+import { spawnOrUndo, each, dwell, grace } from "../logic/later.js";
 
 // What a panel broadcasts after saving Commit details' View Options.
 export const DETAILS_EVENT = "log-details-options";
@@ -43,6 +45,8 @@ const SHORT = 7; // as the Branch tree's HEAD row and the Diff tab's header show
 const MAX_BRANCHES = 12;
 // The share of the column's height below the toolbar the file tree takes, whatever it holds.
 const TREE_SHARE = 0.5;
+// The commands (command) that act on the file tree.
+const TREE_COMMANDS = new Set(["details-next", "details-prev", "details-left", "details-right", "details-open", "details-menu", "details-expand-all", "details-collapse-all"]);
 
 const short = (hash) => String(hash ?? "").slice(0, SHORT);
 
@@ -242,20 +246,24 @@ export default class LogDetails {
     this.checkoutError = null; // the error strip text checkoutCommit put there last
     this.warmStay = dwell(); // how long the selection has stayed, before reading ahead (warm)
     this.warmKey = null; // the commits whose edit facts are being read ahead, one read at a time
+    this.grace = grace(); // the wait for the picked commits' files, short or shown (holdShown)
+    this.held = null; // what the column showed before that wait, drawn while it is short
   }
 
   // ---- reading
 
   // The panel calls this when the selection moves. commit: as git-log.js returns it, or
   // null (then: "Select commit to view changes"). What the list already knows (subject,
-  // author, time) shows at once; the rest when it is read.
+  // author, time) shows at once, unless the last commit's files and message are held for a
+  // short read (holdShown); the rest when it is read.
   show(commit, cx) {
-    const repo = this.host.repo, turn = ++this.turn;
+    const repo = this.host.repo, turn = ++this.turn, next = repo && commit?.hash ? commit : null;
+    this.holdShown(Boolean(next), cx);
     this.many = null; this.later = false;
-    this.commit = repo && commit?.hash ? commit : null;
+    this.commit = next;
     this.seen = this.commit;
     this.info = null; this.branches = null;
-    this.collapsed = new Set(); this.cursor = null; this.rows = []; this.list.top = 0;
+    this.collapsed = new Set(); this.cursor = null; this.rows = [];
     this.describe();
     cx.notify();
     if (!this.commit) return;
@@ -264,6 +272,7 @@ export default class LogDetails {
     cx.spawn(async (cx) => {
       const r = await readCommit(repo.git, repo.root, hash);
       if (turn !== this.turn) return;
+      this.answered();
       if (r.ok) {
         if (this.failed && this.host.error === this.failed) this.host.fail(null, cx);
         this.failed = null;
@@ -286,9 +295,10 @@ export default class LogDetails {
   // one; a file's Show Diff shows the change of the newest picked commit that touched it.
   showMany(commits, cx) {
     const repo = this.host.repo, turn = ++this.turn;
+    this.holdShown(Boolean(repo), cx);
     this.commit = null; this.many = commits; this.seen = null; this.later = false;
     this.info = null; this.branches = null;
-    this.collapsed = new Set(); this.cursor = null; this.rows = []; this.list.top = 0;
+    this.collapsed = new Set(); this.cursor = null; this.rows = [];
     this.describe();
     cx.notify();
     if (!repo) return;
@@ -300,6 +310,7 @@ export default class LogDetails {
         read.push(...await Promise.all(commits.slice(i, i + 8).map((c) => readCommit(repo.git, repo.root, c.hash))));
         if (turn !== this.turn) return;
       }
+      this.answered();
       const failed = read.find((r) => !r.ok);
       if (failed) {
         this.info = { ok: false, err: failed.err, files: [] };
@@ -327,6 +338,7 @@ export default class LogDetails {
   // which the panel makes once the folder has stayed (reload).
   showLater(commits) {
     this.turn++;
+    this.holdShown(false);
     this.many = commits.length > 1 ? commits : null;
     this.commit = this.many ? null : commits[0] ?? null;
     this.seen = this.commit;
@@ -335,6 +347,42 @@ export default class LogDetails {
     this.later = commits.length > 0;
     this.describe();
   }
+
+  // Called before show(), showMany() and showLater() let go of what is shown. reads: the
+  // picked commits' files will be read now. While that read is short (later.js grace) the
+  // column keeps what it showed: the last pick's files and message (held), drawn taking no
+  // click, or the tree left blank when it showed none (the first pick, a read still under
+  // way or failed, Select commit); the answer then replaces it in one step. Picking on while
+  // it waits is the same wait. Past GRACE the skeleton shows, and a column that already
+  // showed it (showLater, a wait past GRACE) goes on showing it. No read (no commit or no
+  // repository) ends the wait.
+  holdShown(reads, cx) {
+    const held = this.heldNow();
+    this.held = null;
+    if (!reads) { this.grace.end(); return; }
+    if (held) { this.held = held; return; }
+    if (this.info?.ok && this.text) {
+      this.held = { commit: this.commit, many: this.many, info: this.info, rows: this.rows, text: this.text, cursor: this.cursor };
+      this.grace.end();
+    } else if (!this.info && this.text && !this.blankWait()) {
+      this.grace.skip();
+      return;
+    }
+    this.grace.start(cx, (cx) => cx.notify());
+  }
+
+  // What the column held, while the wait is short. Everything that acts on the tree reads
+  // the live fields, which hold no rows until the answer: the held rows and the toolbar take
+  // no click, and the tree's commands wait (command).
+  heldNow() { return this.held && !this.grace.over() ? this.held : null; }
+
+  // The tree while the picked commits are read and nothing is held: blank while the wait is
+  // short, then the skeleton.
+  blankWait() { return this.grace.waiting() && !this.grace.over(); }
+
+  // The answer for the picked commits came (read or failed): it shows now, whatever is held
+  // goes, and the next pick counts afresh. Its tree starts at the top.
+  answered() { this.held = null; this.grace.end(); this.list.top = 0; }
 
   // What failed for the commit shown (its files and message, or the branches that
   // contain it) is read again; what was read stays.
@@ -571,6 +619,9 @@ export default class LogDetails {
   //   details-new-branch: the selected commit's right-click menu and its three items
   command(name, cx) {
     const m = this.cursorRow(), { host } = this, commit = host.selected;
+    // The tree shown while a pick is read briefly is the last one's (heldNow): its commands
+    // wait for this pick's rows. Focus and the commit's own menu and items act at once.
+    if (this.heldNow() && TREE_COMMANDS.has(name)) return;
     if (name === "details-next") this.move(1, cx);
     else if (name === "details-prev") this.move(-1, cx);
     else if (name === "details-left") this.fold(true, cx);
@@ -588,22 +639,26 @@ export default class LogDetails {
 
   // ---- drawing
 
-  fileRow(i, t) {
-    const m = this.rows[i];
-    const el = row(`log-detail-file-${i}`, t, { selected: this.cursor === m.key }).pl(6 + m.depth * INDENT).pr(10).gap(5)
-      .on_click((e, cx) => {
-        this.handle.focus();
-        this.cursor = m.key;
-        if (e.click_count === 2) this.activate(m, cx);
-        cx.notify();
-      })
-      .on_mouse_down("right", (_e, cx) => { this.handle.focus(); this.cursor = m.key; this.menu(m, cx); cx.notify(); });
+  // v: what the column draws (render), this or what it held, whose rows take no click: they
+  // are the last pick's, and a fold, a diff or a menu from them would land on this one.
+  fileRow(i, t, v) {
+    const m = v.rows[i], live = v === this;
+    const el = row(`log-detail-file-${i}`, t, { selected: v.cursor === m.key }).pl(6 + m.depth * INDENT).pr(10).gap(5)
+      .when(live, (el) => el
+        .on_click((e, cx) => {
+          this.handle.focus();
+          this.cursor = m.key;
+          if (e.click_count === 2) this.activate(m, cx);
+          cx.notify();
+        })
+        .on_mouse_down("right", (_e, cx) => { this.handle.focus(); this.cursor = m.key; this.menu(m, cx); cx.notify(); }));
     if (m.folder) {
       return el
         .child(div().id(`log-detail-fold-${i}`).size(ICON).flex_none().flex().items_center().justify_center().rounded(3).text_color(t.muted)
           .cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
-          .on_mouse_down("left", stop)
-          .on_click((_e, cx) => { cx.stop_propagation(); this.cursor = m.key; this.setFold(m, m.open, cx); })
+          .when(live, (el) => el
+            .on_mouse_down("left", stop)
+            .on_click((_e, cx) => { cx.stop_propagation(); this.cursor = m.key; this.setFold(m, m.open, cx); }))
           .child(uiGlyph(m.open ? "chevron-down" : "chevron-right")))
         .child(folderGlyph(m.name, { open: m.open, size: 13 }))
         .child(div().flex_none().max_w("70%").truncate().child(m.name))
@@ -641,8 +696,8 @@ export default class LogDetails {
   // which a list of fixed-height rows can't take. Its scroll position belongs to its id;
   // a new id per commit and per item count starts another commit at the top, and keeps
   // a list from reusing the heights of items that have moved.
-  words(t) {
-    const { items } = this.text, id = `log-detail-message-${this.text.id ?? this.commit.hash}-${items.length}`;
+  words(t, v) {
+    const { items } = v.text, id = `log-detail-message-${v.text.id ?? v.commit.hash}-${items.length}`;
     return div().relative().flex_1().min_h(0).w_full().min_w(0)
       .child(list(id, items.length, (i) => items[i].key, (i) => this.wordsItem(items[i], t)).size_full())
       .child(Scrollbar.vertical(id).absolute().inset_0());
@@ -652,11 +707,13 @@ export default class LogDetails {
     const { host } = this, t = theme(), tr = host.t;
     this.dark = darkLook();
     this.follow(cx);
+    // While the picked commits are read briefly, the column draws what it held (holdShown).
+    const held = this.heldNow(), v = held ?? this;
     // While the panel still looks for its repository (log-frame.js) this asks for a commit
     // too, as it does while the list is read, so nothing changes here once it is found;
     // once git couldn't be reached it is empty, like the other columns.
-    if (host.frame.waiting || (!this.commit && !this.many) || !this.text) return div().id("log-details-notice").size_full().child(notice(host.frame.empty ? "" : tr("log.selectCommit"), t));
-    const n = this.rows.length, loading = !this.info;
+    if (host.frame.waiting || (!v.commit && !v.many) || !v.text) return div().id("log-details-notice").size_full().child(notice(host.frame.empty ? "" : tr("log.selectCommit"), t));
+    const n = v.rows.length, loading = !v.info;
     // The tree keeps its share of the column whatever the commit, its number of files or
     // whether they are still read, so neither it nor the message under it moves while
     // commits are picked: the skeleton, No changes and the rows are drawn inside it, and
@@ -675,10 +732,11 @@ export default class LogDetails {
       })
       // As tall as the Commit list's toolbar, so the bottom lines meet.
       .child(toolbar(t)
-        .child(div().px(4).flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(loading ? "" : tr("log.files", { n: this.info.files.length })))
+        .child(div().px(4).flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(loading ? "" : tr("log.files", { n: v.info.files.length })))
         .child(spacer())
+        // Held, they look as they did and take no click (they would act on this pick).
         .children(host.items("detailsTools", { loaded: n > 0 }).map((it) => toolButton(it.id, t, {
-          title: host.itemTitle(it) || tr(it.key, it.args), disabled: it.disabled, onClick: (_e, cx) => host.run(it.id, this.cursorRow(), cx, drawnOn),
+          title: host.itemTitle(it) || tr(it.key, it.args), disabled: it.disabled, onClick: held ? undefined : (_e, cx) => host.run(it.id, this.cursorRow(), cx, drawnOn),
         }))))
       .child(div().id("log-detail-tree").track_focus(this.handle).flex_none().w_full().h(treeHeight).border_b(1).border_color(t.border)
         .on_key_down((e, cx) => {
@@ -690,9 +748,9 @@ export default class LogDetails {
           else return;
           cx.stop_propagation();
         })
-        .child(loading ? skeleton(t, undefined, this.listSize ??= skeletonSize("log-detail-wait"))
-          : !n ? notice(this.info.ok ? tr("log.noChanges") : "", t)
-            : this.list.render(n, (i) => this.fileRow(i, t), t)))
-      .child(this.words(t));
+        .when(!loading || !this.blankWait(), (el) => el.child(loading ? skeleton(t, undefined, this.listSize ??= skeletonSize("log-detail-wait"))
+          : !n ? notice(v.info.ok ? tr("log.noChanges") : "", t)
+            : this.list.render(n, (i) => this.fileRow(i, t, v), t))))
+      .child(this.words(t, v));
   }
 }

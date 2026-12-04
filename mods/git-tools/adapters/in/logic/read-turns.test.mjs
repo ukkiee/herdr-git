@@ -38,23 +38,6 @@ const clock = () => { let t = 1000; return { now: () => t, pass: (ms) => { t += 
   assert.equal(reads.stuck(), false);
 }
 
-// waited(ms): the newest read is still going and started ms ago or more; one ended, or none
-// started, hasn't waited.
-{
-  const c = clock(), reads = readTurns({ now: c.now });
-  assert.equal(reads.waited(0), false, "none started");
-  const a = reads.start();
-  c.pass(2999);
-  assert.equal(reads.waited(3000), false);
-  c.pass(1);
-  assert.equal(reads.waited(3000), true);
-  const b = reads.start();
-  assert.equal(reads.waited(3000), false, "a newer read has its own time");
-  reads.end(a); reads.end(b);
-  c.pass(5000);
-  assert.equal(reads.waited(3000), false, "ended");
-}
-
 // The screen's own limit: a short one for a dialog that reads every two seconds.
 {
   const c = clock(), reads = readTurns({ now: c.now, stuck: 4000 });

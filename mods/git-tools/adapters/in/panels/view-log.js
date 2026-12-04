@@ -258,6 +258,7 @@ export default class LogView {
     // The graph and display options (log-options.js): the defaults until the settings
     // file is read, app-wide, saved on every change.
     this.options = readOptions(undefined);
+    this.waitingOptions = null; // options that came under a peek, taken once it closes (useOptions)
     this.me = null; // the email of the user git is configured with in this.repo
     // context key → what the panel showed there when it left (see remember), newest last.
     this.seen = new Map();
@@ -288,13 +289,11 @@ export default class LogView {
   }
 
   // → whether it read. Under a peek it looks again once the peek is over, with these checks
-  // (afterPeek). A read asked less than FIRST_LOOK / 2 ago is a later one's (made once a peek
-  // closed, or on a change) and is left to answer.
+  // (afterPeek).
   firstLook(cx) {
     if (!this.shown() || this.readBlocked()) return false;
-    const fresh = this.read ? Date.now() - this.reloadAt < FIRST_LOOK / 2 : this.finding.busy() && !this.finding.waited(FIRST_LOOK / 2);
     const unread = !this.read || (this.repo && (!this.list.read || !this.branches.read));
-    if (!unread || fresh || this.peek.hold(cx, "look")) return false;
+    if (!unread || this.peek.hold(cx, "look")) return false;
     if (!this.read) this.refresh(cx);
     else this.reload(cx);
     return true;
@@ -419,14 +418,17 @@ export default class LogView {
 
   // Takes `next` as the options now: the list reads again when what it reads changed,
   // else it only draws its rows again.
+  // Under a peek (another screen's options) they wait, the last ones kept, and are taken
+  // once it closes (afterPeek): what they make the list read, and the non-picked commits'
+  // read a restyle makes, start then.
   useOptions(next, cx) {
+    if (this.peek.hold(cx, "options")) { this.waitingOptions = next; return; }
     const before = this.options;
     if (JSON.stringify(next) === JSON.stringify(before)) return;
     this.options = next;
     if (JSON.stringify(readArgs(next)) !== JSON.stringify(readArgs(before))) {
       this.jumpTurn++;
-      // Under a peek (another screen's options) the list is read with the search once it closes.
-      if (this.repo && !this.peek.hold(cx, "refresh")) this.list.reload(cx);
+      if (this.repo) this.list.reload(cx);
     } else this.list.restyle(cx);
     cx.notify();
   }
@@ -838,6 +840,7 @@ export default class LogView {
   // widget's read a poll makes (a search that only checks the repository kept may poll too,
   // and the widget is read twice then: one it finds anew doesn't).
   afterPeek(cx, asks) {
+    if (asks.has("options")) { const next = this.waitingOptions; this.waitingOptions = null; if (next) this.useOptions(next, cx); }
     const lost = this.lost || this.finding.stuck();
     if (asks.has("refresh")) this.refresh(cx);
     else if (!(asks.has("look") && this.firstLook(cx) && !lost) && asks.has("poll")) { this.poll(cx); return; }

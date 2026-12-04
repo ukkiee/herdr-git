@@ -18,7 +18,6 @@
 //                    null, and the ask is kept for again()
 //   again()          true, once, when an ask was kept and a read has ended since: ask now
 //   busy()           the newest read hasn't ended and started less than `stuck` ms ago
-//   waited(ms)       the newest read hasn't ended and started `ms` ago or more
 //   stuck()          the newest read hasn't ended and started `stuck` ms ago or more
 //   use(turn)        true when this answer may be shown: no newer one was shown yet
 //   end(turn)        the read is over, answered or not; true when it was the newest (the
@@ -51,7 +50,6 @@ export function readTurns({ stuck = STUCK, now = Date.now, most = Infinity } = {
       return true;
     },
     busy: () => open && !late(),
-    waited: (ms) => open && now() - at >= ms,
     stuck: late,
     use(t) {
       if (t <= used || t > turn) return false;

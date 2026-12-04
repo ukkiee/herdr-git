@@ -182,10 +182,10 @@ export default class CommitView {
   // every poll waits for it and the panel stays on "Loading…". The first read starts from a
   // timer for that; should it still go unanswered, before any answer was shown, it is given
   // up and made again once.
-  // A read started less than FIRST_LOOK / 2 ago is a later one's (made once a peek closed,
-  // or on a change) and is left to answer.
+  // Under a peek the read going is kept, as it may still answer: the refresh once the peek
+  // closes waits for it (holdRead).
   firstLook(cx) {
-    if (this.read || !this.reads.waited(FIRST_LOOK / 2)) return;
+    if (this.read || !this.reads.busy() || this.holdRead(cx)) return;
     this.reads.drop();
     this.refresh(cx);
   }

@@ -997,28 +997,42 @@ for (const [name, kept] of [["main", 4], ["feature/a-branch-name-much-wider-than
     once.refresh(spy);
     assert.deepEqual([once.reads.busy(), looks().length], [true, 0], "a popup's widget reads");
   }
-  // Another screen's options under the peek: taken now, the list read with the search once
-  // it closes.
+  // Another screen's options under the peek wait, and are taken once it closes: the list
+  // reads them then, a repository only checked meanwhile too.
   {
-    const log = panel({ view: "log" }); found(log, "/b");
-    let reloads = 0;
+    const log = panel({ view: "log" }); found(log, "/b"); log.checkOnly = true;
+    let reloads = 0, restyles = 0;
     log.list.reload = () => { reloads++; };
+    log.list.restyle = () => { restyles++; };
+    const was = log.options, next = { ...was, firstParent: !was.firstParent };
     FOCUSED = PEEK; fresh();
-    log.useOptions({ ...log.options, firstParent: !log.options.firstParent }, spy);
-    assert.deepEqual([reloads, looks().length], [0, 1], "no list read under the peek");
+    log.useOptions(next, spy);
+    assert.deepEqual([log.options, reloads, restyles, looks().length], [was, 0, 0, 1], "nothing taken or read under the peek");
     FOCUSED = null;
     looks()[0][1](spy);
-    assert.equal(log.finding.busy(), true, "the search once it closes");
+    assert.deepEqual([log.options, reloads], [next, 1], "taken and read once it closes");
   }
-  // The first look leaves a read started less than FIRST_LOOK / 2 ago to answer: one made
-  // just after a peek closed isn't made twice.
+  // The first look under the peek keeps the read going, which may still answer.
   {
     const c = screens[1][1]().s;
     c.read = false;
-    FOCUSED = null; fresh();
-    c.reads.start();
+    FOCUSED = PEEK; fresh();
+    const turn = c.reads.start();
     c.firstLook(spy);
-    assert.deepEqual([spawned, c.reads.busy()], [0, true], "the fresh read goes on");
+    assert.deepEqual([spawned, c.reads.use(turn), looks().length], [0, true, 1], "kept, and a look");
+  }
+  // A move the look takes up in the Files panel is drawn at once.
+  {
+    SPACES = [{ id: "s3", active: true, folder: "/d", machine: null }];
+    FOCUSED = { ...PEEK, space: "s3" }; fresh();
+    const f = screen(Files);
+    f.refresh(spy);
+    let drawn = 0;
+    const draws = new Proxy({}, { get: (_t, k) => (k === "notify" ? () => { drawn++; } : spy[k]) });
+    FOCUSED = null;
+    looks()[0][1](draws);
+    assert.deepEqual([f.root, drawn > 0], ["/d", true], "the folder taken up, and drawn");
+    SPACES = [{ id: "s1", active: true, folder: "/b", machine: null }];
   }
   SPACES = []; FOCUSED = null; afters = []; everies = [];
 }

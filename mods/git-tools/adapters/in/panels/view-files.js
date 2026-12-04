@@ -66,7 +66,9 @@ export default class FilesView {
     // What render leaves to a timer, each one at a time: a move, a new search input.
     this.moving = oneTimer(); this.relabeling = oneTimer();
     this.stay = dwell(); // a folder moved to is read once it has stayed DWELL ms (refresh)
-    this.peek = peekHold(peeking, (cx) => this.refresh(cx)); // a refresh under a peek waits for it to close (refresh)
+    // A refresh under a peek waits for it to close (refresh); one that takes a move up then
+    // draws it, as the first read does.
+    this.peek = peekHold(peeking, (cx) => { if (this.refresh(cx)) cx.notify(); });
     this.watching = null;
     this.reset();
     this.list = new WindowedList("files-tree");

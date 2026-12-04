@@ -175,6 +175,76 @@ export function lineStart(text, line) {
   return at;
 }
 
+// reloadEdit(old, next, cursor) → how the editor takes a new text from disk as one stretch
+// replaced, or null when the texts are the same: { start, end } (UTF-16 offsets in `old`) to
+// select, the text to put there, and where the cursor goes after. Herdr's editor puts the
+// cursor at the start and the view at the top on set_value; a selection moves the view only
+// as far as shows its start, so the stretch starts at the cursor when the texts first differ
+// at or after it, else at the start of the line where they first differ. It ends after the
+// line where they last differ. No edge falls inside a "\r\n" or a surrogate pair, which the
+// editor would widen.
+//   cursor: before the first difference it stays; after the last one it moves with the text;
+//   between them it keeps its line and column in the stretch (cut to the line's length), or,
+//   with that line gone, goes to the stretch's end. A cursor past the text counts as its end.
+export function reloadEdit(old, next, cursor) {
+  if (old === next) return null;
+  const p = commonStart(old, next);
+  const s = commonEnd(old, next, Math.min(old.length, next.length) - p);
+  const at = Math.max(0, Math.min(cursor, old.length));
+  const start = p >= at && !splits(old, at) ? at : p === 0 ? 0 : old.lastIndexOf("\n", p - 1) + 1;
+  let end = old.length - s;
+  if (end > 0 && old[end - 1] !== "\n") {
+    const nl = old.indexOf("\n", end);
+    end = nl < 0 ? old.length : nl + 1;
+  }
+  const text = next.slice(start, next.length - (old.length - end));
+  let to;
+  if (at <= p) to = at;
+  else if (at >= old.length - s) to = at + next.length - old.length;
+  else to = start + sameLine(old.slice(start, at), text);
+  if (splits(next, to)) to -= 1;
+  return { start, end, text, cursor: to };
+}
+
+// Whether offset `i` falls between the two halves of a "\r\n" or of a surrogate pair.
+function splits(text, i) {
+  if (i <= 0 || i >= text.length) return false;
+  const before = text.charCodeAt(i - 1), after = text.charCodeAt(i);
+  return (before === 13 && after === 10) || (before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff);
+}
+
+// Where, in `text`, the line and column at the end of `before` are (cut to that line's
+// length, without its line end), or text's end when it has fewer lines.
+function sameLine(before, text) {
+  const line = before.split("\n").length - 1, column = before.length - (before.lastIndexOf("\n") + 1);
+  let from = 0;
+  for (let n = 0; n < line; n++) {
+    const nl = text.indexOf("\n", from);
+    if (nl < 0) return text.length;
+    from = nl + 1;
+  }
+  const nl = text.indexOf("\n", from);
+  const stop = nl < 0 ? text.length : nl > from && text[nl - 1] === "\r" ? nl - 1 : nl;
+  return from + Math.min(column, stop - from);
+}
+
+// The length the two texts share at their start, and at their end (at most `room`). Whole
+// chunks are compared first: a native comparison is far quicker than one character at a time.
+const CHUNK = 4096;
+function commonStart(a, b) {
+  const n = Math.min(a.length, b.length);
+  let i = 0;
+  while (i + CHUNK <= n && a.slice(i, i + CHUNK) === b.slice(i, i + CHUNK)) i += CHUNK;
+  while (i < n && a.charCodeAt(i) === b.charCodeAt(i)) i += 1;
+  return i;
+}
+function commonEnd(a, b, room) {
+  let i = 0;
+  while (i + CHUNK <= room && a.slice(a.length - i - CHUNK, a.length - i) === b.slice(b.length - i - CHUNK, b.length - i)) i += CHUNK;
+  while (i < room && a.charCodeAt(a.length - 1 - i) === b.charCodeAt(b.length - 1 - i)) i += 1;
+  return i;
+}
+
 // ---- the File tab's file
 //
 // doc: { base, raw, gone, conflict, failure }

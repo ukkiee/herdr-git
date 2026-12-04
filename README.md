@@ -195,7 +195,7 @@ git update-ref -d refs/git-tools/deleted-branches
     there are unsaved edits, and when the file on disk was deleted or can't be read.
   - When the file changed on disk since you started editing, saving writes nothing and
     asks: Overwrite, or Reload from Disk and drop your edits. Without edits a change on
-    disk just loads.
+    disk just loads, with the cursor and the view where they were (Cmd+Z takes it back).
   - A save keeps the file's line ends (`\r\n` or `\n`). A deleted file, or one you can't
     write, keeps your edits and says why.
 

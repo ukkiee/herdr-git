@@ -1,7 +1,7 @@
 // node file-edit.test.mjs: what the File popup and the File tab make of a file's text, and
 // what saving does with the edits (no app, no files).
 import assert from "node:assert/strict";
-import { EDIT_CHARS, SHOW_LINES, NOTES, joinPath, touchesFile, readOf, readRefusal, readStep, headerMarks, keyboardOf, saveKey, codeLines, lineEnds, keepLineEnds, lineStart, opened, dirty, diskRead, saveOf, overwriteOf, discard, savedAs } from "./file-edit.js";
+import { EDIT_CHARS, SHOW_LINES, NOTES, joinPath, touchesFile, readOf, readRefusal, readStep, headerMarks, keyboardOf, saveKey, codeLines, lineEnds, keepLineEnds, lineStart, reloadEdit, opened, dirty, diskRead, saveOf, overwriteOf, discard, savedAs } from "./file-edit.js";
 
 // A file's absolute path, in its root's own spelling.
 {
@@ -88,6 +88,60 @@ import { EDIT_CHARS, SHOW_LINES, NOTES, joinPath, touchesFile, readOf, readRefus
   assert.equal(lineStart("ab\n", 5), 3);
   assert.equal(lineStart("", 4), 0);
   assert.equal(lineStart(text, 0), 0);
+}
+
+// A new text from disk into the editor as one stretch replaced, and where the cursor goes.
+{
+  assert.equal(reloadEdit("a\nb\n", "a\nb\n", 2), null, "the same text: nothing to do");
+  // Changed below the cursor: the stretch starts at the cursor, which stays.
+  assert.deepEqual(reloadEdit("a\nb\nc\n", "a\nb\nC\n", 0), { start: 0, end: 6, text: "a\nb\nC\n", cursor: 0 });
+  assert.deepEqual(reloadEdit("x\nhello\ny\n", "x\nhello world\ny\n", 5), { start: 5, end: 8, text: "lo world\n", cursor: 5 });
+  // Changed above the cursor: the changed lines only; the cursor moves with the text after them.
+  assert.deepEqual(reloadEdit("a\nb\nc\n", "A\nb\nc\n", 5), { start: 0, end: 2, text: "A\n", cursor: 5 });
+  assert.deepEqual(reloadEdit("a\nb\nc\n", "a\nnew\nb\nc\n", 4), { start: 2, end: 2, text: "new\n", cursor: 8 });
+  // The cursor in a changed line: the same line and column, cut to the line's length.
+  assert.deepEqual(reloadEdit("a\nbcdef\ng\n", "a\nXY\ng\n", 4), { start: 2, end: 8, text: "XY\n", cursor: 4 });
+  // Its line went: the stretch's end, the line after.
+  assert.deepEqual(reloadEdit("a\nb\nc\n", "a\nc\n", 3), { start: 2, end: 4, text: "", cursor: 2 });
+  // Shorter text, the cursor past its end: the end.
+  assert.deepEqual(reloadEdit("abc\ndef\n", "abc\n", 7), { start: 4, end: 8, text: "", cursor: 4 });
+  // "\r\n" kept whole at both edges and under the cursor.
+  assert.deepEqual(reloadEdit("one\r\ntwo\r\n", "one\r\nt\r\n", 8), { start: 5, end: 10, text: "t\r\n", cursor: 6 });
+  assert.deepEqual(reloadEdit("a\r\nb", "a\nb", 4), { start: 0, end: 3, text: "a\n", cursor: 3 });
+  // Put in at the very start, the cursor after it.
+  assert.deepEqual(reloadEdit("\nx", "y\nx", 2), { start: 0, end: 0, text: "y", cursor: 3 });
+  // A cursor outside the text counts as its end.
+  assert.equal(reloadEdit("ab", "abc", 99).cursor, 2);
+  // Long texts (compared a chunk at a time): one line changed in the middle.
+  const top = "top line\n".repeat(3000), bottom = "bottom line\n".repeat(3000);
+  const long = reloadEdit(`${top}old\n${bottom}`, `${top}new one\n${bottom}`, top.length + bottom.length);
+  assert.deepEqual({ ...long }, { start: top.length, end: top.length + 4, text: "new one\n", cursor: top.length + bottom.length + 4 });
+}
+
+// The same, over many texts: the stretch makes the new text, its edges and the cursor never
+// fall inside "\r\n" or a surrogate pair, and a cursor before the first difference stays.
+{
+  let seed = 7;
+  const rand = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  const parts = ["a", "b", "\n", "\r\n", "😀", "é"];
+  const make = () => Array.from({ length: rand(9) }, () => parts[rand(parts.length)]).join("");
+  const inside = (s, i) => i > 0 && i < s.length && ((s[i - 1] === "\r" && s[i] === "\n") || (s.charCodeAt(i - 1) >= 0xd800 && s.charCodeAt(i - 1) <= 0xdbff));
+  for (let n = 0; n < 3000; n++) {
+    const old = make(), next = rand(4) === 0 ? old : make();
+    let at = rand(old.length + 1);
+    while (inside(old, at)) at -= 1;
+    const r = reloadEdit(old, next, at);
+    if (old === next) { assert.equal(r, null); continue; }
+    const where = JSON.stringify({ old, next, at, r });
+    assert.equal(old.slice(0, r.start) + r.text + old.slice(r.end), next, where);
+    assert.ok(0 <= r.start && r.start <= r.end && r.end <= old.length, where);
+    assert.ok(!inside(old, r.start) && !inside(old, r.end), where);
+    assert.ok(0 <= r.cursor && r.cursor <= next.length && !inside(next, r.cursor), where);
+    if (old.slice(0, at) === next.slice(0, at)) assert.equal(r.start, at, where);
+    let p = 0;
+    while (p < old.length && p < next.length && old[p] === next[p]) p += 1;
+    if (at <= p && !inside(next, at)) assert.equal(r.cursor, at, where);
+  }
 }
 
 // A file opened, edited and saved.

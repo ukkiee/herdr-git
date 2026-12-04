@@ -30,7 +30,7 @@ import { writeFile, saveLock } from "../../out/file-write.js";
 import { readRevisionFile } from "../../../core/app/git-compare.js";
 import { editorLanguage } from "../logic/editor-language.js";
 import { oneTimer, spawnOrUndo } from "../logic/later.js";
-import { joinPath, touchesFile, readOf, readRefusal, readStep, headerMarks, keyboardOf, saveKey, lineStart, opened, dirty, diskRead, saveOf, overwriteOf, discard, savedAs, NOTES, EDIT_CHARS, SHOW_LINES, SHOW_CHARS } from "../logic/file-edit.js";
+import { joinPath, touchesFile, readOf, readRefusal, readStep, headerMarks, keyboardOf, saveKey, lineStart, reloadEdit, opened, dirty, diskRead, saveOf, overwriteOf, discard, savedAs, NOTES, EDIT_CHARS, SHOW_LINES, SHOW_CHARS } from "../logic/file-edit.js";
 
 const SHORT = 7;
 const short = (hash) => String(hash ?? "").slice(0, SHORT);
@@ -264,11 +264,21 @@ export default class FileTab {
     try { this.editor.set_selected_range({ start: at, end: at }); } catch { /* the cursor stays where the editor put it */ }
   }
 
-  // The file's new text in the editor, the cursor where it was (or the end, when shorter).
+  // The file's new text in the editor, the cursor and the view where they were. Not
+  // set_value, which puts the cursor at the start and the view at the top: the stretch that
+  // changed is selected and replaced (file-edit.js reloadEdit), then the cursor goes where the
+  // change carried it. The view stays while the cursor is in it (a cursor out of view is
+  // scrolled to). The replace is one undo step. set_value when the editor's text came out
+  // otherwise (a selection the editor widened to a whole character).
   setText(text) {
-    const at = this.cursor();
-    this.editor.set_value(text);
-    this.put(Math.min(at, text.length));
+    const edit = reloadEdit(this.editor.value(), text, this.cursor());
+    if (!edit) return;
+    try {
+      this.editor.set_selected_range({ start: edit.start, end: edit.end });
+      this.editor.replace(edit.text);
+    } catch { /* set_value below */ }
+    if (this.editor.value() !== text) this.editor.set_value(text);
+    this.put(edit.cursor);
   }
 
   drop() {

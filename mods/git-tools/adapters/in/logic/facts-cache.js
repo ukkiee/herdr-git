@@ -4,8 +4,10 @@
 //
 // Facts are kept for the refs' present state only (git-log.js readRefsState, which the Log
 // panel reads on every poll and tells the cache, at): they hold while no branch, tag or HEAD
-// has moved. A big repository's state is megabytes, so the cache holds none but the present
-// one: facts read at an older state are dropped, also when their read ends after the move.
+// has moved. The facts read no tag (readEditFacts looks at HEAD, branches and remote
+// branches), so a tag rename the state can miss leaves no stale fact. A big repository's
+// state is hundreds of kilobytes, so the cache holds none but the present one: facts read at
+// an older state are dropped, also when their read ends after the move.
 // What that state doesn't show (an operation begun, files changed) git-tools' own writes
 // announce, and the panel clears the cache then; the menu also reads again behind every
 // opening and corrects what changed.

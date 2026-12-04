@@ -2,8 +2,6 @@
 // (the configured user, the branch names, the date presets).
 // No `herdr` import: node tests it (git-log-filter.test.mjs).
 
-import { readRefsState } from "./git-log.js";
-
 // The Date filter's ready-made ranges. `since` is relative, so a list read again later
 // still means "the last 24 hours" then. `label` is the value kept and accepted
 // (props.filters.date) in every language; `key` names it on the screen.
@@ -190,14 +188,15 @@ export function matchAuthors(authors, query) {
 // readBranchNames(git, root) → { ok, err, current, local: [name], remote: [name] }
 //   What the Branch filter offers. current: the branch HEAD is on, null when detached.
 //   remote names are like "origin/main"; origin/HEAD is left out.
+//   Only branches and remote branches are read: tags can be most of a repository's refs.
 export async function readBranchNames(git, root) {
-  const r = await readRefsState(git, root);
+  const r = await git.read(root, ["for-each-ref", "--format=%(refname) %(HEAD)", "refs/heads", "refs/remotes"]);
   if (!r.ok) return { ok: false, err: r.err, current: null, local: [], remote: [] };
   const local = [], remote = [];
   let current = null;
-  // After the first line (HEAD's hash) each line is "<hash> <refname> <* or space>".
-  for (const line of r.state.split("\n").slice(1)) {
-    const [, ref, mark] = line.split(" ");
+  // Each line is "<refname> <* or space>": a ref name has no spaces.
+  for (const line of r.out.split("\n")) {
+    const [ref, mark] = line.split(" ");
     if (!ref) continue;
     if (ref.startsWith("refs/heads/")) { local.push(ref.slice(11)); if (mark === "*") current = ref.slice(11); }
     else if (ref.startsWith("refs/remotes/") && !ref.endsWith("/HEAD")) remote.push(ref.slice(13));

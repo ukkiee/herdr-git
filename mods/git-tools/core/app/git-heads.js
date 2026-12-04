@@ -18,7 +18,7 @@ const CHECKOUT = /^checkout: moving from (\S+) to (\S+)$/;
 
 const EMPTY = { head: { branch: null, hash: null, detached: false }, current: null, local: [], remote: [], tags: [], recent: [] };
 
-// readHeads(git, root) → { ok, code, out, err, head, current, local, remote, tags, recent }
+// readHeads(git, root, { tags }) → { ok, code, out, err, head, current, local, remote, tags, recent }
 //   head: { branch, hash, detached }: branch null on a detached HEAD, hash null before the
 //     first commit (branch is then the one that commit will make).
 //   current: { name, upstream, gone, ahead, behind } for the branch HEAD is on, or null when
@@ -27,24 +27,28 @@ const EMPTY = { head: { branch: null, hash: null, detached: false }, current: nu
 //     behind: its commits not here yet (to pull); ahead: commits here not on it (to push).
 //     Both 0 without an upstream or when the upstream is gone.
 //   local, remote: as git-branch.js readBranches has them.
-//   tags: tag names, by name.
+//   tags: tag names, by name; [] when the repository has none or they can't be read.
+//     null with { tags: false }: not read. The VCS widget reads so every POLL, since it
+//     shows no tag and a big repository's tags are hundreds of KB of git output.
 //   recent: up to RECENT local branches, the one checked out last first: each checkout's
 //     branch and the one it left, from the HEAD reflog. Branches deleted since, commits
 //     checked out detached and remote branches are left out. [] when the reflog is off
 //     or empty.
+//   { tags } other than true or false is refused before git runs.
 //   Reads only.
-export async function readHeads(git, root) {
+export async function readHeads(git, root, { tags: withTags = true } = {}) {
+  if (typeof withTags !== "boolean") return { ok: false, code: -1, out: "", err: `readHeads: tags must be true or false, not ${String(withTags)}`, ...EMPTY };
   let branches, tags, log;
   try {
     [branches, tags, log] = await Promise.all([
       readBranches(git, root),
-      git.read(root, ["for-each-ref", "--format=%(refname:strip=2)", "--sort=refname", "refs/tags"]),
+      withTags ? git.read(root, ["for-each-ref", "--format=%(refname:strip=2)", "--sort=refname", "refs/tags"]) : null,
       git.read(root, ["log", "-g", `-n${REFLOG_DEPTH}`, "--format=%gs", "HEAD", "--"]),
     ]);
   } catch (error) {
     return { ok: false, code: -1, out: "", err: String(error?.message ?? error), ...EMPTY };
   }
-  if (!branches.ok) return { ok: false, code: -1, out: "", err: branches.err || tags.err || "", ...EMPTY };
+  if (!branches.ok) return { ok: false, code: -1, out: "", err: branches.err || tags?.err || "", ...EMPTY };
   const head = { ...branches.head, detached: !branches.head.branch };
   const mine = branches.local.find((b) => b.name === head.branch);
   const current = head.branch
@@ -64,7 +68,7 @@ export async function readHeads(git, root) {
   return {
     ok: true, code: 0, out: "", err: "",
     head, current, local: branches.local, remote: branches.remote,
-    tags: tags.ok ? tags.out.split("\n").filter(Boolean) : [],
+    tags: !withTags ? null : tags.ok ? tags.out.split("\n").filter(Boolean) : [],
     recent: recent.slice(0, RECENT),
   };
 }

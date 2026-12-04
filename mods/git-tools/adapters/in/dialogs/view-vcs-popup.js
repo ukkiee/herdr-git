@@ -135,7 +135,8 @@ export const POPUP_WIDTH = WIDTH;
 // read it (readOperation's), or null: its rows stand from the start, so the rows under
 // them don't move down once the popup's own read answers. kept: { heads, prefs }, what the
 // opener last read of the branches, or null: the list shows at once and the popup's own read
-// replaces it.
+// replaces it. The widget's heads come without tags (tags: null): the Tags group, last and
+// folded, appears once that read answers, and a search finds no tag before then.
 export function openVcsPopup(bus, { root, on = null, lang, at, side, op = null, kept = null } = {}) {
   const key = newKey("vcs-popup");
   const answer = bus.wait(key);

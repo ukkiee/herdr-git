@@ -3,24 +3,30 @@
 // its waiting bar. Once that reading is over and no folder came, the next render's catchUp
 // takes it up in a timer, and the widget concludes and asks to be drawn, with no poll needed:
 // its context hasn't changed, so nothing else would redraw the waiting bar.
+// One case reads a throwaway repository with real git: the widget's reads leave the tags out.
 // The module imports gpui-kit and herdr, so node can't load it. Its text is run instead as a
 // function of its imports: the modules node can load are given for real, the others as
 // stand-ins that throw when called, so a path this test doesn't mean to take fails loudly.
+import "../../../../../tools/test-env.mjs";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFile, execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { widgetFace } from "../../../core/app/git-heads.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-async function loadModule(file) {
+// given: import source → the module to hand in its place ("herdr" → { exec }).
+async function loadModule(file, given = {}) {
   // A checkout with CRLF line ends (git's autocrlf) reads as one with LF.
   const text = readFileSync(join(here, file), "utf8").replace(/\r\n/g, "\n");
   const names = [], values = [];
   const imports = [...text.matchAll(/^import \{([^}]*)\} from "([^"]+)";\n/gm)];
   for (const [, list, from] of imports) {
-    let mod = null;
-    if (from.startsWith(".")) { try { mod = await import(pathToFileURL(join(here, from)).href); } catch { mod = null; } }
+    let mod = given[from] ?? null;
+    if (!mod && from.startsWith(".")) { try { mod = await import(pathToFileURL(join(here, from)).href); } catch { mod = null; } }
     for (const item of list.split(",").map((s) => s.trim()).filter(Boolean)) {
       const [name, local = name] = item.split(/\s+as\s+/);
       names.push(local);
@@ -114,6 +120,57 @@ const startingUp = { folder: null, on: null, space: undefined, loading: true };
   ringNow();
   assert.equal(widget.pending, false);
   assert.equal(widget.read, false);
+}
+
+// The widget's reads, the POLL's included, never ask git for the tags: it shows none, and a
+// big repository's tags are hundreds of KB every POLL (the popup reads its own). What it shows
+// stays: the branch, and the commit of a HEAD detached at a tag.
+{
+  process.env.GIT_CONFIG_GLOBAL = "/dev/null";
+  process.env.GIT_CONFIG_NOSYSTEM = "1";
+  const repo = realpathSync(mkdtempSync(`${tmpdir()}/git-tools-widget-`));
+  const raw = (args) => execFileSync("git", args, {
+    cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" },
+  }).trim();
+  raw(["init", "-q", "-b", "main"]);
+  writeFileSync(join(repo, "a.txt"), "a\n");
+  raw(["add", "-A"]);
+  raw(["commit", "-q", "-m", "a"]);
+  raw(["tag", "v1.0"]);
+  raw(["tag", "-a", "-m", "two", "v2.0"]);
+  const asked = [];
+  // herdr's exec: resolves with { code, stdout, stderr }, rejects when it can't start.
+  const exec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject) => {
+    asked.push(args);
+    execFile(cmd, args, { cwd }, (err, stdout, stderr) => {
+      if (err && typeof err.code !== "number") return reject(err);
+      resolve({ code: err ? err.code : 0, stdout, stderr });
+    });
+  });
+  const { VcsWidget: Reading } = await loadModule("view-vcs-widget.js", { herdr: { exec }, "../shared/ui.js": { readBlocked: () => false } });
+  const spawned = [];
+  const cx = {
+    notify() {},
+    timer: { after() { return { cancel() {} }; }, every() { throw new Error("a periodic timer: not part of this test"); } },
+    spawn(fn) { spawned.push(fn(cx)); },
+  };
+  // once: no git folder watch, which this test doesn't stand in for.
+  const widget = new Reading();
+  widget.init({ where: () => ({ folder: repo, on: null }) }, { once: true });
+  const read = async () => { widget.refresh(cx); await Promise.all(spawned.splice(0)); };
+  const tagReads = () => asked.filter((args) => args.includes("refs/tags") || args.includes("tag"));
+
+  await read();
+  assert.deepEqual(widgetFace(widget.heads, widget.op), { kind: "branch", name: raw(["symbolic-ref", "--short", "HEAD"]), ahead: 0, behind: 0 });
+  await read(); // a POLL: the folder is read again in place
+  assert.ok(asked.length > 0, "the widget read with git");
+  assert.deepEqual(tagReads(), [], "no tag read on the first read nor the POLL");
+
+  raw(["checkout", "-q", "--detach", "v2.0"]);
+  await read();
+  assert.deepEqual(widgetFace(widget.heads, widget.op), { kind: "detached", name: raw(["rev-parse", "HEAD"]).slice(0, 7) });
+  assert.deepEqual(tagReads(), [], "a HEAD detached at a tag shows its commit without reading the tags");
 }
 
 console.log("vcs-widget-start: ok");

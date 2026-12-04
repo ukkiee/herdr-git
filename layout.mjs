@@ -25,10 +25,12 @@ export const TAB_LINE_HEIGHT = 28;
 export const WRAP_ID = "git-work";
 export const LOG_HEIGHT = 320;
 // The tab bar draws the Files and Changes buttons itself and takes no others, so the Git
-// button is a block of its own right of it, in a row that takes the tab bar's place.
+// button is a block of its own right of it, in a row that takes the tab bar's place. Its
+// width holds the button, drawn as the tab bar's own, and the tab bar's right padding
+// (mods/git-tools/adapters/in/logic/ui-size.js gitButtonWidth).
 export const TABS_ROW_ID = "git-tabs";
 export const BUTTON_ID = "git-log-button";
-export const BUTTON_WIDTH = 64;
+export const BUTTON_WIDTH = 68;
 // The VCS widget (branch, commits to pull and push, an operation in progress) sits left
 // of the Git button in the same row. A block's width is fixed in the layout, so the
 // widget gets one that holds a usual branch name and cuts longer ones short.

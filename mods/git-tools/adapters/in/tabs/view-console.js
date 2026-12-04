@@ -41,6 +41,8 @@ const clock = (ms) => { const d = new Date(ms); return `${pad2(d.getHours())}:${
 export default class Console {
   init(props, cx) {
     this.inPanel = Boolean(props?.panel);
+    // The layout's card draws the frame (ui.js panelFrame).
+    this.bare = props?.bare === true;
     this.list = new WindowedList("console-list", { rowHeight: ROW_H });
     this.rows = [];
     this.loaded = false;
@@ -285,7 +287,7 @@ export default class Console {
       : !this.rows.length ? notice(this.t(this.clearedAfter === null ? "console.empty" : "console.cleared"), t)
       : div().flex_1().min_h(0).w_full().font_family(settings().font_family ?? "JetBrains Mono").text_size(TEXT_SIZE)
         .child(this.list.render(rows.length, (i) => this.drawRow(rows[i], i, t, now), t));
-    const card = panelFrame("console", t)
+    const card = panelFrame("console", t, { bare: this.bare })
       .child(h_flex().id("console-body").flex_1().min_h(0).w_full().items_start()
         .child(this.tools(t))
         .child(v_flex().id("console-lines").flex_1().min_w(0).h_full().min_h(0)
@@ -294,8 +296,8 @@ export default class Console {
             this.sized(size.width / (settings()?.zoom || 1), cx);
           })
           .child(body)));
-    // In the Git panel the layout pads the block left and right only: the gap to the status
-    // bar is this one, as under the Log panel (view-log.js render). A tab is padded by its pane.
-    return this.inPanel ? div().id("console-root").size_full().min_h(0).pb(8).child(card) : card;
+    // Drawn edge to edge, in the Git panel as the Log panel is (view-log.js render) and in a
+    // tab, which its pane pads.
+    return card;
   }
 }

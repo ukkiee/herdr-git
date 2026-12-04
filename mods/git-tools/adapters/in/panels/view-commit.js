@@ -125,6 +125,8 @@ const rowAt = (rows, selected) => (selected ? rows.findIndex((r) => r.id === sel
 export default class CommitView {
   init(p, cx) {
     this.fixed = p?.folder ? { folder: p.folder, on: p.on ?? null } : null;
+    // The layout's card draws the frame (ui.js panelFrame); the stash tab reads it too.
+    this.bare = p?.bare === true;
     this.changes = []; this.unversioned = [];
     this.paths = { changes: [], unversioned: [] };
     this.hasHead = false;
@@ -799,7 +801,7 @@ export default class CommitView {
       : !this.rows.length ? notice(this.repo ? this.t("commit.noChanges") : "", t)
       : this.list.render(this.rows.length, (i) => this.renderRow(i, t), t);
     const redraw = (fn) => (_e, cx) => { fn(cx); cx.notify(); };
-    return panelFrame("commit-panel", t)
+    return panelFrame("commit-panel", t, { bare: this.bare })
       .when(this.stashTab.any(), (el) => el.child(this.stashTab.header(t)))
       .child(toolbar(t)
         .child(iconButton("commit-refresh", "refresh", t, { title: this.t("commit.refresh"), busy: this.reads.busy() && this.read, onClick: redraw((cx) => this.refresh(cx)) }))

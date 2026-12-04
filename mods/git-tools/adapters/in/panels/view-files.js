@@ -55,7 +55,9 @@ const grouped = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 const folderName = (path) => String(path ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "";
 
 export default class FilesView {
-  init(_p, cx) {
+  init(p, cx) {
+    // The layout's card draws the frame (ui.js panelFrame).
+    this.bare = p?.bare === true;
     // context key → { open, file } the panel left there (see enter).
     this.saved = new Map();
     // context key → what the tree showed there when it left, the SEEN newest (see remember).
@@ -653,7 +655,7 @@ export default class FilesView {
     const searching = shown && this.searching();
     const notes = searching ? this.foundNotes()
       : this.limited && shown ? [this.t("files.limited", { perFolder: grouped(PER_FOLDER), total: grouped(TOTAL) })] : [];
-    return panelFrame("files-panel", t).track_focus(this.handle)
+    return panelFrame("files-panel", t, { bare: this.bare }).track_focus(this.handle)
       .on_key_down((e, cx) => {
         if (!this.key(e.keystroke, cx)) return;
         cx.stop_propagation();

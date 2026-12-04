@@ -11,6 +11,7 @@ import { homedir, tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { toMainGit, toPortable, herdrVersion, carryOver, writeWhole, copyChanged, copyReport, readMain, LOG_ID, LOG_CHILD_ID, CONSOLE_CHILD_ID, TAB_LINE_HEIGHT, MOD, TABS_ROW_ID, BUTTON_ID, BUTTON_WIDTH, WIDGET_ID, WIDGET_WIDTH } from "./layout.mjs";
+import { gitButtonWidth } from "./mods/git-tools/adapters/in/logic/ui-size.js";
 
 // The parts of Herdr's shipped `main` the transform touches, plus a field of each
 // kind it must leave alone.
@@ -110,6 +111,9 @@ const parentOf = (node, id) => {
   find(expected, "files").content = { mod: MOD, props: { view: "files" } };
   assert.deepEqual(find(layout, "work-body"), find(expected, "work-body"));
 }
+
+// The Git button's block holds the button the mod draws there and the row's right padding.
+assert.ok(BUTTON_WIDTH >= gitButtonWidth(), `BUTTON_WIDTH ${BUTTON_WIDTH}px, the Git button needs ${gitButtonWidth()}px`);
 
 // Git button: a block right of the tab bar, so it sits beside the Changes button. The two
 // share a row that takes the tab bar's place and height; the tab bar keeps the rest of

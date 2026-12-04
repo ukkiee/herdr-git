@@ -719,9 +719,12 @@ function textKey(text) {
 const stop = (_e, cx) => cx.stop_propagation();
 
 // The card a panel draws itself as, like the shipped Files and Changes panels.
-export function panelFrame(id, t) {
-  return v_flex().id(id).size_full().min_w(0).min_h(0).rounded(10).overflow_hidden()
-    .bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13);
+// bare: no rounded corners and no border, for a block the layout gives `bare: true` (the
+// layout's card around it has both, layout.mjs). Its background stays: the corners cut it.
+export function panelFrame(id, t, { bare = false } = {}) {
+  return v_flex().id(id).size_full().min_w(0).min_h(0).overflow_hidden()
+    .when(!bare, (el) => el.rounded(10).border_1().border_color(t.border))
+    .bg(t.background).text_color(t.foreground).text_size(13);
 }
 
 // The strip of icon buttons on top of a panel. Children: iconButton()s, a title, spacer().

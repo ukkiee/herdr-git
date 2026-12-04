@@ -220,6 +220,8 @@ function logButton(id, t, o) {
 export default class LogView {
   init(p, cx) {
     this.fixed = p.folder ? { folder: p.folder, on: p.on ?? null } : null;
+    // The layout's card draws the frame (ui.js panelFrame).
+    this.bare = p.bare === true;
     // The panel's state. Parts read these and change them through the methods below.
     this.repo = null; // { git, root, on, folder }
     this.branch = null; // the ref the list is limited to
@@ -1064,7 +1066,7 @@ export default class LogView {
   render(cx) {
     this.catchUp(cx);
     const t = theme();
-    const card = panelFrame("log-panel", t);
+    const card = panelFrame("log-panel", t, { bare: this.bare });
     // The columns from the first frame, each waiting on its own (log-frame.js). Only a
     // folder outside any repository has the panel's own toolbar over the notice instead.
     // In the Git panel its tab line names the panel and has Hide.
@@ -1081,13 +1083,13 @@ export default class LogView {
     const gone = this.deleted && sameRepo(this.deleted.repo, this.repo) ? this.deleted : null;
     // Any write on this repository (or this panel's elsewhere): its name over a moving bar.
     const writing = this.repo ? this.writeBlock() : null;
-    // The layout pads this block left and right only; the gap above is work-body's own
-    // padding, the gap to the status bar is this one. A Log tab is padded by its pane.
-    return div().id("log-root").size_full().min_h(0).when(!this.fixed, (el) => el.pb(8))
+    // Drawn edge to edge: in the Git panel the stack's card is the frame and Herdr's margins
+    // and the column's gap (layout.mjs) the space around it. A Log tab is padded by its pane.
+    return div().id("log-root").size_full().min_h(0)
       .on_size_change((size, cx) => {
         // Window px, as the size comes, made layout px, as the columns and the toolbar are
-        // worked out in. The card's border takes 2px of the width.
-        const width = size.width / (settings()?.zoom || 1) - 2;
+        // worked out in. The card's border, when it draws one, takes 2px of the width.
+        const width = size.width / (settings()?.zoom || 1) - (this.bare ? 0 : 2);
         if (width === this.width) return;
         this.width = width;
         cx.notify();

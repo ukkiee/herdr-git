@@ -468,6 +468,11 @@ for (const [from, to, on, drawn] of [
   draw(log);
   sized.get("log-root")({ width: 903 }, cx);
   assert.equal(log.width, 600, "at 150% zoom, 903 window px are a 600px card inside its border");
+  // Bare in the Git panel's card: no border of its own.
+  const bare = panel({ view: "log", bare: true });
+  draw(bare);
+  sized.get("log-root")({ width: 903 }, cx);
+  assert.equal(bare.width, 602, "bare, the whole 602px");
   SETTINGS = {};
 }
 

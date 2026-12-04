@@ -27,6 +27,7 @@ import { exec, theme } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { repoRoot } from "../../../core/app/git-root.js";
 import { readTurns } from "../logic/read-turns.js";
+import { shownOf, sameShown } from "../logic/commit-shown.js";
 import { oneTimer, dwell, each } from "../logic/later.js";
 import { moveRecent } from "../logic/recent.js";
 import { readStatus } from "../../../core/app/git-status.js";
@@ -53,6 +54,11 @@ const GROUPS = [{ id: "changes" }, { id: "unversioned" }, { id: "last" }];
 const CLOSED = () => ({ changes: false, conflicts: false, unversioned: true, last: false });
 const COLLAPSED = () => ({ changes: new Set(), conflicts: new Set(), unversioned: new Set(), last: new Set() });
 const POLL = 10000;
+// A working tree that keeps changing (a dev server's cache, a log, npm install) is read once
+// per WATCH_GAP while it does, not on every change (folder-watch.js gap): the same 1 s as
+// the second look after a change, so a change shows at most 1 s later than without it, and
+// a status read of a large tree, hundreds of ms, never runs back to back.
+const WATCH_GAP = 1000;
 const FIRST_LOOK = 6000; // ms after the panel starts: a first read still unanswered then is made again once
 // How many folders besides the one shown the panel keeps the last view of (see remember).
 const SEEN = 8;
@@ -160,6 +166,7 @@ export default class CommitView {
     this.parted = false; // a move was taken up and no refresh ran since (see move)
     this.stay = dwell(); // a folder moved to is read once it has stayed DWELL ms (refresh)
     this.watching = null; // the watches of the shown root: { root, stops } (watch)
+    this.drawn = null; // what the last frame drew, for a read to compare (render)
     this.list = new WindowedList("commit-files");
     this.handle = cx.focus_handle();
     this.form = new CommitForm();
@@ -388,7 +395,8 @@ export default class CommitView {
         if ((newest || used) && !held) this.read = true;
         // The read that waited, refused, still leaves this one drawn: the next change or POLL reads.
         if (newest && this.again) each(() => this.refresh(cx));
-        cx.notify();
+        // A read that found what is drawn already asks for no redraw (commit-shown.js).
+        if (!sameShown(this.drawn, shownOf(this))) cx.notify();
       }
     });
   }
@@ -480,7 +488,7 @@ export default class CommitView {
     const live = () => this.watching === mine;
     // Watched again by the next read: the root and its git folder go together.
     const failed = () => { if (live()) this.unwatch(); };
-    mine.stops.push(watchSettled(mine.root, { live, wake: (cx) => this.refresh(cx), failed }, cx));
+    mine.stops.push(watchSettled(mine.root, { live, gap: WATCH_GAP, wake: (cx) => this.refresh(cx), failed }, cx));
     // A task the host refuses costs the watches only, not what refresh reads right after
     // (the Stash tab): like a folder that can't be watched.
     try {
@@ -790,6 +798,8 @@ export default class CommitView {
     else if (this.waiting && !this.readBlocked()) {
       this.moving.after(cx, 0, (cx) => { if (this.waiting && !this.readBlocked()) this.refresh(cx); });
     }
+    // What this frame draws, for the next read to compare (refresh).
+    this.drawn = shownOf(this);
     const t = theme(), shown = logPanelShown(), r = this.current();
     const writing = this.repo ? this.writeBlock() : null;
     if (this.stashTab.showing()) return this.stashTab.render(cx, t);

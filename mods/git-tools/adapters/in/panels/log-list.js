@@ -306,7 +306,13 @@ export default class LogList {
   reach() {
     const n = this.rows.length;
     if (!n) return 0;
-    let last = Math.min(n, this.list.want(NEAR)) - 1;
+    const want = this.list.want(NEAR);
+    // Every row held is wanted: down to the last batch git gave (rereadCount), with the
+    // batches below the last row that held merges alone under No Merges. Cut at the last
+    // row, the read again leaves them to a next batch, which render, near the end, asks for
+    // at once.
+    if (want >= n) return Infinity;
+    let last = want - 1;
     for (const hash of this.host.picks.picked) {
       const at = this.index.get(hash);
       if (at !== undefined && at > last) last = at;
@@ -349,6 +355,10 @@ export default class LogList {
     this.loading = true;
     const work = (async () => {
       let r = await read(count);
+      // Another try lets go of the answer it replaces before git is asked: held until the new
+      // one is parsed, it would sit in the heap every mod shares beside the rows and the new
+      // answer.
+      const retry = (n) => { count = n; r = null; return read(n); };
       // Each try of a read again is one git log from the top, never joined onto another:
       // refs may move between two (a remote folder sees it only at its next 10 s check) and
       // Last 24 hours or Last 7 days ends at another second, so two answers need not line
@@ -359,13 +369,13 @@ export default class LogList {
         // once, else the rows in view would be gone when it lands. Further down than that
         // waits for the next batch or the next read again.
         const now = turn === this.turn && whole() ? needed() : 0;
-        if (now > count) { count = now; r = await read(count); }
+        if (now > count) r = await retry(now);
         // Commits added on top push the ones below down: a commit picked or in view may sit
         // past this answer. One missing from a full answer is looked for once as deep as the
         // list was read; one still missing there is let go (keepPicks). A commit gone from
         // history (amended, its branch deleted) costs that read too: nothing in the answer
         // tells it from one pushed down.
-        if (turn === this.turn && whole() && count < deep && this.missing(r).length) { count = deep; r = await read(count); }
+        if (turn === this.turn && whole() && count < deep && this.missing(r).length) r = await retry(deep);
       }
       if (turn !== this.turn) return null;
       this.loading = false; this.read = true; this.pending = null;
@@ -433,9 +443,11 @@ export default class LogList {
     const key = JSON.stringify([repo.root, repo.on]), view = JSON.stringify([host.branch, host.filterArgs, readArgs(host.options)]);
     if (key !== this.key) { this.key = key; this.forget(); this.stalled = null; this.read = false; this.previewed = false; this.list.top = 0; this.left = 0; }
     // Rows on screen of another view (also while the first read of the view asked for last
-    // is still on its way) are not a preview of this one: where they were scrolled to says
-    // nothing about the new list, which is read from its first batch and shown from its top.
-    const moved = view !== this.rowsView;
+    // is still on its way), or rows of this view while a read of another one was asked for
+    // since (a branch limit set and taken off before its read lands), are not a preview of
+    // this one: where they were scrolled to says nothing about the new list, which is read
+    // from its first batch and shown from its top.
+    const moved = view !== this.rowsView || view !== this.view;
     this.view = view;
     if (moved) this.previewed = false;
     const stalled = this.stalled;

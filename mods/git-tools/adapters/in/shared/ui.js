@@ -1171,17 +1171,18 @@ export class WindowedList {
   // at the bottom (the box clips it).
   shown(count) { return Math.max(0, Math.min(count - this.top, this.fit + 1)); }
 
-  // Rows in view from top: the whole ones that fit, and the one drawn in part below them
-  // when the height leaves part of a row (shown draws it either way, clipped to nothing
-  // when the rows fit exactly).
-  visible(count) {
-    const part = this.height > this.fit * this.rowHeight ? 1 : 0;
-    return Math.max(0, Math.min(count - this.top, this.fit + part));
-  }
+  // Rows in view from top, however many rows there are: the whole ones that fit, and the one
+  // drawn in part below them when the height leaves part of a row (shown draws it either
+  // way, clipped to nothing when the rows fit exactly). visible and want both count by it.
+  inView() { return this.fit + (this.height > this.fit * this.rowHeight ? 1 : 0); }
 
-  // Rows from the first the list wants held: those in view and `margin` below them. An owner
-  // that reads its rows again to this many lands where nearEnd is still false.
-  want(margin) { return this.top + this.fit + margin; }
+  // Rows in view from top, of `count` rows.
+  visible(count) { return Math.max(0, Math.min(count - this.top, this.inView())); }
+
+  // Rows from the first the list wants held: those in view (the one in part too) and `margin`
+  // below them. An owner that reads its rows again to this many lands where nearEnd is still
+  // false.
+  want(margin) { return this.top + this.inView() + margin; }
 
   // True when fewer rows are held than want(margin): the last rows are near, time to read the
   // next batch.

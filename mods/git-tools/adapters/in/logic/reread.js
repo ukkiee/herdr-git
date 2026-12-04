@@ -11,7 +11,8 @@
 //   ends: [shown, seen] after each batch added, in order: how many commits the list held
 //   and how many git had given by then (they differ under No Merges, which drops merges
 //   after git gives them; see git-log.js readLog's read).
-//   need: how many of the commits held, from the top, must be in the list again.
+//   need: how many of the commits held, from the top, must be in the list again; past the
+//   last one shown (Infinity), every batch read, also those below it that showed nothing.
 //   batch: the size of one batch.
 // Whole batches, so the next batch goes on from a batch's end as it does on a first read;
 // at least one; never more than git had given (a list read to its end stays read to it).

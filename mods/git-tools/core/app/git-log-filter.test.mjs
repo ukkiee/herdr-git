@@ -276,6 +276,16 @@ const found = async (filter, branch = null) => {
   assert.equal((await readBranchNames(git, repo)).current, null, "a detached HEAD is on no branch");
   raw(repo, ["checkout", "-q", "main"]);
   assert.equal((await readBranchNames(git, `${tmp}/missing-folder`)).ok, false);
+  // Tags are not read for the names: git's answers hold no tag, and the names stay git's
+  // own list of branches.
+  raw(repo, ["tag", "names-only-tag"]);
+  const answers = [];
+  const watched = Object.assign((...a) => git(...a), git, { read: async (...a) => { const r = await git.read(...a); answers.push(r.out); return r; } });
+  const again = await readBranchNames(watched, repo);
+  assert.ok(answers.length > 0 && answers.every((out) => !out.includes("refs/tags/")), "no tag is read");
+  assert.deepEqual(again.local, raw(repo, ["for-each-ref", "--format=%(refname:short)", "refs/heads"]).split("\n"));
+  assert.deepEqual(again.remote, raw(repo, ["for-each-ref", "--format=%(refname:lstrip=2)", "refs/remotes"]).split("\n").filter((n) => !n.endsWith("/HEAD")));
+  raw(repo, ["tag", "-d", "names-only-tag"]);
 }
 
 // Filters together: a commit has to pass every one.

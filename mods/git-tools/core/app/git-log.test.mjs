@@ -244,6 +244,68 @@ const all = await readLog(git, repo);
   assert.equal(empty.ok, true);
 }
 
+// Every kind of ref changes the state when it is added, moved or deleted: a branch, a
+// remote branch, a lightweight and an annotated tag (loose or packed), HEAD. The state
+// is git's own list of refs, each tag cut to a hash its object's id starts with.
+{
+  const kinds = `${tmp}/kinds`;
+  raw(tmp, ["clone", "-q", repo, kinds]);
+  const [x, y] = [raw(kinds, ["rev-parse", "HEAD~1"]), raw(kinds, ["rev-parse", "HEAD"])];
+  const stateNow = async () => (await readRefsState(git, kinds)).state;
+  const listed = (state) => {
+    const lines = state.split("\n");
+    assert.equal(lines.pop(), "", "the list ends with a newline");
+    const want = raw(kinds, ["for-each-ref", "--format=%(objectname) %(refname) %(HEAD)"]).split("\n");
+    assert.equal(lines[0], raw(kinds, ["rev-parse", "HEAD"]));
+    assert.equal(lines.length - 1, want.length, "one line per ref");
+    want.forEach((line, i) => {
+      const [hash, ref] = line.split(" ");
+      // raw trims git's output, and with it the last line's blank HEAD mark.
+      if (!ref.startsWith("refs/tags/")) assert.equal(lines[i + 1].trimEnd(), line.trimEnd());
+      else assert.ok(lines[i + 1].length >= 4 && hash.startsWith(lines[i + 1]), `${ref}: ${lines[i + 1]} starts ${hash}`);
+    });
+    assert.ok(!state.includes("refs/tags/"), "tag names are not read");
+  };
+  let last = await stateNow();
+  listed(last);
+  assert.equal(await stateNow(), last, "nothing moved");
+  const steps = [
+    ["a branch added", ["branch", "k-side", x]],
+    ["a branch moved", ["branch", "-f", "k-side", y]],
+    ["a branch deleted", ["branch", "-D", "k-side"]],
+    ["a remote branch added", ["update-ref", "refs/remotes/origin/k-remote", x]],
+    ["a remote branch moved", ["update-ref", "refs/remotes/origin/k-remote", y]],
+    ["a remote branch deleted", ["update-ref", "-d", "refs/remotes/origin/k-remote"]],
+    ["a tag added", ["tag", "k-light", x]],
+    ["a tag moved", ["tag", "-f", "k-light", y]],
+    ["a tag deleted", ["tag", "-d", "k-light"]],
+    ["an annotated tag added", ["tag", "-a", "-m", "one", "k-note", x]],
+    ["an annotated tag made again on the same commit", ["tag", "-f", "-a", "-m", "two", "k-note", x]],
+    ["an annotated tag deleted", ["tag", "-d", "k-note"]],
+    ["the refs packed (nothing moves)", ["pack-refs", "--all"], "same"],
+    ["a packed tag moved", ["tag", "-f", "v1.0", y]],
+    ["a packed tag deleted", ["tag", "-d", "v1.0"]],
+    ["HEAD detached at the same commit", ["checkout", "-q", "--detach"]],
+    ["a detached HEAD moved", ["checkout", "-q", x]],
+    ["HEAD back on its branch", ["checkout", "-q", "main"]],
+  ];
+  for (const [what, args, same] of steps) {
+    raw(kinds, args);
+    const now = await stateNow();
+    listed(now);
+    if (same) assert.equal(now, last, what);
+    else assert.notEqual(now, last, what);
+    last = now;
+  }
+  // The known limit (design.md): a tag renamed between two polls, kept between the same
+  // neighbours on the same commit, leaves the hashes in the same order.
+  raw(kinds, ["tag", "k-before", x]);
+  const named = await stateNow();
+  raw(kinds, ["tag", "k-renamed", x]);
+  raw(kinds, ["tag", "-d", "k-before"]);
+  assert.equal(await stateNow(), named, "a tag renamed in place is not seen");
+}
+
 // The folder to watch for moving refs: the checkout's own .git, and for a linked
 // worktree the main checkout's.
 {

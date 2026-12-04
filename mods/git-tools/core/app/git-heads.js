@@ -18,7 +18,7 @@ const CHECKOUT = /^checkout: moving from (\S+) to (\S+)$/;
 
 const EMPTY = { head: { branch: null, hash: null, detached: false }, current: null, local: [], remote: [], tags: [], recent: [] };
 
-// readHeads(git, root) → { ok, code, out, err, head, current, local, remote, tags, recent }
+// readHeads(git, root, { tags }) → { ok, code, out, err, head, current, local, remote, tags, recent }
 //   head: { branch, hash, detached }: branch null on a detached HEAD, hash null before the
 //     first commit (branch is then the one that commit will make).
 //   current: { name, upstream, gone, ahead, behind } for the branch HEAD is on, or null when
@@ -27,24 +27,28 @@ const EMPTY = { head: { branch: null, hash: null, detached: false }, current: nu
 //     behind: its commits not here yet (to pull); ahead: commits here not on it (to push).
 //     Both 0 without an upstream or when the upstream is gone.
 //   local, remote: as git-branch.js readBranches has them.
-//   tags: tag names, by name.
+//   tags: tag names, by name; [] when the repository has none or they can't be read.
+//     null with { tags: false }: not read. The VCS widget reads so every POLL, since it
+//     shows no tag and a big repository's tags are hundreds of KB of git output.
 //   recent: up to RECENT local branches, the one checked out last first: each checkout's
 //     branch and the one it left, from the HEAD reflog. Branches deleted since, commits
 //     checked out detached and remote branches are left out. [] when the reflog is off
 //     or empty.
+//   { tags } other than true or false is refused before git runs.
 //   Reads only.
-export async function readHeads(git, root) {
+export async function readHeads(git, root, { tags: withTags = true } = {}) {
+  if (typeof withTags !== "boolean") return { ok: false, code: -1, out: "", err: `readHeads: tags must be true or false, not ${String(withTags)}`, ...EMPTY };
   let branches, tags, log;
   try {
     [branches, tags, log] = await Promise.all([
       readBranches(git, root),
-      git.read(root, ["for-each-ref", "--format=%(refname:strip=2)", "--sort=refname", "refs/tags"]),
+      withTags ? git.read(root, ["for-each-ref", "--format=%(refname:strip=2)", "--sort=refname", "refs/tags"]) : null,
       git.read(root, ["log", "-g", `-n${REFLOG_DEPTH}`, "--format=%gs", "HEAD", "--"]),
     ]);
   } catch (error) {
     return { ok: false, code: -1, out: "", err: String(error?.message ?? error), ...EMPTY };
   }
-  if (!branches.ok) return { ok: false, code: -1, out: "", err: branches.err || tags.err || "", ...EMPTY };
+  if (!branches.ok) return { ok: false, code: -1, out: "", err: branches.err || tags?.err || "", ...EMPTY };
   const head = { ...branches.head, detached: !branches.head.branch };
   const mine = branches.local.find((b) => b.name === head.branch);
   const current = head.branch
@@ -64,7 +68,7 @@ export async function readHeads(git, root) {
   return {
     ok: true, code: 0, out: "", err: "",
     head, current, local: branches.local, remote: branches.remote,
-    tags: tags.ok ? tags.out.split("\n").filter(Boolean) : [],
+    tags: !withTags ? null : tags.ok ? tags.out.split("\n").filter(Boolean) : [],
     recent: recent.slice(0, RECENT),
   };
 }
@@ -123,13 +127,9 @@ function ongoingItems(op) {
   return [abort];
 }
 
-// rowAgain(rows, was) → where the row `was` is in `rows`, the rows of a newer read, or -1.
-export function rowAgain(rows, was) {
-  if (!was) return -1;
-  return rows.findIndex((r) => r.kind === was.kind && r.id === was.id && r.scope === was.scope && r.name === was.name);
-}
-
-// popupRows({ heads, op, query, folded, handled }, t) → the popup's rows, top to bottom:
+// popupRows({ heads, op, query, folded, handled }, t) → the popup's rows, top to bottom,
+// as { length, row(i), again(was) }: how many, the row at i (undefined outside them), and
+// where the row `was`, one of an older answer's, is in these (-1: gone). A row:
 //   { kind: "action", id, label, run? }     an action (run: an in-progress item's, above)
 //   { kind: "rule" }                         a line between sections
 //   { kind: "group", id, label, open, count } Recent, Local, Remote, Tags
@@ -142,15 +142,19 @@ export function rowAgain(rows, was) {
 // (any case), drops the groups left empty and opens the rest. folded: the group ids
 // folded. handled(id): whether the screen does that action; one it doesn't is left out.
 // t: the translator the labels are worded with.
+// A tag's row is made only when asked for: a repository can have tens of thousands of
+// tags, and the popup draws a screenful at a time. Tags is always the last group, so its
+// rows are the last ones.
 // popupStep(rows, at, by, { query }) → the row ↓ (by 1) or ↑ (by -1) moves the keyboard
-// to from row `at` (-1: none yet), round the ends. Lines and remote folders are skipped;
-// while searching (query) the group heads too, since a search keeps every group open and
-// a head does nothing then. `at` again when no row takes the keyboard.
+// to from row `at` (-1: none yet), round the ends; rows: popupRows' answer. Lines and
+// remote folders are skipped; while searching (query) the group heads too, since a search
+// keeps every group open and a head does nothing then. `at` again when no row takes the
+// keyboard.
 export function popupStep(rows, at, by, { query = "" } = {}) {
   const n = rows.length, searching = Boolean(String(query).trim());
   const from = at < 0 && by < 0 ? n : at;
   for (let step = 1; step <= n; step++) {
-    const i = (((from + by * step) % n) + n) % n, kind = rows[i].kind;
+    const i = (((from + by * step) % n) + n) % n, kind = rows.row(i).kind;
     if (kind !== "rule" && kind !== "folder" && !(searching && kind === "group")) return i;
   }
   return at;
@@ -177,12 +181,18 @@ export function popupRows({ heads, op, query = "", folded = new Set(), handled =
     return { kind: "branch", scope, name, label, current: Boolean(b?.current), upstream: trackedBranch(b), gone: Boolean(b?.gone), ahead: b?.ahead ?? 0, behind: b?.behind ?? 0 };
   };
   const trees = [];
+  let tags = [];
   for (const [id, key] of GROUPS) {
     // Folded (never while searching): the count alone, nothing it hides is made into a
     // row. A repository can have tens of thousands of tags.
     if (!words && folded.has(id)) {
       const count = (id === "recent" ? heads?.recent : heads?.[id])?.length ?? 0;
       if (count) trees.push({ kind: "group", id, label: t(key), open: false, count });
+      continue;
+    }
+    if (id === "tags") {
+      tags = words ? (heads?.tags ?? []).filter(hit) : heads?.tags ?? [];
+      if (tags.length) trees.push({ kind: "group", id, label: t(key), open: true, count: tags.length });
       continue;
     }
     let rows;
@@ -196,8 +206,8 @@ export function popupRows({ heads, op, query = "", folded = new Set(), handled =
         rows.push(branch("remote", b.name, cut < 0 ? b.name : b.name.slice(cut + 1)));
       }
     } else {
-      const names = id === "recent" ? heads?.recent ?? [] : id === "local" ? (heads?.local ?? []).map((b) => b.name) : heads?.tags ?? [];
-      rows = names.filter(hit).map((name) => branch(id === "tags" ? "tag" : id, name));
+      const names = id === "recent" ? heads?.recent ?? [] : (heads?.local ?? []).map((b) => b.name);
+      rows = names.filter(hit).map((name) => branch(id, name));
     }
     const count = rows.filter((r) => r.kind === "branch").length;
     if (!count) continue;
@@ -205,5 +215,26 @@ export function popupRows({ heads, op, query = "", folded = new Set(), handled =
     for (const r of rows) trees.push(r);
   }
   const sections = [actions(TOP), actions(ongoingItems(op)), actions(NEW), trees].filter((s) => s.length);
-  return sections.flatMap((s, i) => (i ? [{ kind: "rule" }, ...s] : s));
+  return rowList(sections.flatMap((s, i) => (i ? [{ kind: "rule" }, ...s] : s)), tags);
+}
+
+// A tag's row, as popupRows' branch rows are: a tag tracks nothing.
+const tagRow = (name) => ({ kind: "branch", scope: "tag", name, label: name, current: false, upstream: null, gone: false, ahead: 0, behind: 0 });
+// The same row in another answer: same kind, id, scope and name.
+const same = (r, was) => r.kind === was.kind && r.id === was.id && r.scope === was.scope && r.name === was.name;
+
+// popupRows' answer: `rows`, then a row for each of `tags`, made when asked for.
+function rowList(rows, tags) {
+  const base = rows.length, length = base + tags.length;
+  return {
+    length,
+    row: (i) => (i >= 0 && i < base ? rows[i] : i >= base && i < length ? tagRow(tags[i - base]) : undefined),
+    again: (was) => {
+      if (!was) return -1;
+      const i = rows.findIndex((r) => same(r, was));
+      if (i >= 0 || was.kind !== "branch" || was.scope !== "tag" || was.id !== undefined) return i;
+      const k = tags.indexOf(was.name);
+      return k < 0 ? -1 : base + k;
+    },
+  };
 }

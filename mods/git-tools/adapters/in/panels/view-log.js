@@ -706,12 +706,12 @@ export default class LogView {
     });
   }
 
-  // Leaving a folder: what the Branch tree and the Commit list show of its repository is
-  // kept, so coming back shows it at once instead of the loading skeleton (recall); the
-  // read that follows puts it right. The commits picked go with the list, as hashes, those
-  // of its first batch only (the batch kept). Commit details and the branch limit are not
-  // kept. → what to keep (refresh puts it in `seen` after taking out the folder come back
-  // to, recent.js moveRecent), or null.
+  // Leaving a folder: what the Branch tree (its tags aside, log-branches.js keep) and the
+  // Commit list show of its repository is kept, so coming back shows it at once instead of
+  // the loading skeleton (recall); the read that follows puts it right. The commits picked
+  // go with the list, as hashes, those of its first batch only (the batch kept). Commit
+  // details and the branch limit are not kept. → what to keep (refresh puts it in `seen`
+  // after taking out the folder come back to, recent.js moveRecent), or null.
   remember() {
     if (!this.context || !this.repo || !this.read || this.notRepo) return null;
     const list = this.list.keep(), branches = this.branches.keep();
@@ -773,7 +773,7 @@ export default class LogView {
     // it shows only on its own repository.
     if (repo && this.deleted && !sameRepo(this.deleted.repo, repo)) this.deleted = null;
     this.branch = null;
-    this.refs = null;
+    this.keepRefs(null);
     if (this.picks.picked.size || this.selected) { this.picks = NONE; this.selected = null; this.detailsOf = ""; this.details.show(null, cx); }
     this.me = null;
     // No repository: both columns are emptied, and their reads still on the way are
@@ -822,8 +822,15 @@ export default class LogView {
     const repo = this.repo;
     cx.spawn(async () => {
       const r = await readRefsState(repo.git, repo.root);
-      if (r.ok && repo === this.repo) this.refs = r.state;
+      if (r.ok && repo === this.repo) this.keepRefs(r.state);
     });
+  }
+
+  // The refs' state the list was last read at, and the commit menus' facts kept for it
+  // (facts-cache.js at): set together, so no facts stay held with an older state.
+  keepRefs(state) {
+    this.refs = state;
+    this.facts.at(state);
   }
 
   // Reads the list again only if a ref or HEAD moved since it was last read, or the last
@@ -879,7 +886,7 @@ export default class LogView {
         // Only the strip this read put up: the same words may be another action's since.
         if (this.pollMark != null && this.errorMark === this.pollMark) { this.error = null; cx.notify(); }
         this.pollMark = null;
-        if (r.state !== this.refs || this.list.failed || this.branches.failed || this.unread()) { this.refs = r.state; this.reload(cx); }
+        if (r.state !== this.refs || this.list.failed || this.branches.failed || this.unread()) { this.keepRefs(r.state); this.reload(cx); }
         else each(() => this.details.retry(cx), () => this.list.retry(cx));
       }
       if (last && this.again) { this.again = false; this.poll(cx); }
@@ -941,6 +948,13 @@ export default class LogView {
     this.facts.clear();
     if (this.repo) this.poll(cx);
     else if (!this.finding.busy()) this.refresh(cx);
+  }
+
+  // The copy goes (main.js close, then letGo). What letGo can't reach, being held in
+  // closures, is let go of here: the facts kept and the Branch tree's rows.
+  close() {
+    this.keepRefs(null);
+    this.branches.release();
   }
 
   // ---- drawing

@@ -286,11 +286,11 @@ mods/git-tools/
   사용자의 `log.showSignature`가 켜져 있으면 git이 서명된 커밋의 검증 줄을 `log`·`show`가 낼 글
   앞에 붙여, 정해진 꼴로 읽는 출력이 깨진다.
 - 판단은 git 모듈과 순수 모듈(`core/`, `adapters/in/logic`)에 둔다. 되살릴지, 누구를 걸지, 어떤 아이콘인지, 어느 언어인지를
-  화면이 정하지 않는다. 화면의 모양과 동작에는 자동 테스트가 없기 때문이다(화면 모듈을 돌리는 테스트 넷은
+  화면이 정하지 않는다. 화면의 모양과 동작에는 자동 테스트가 없기 때문이다(화면 모듈을 돌리는 테스트 여섯은
   정해진 몇 장면만 본다: `log-wait.test.mjs`는 Log panel이 그린 요소와 옮김의 다시 그리기, 뒤에 있을 때의 읽기, Branches…가 연 팝업의 진행 중 항목, 쓰기가 가는 저장소를,
   `vcs-widget-start.test.mjs`는 앱을 켤 때 VCS widget이 다시 그리기를 청하는지를, `console-view.test.mjs`는
   Git console의 모두 지우기와 `console-end`를 받는 콘솔을, `push-shown.test.mjs`는 Push dialog가 계획의 URL
-  자격 증명을 가려 그리는지와 실패한 Push의 답·이벤트·띠가 가린 글을 한 번씩만 읽어 만드는지를, `remotes-shown.test.mjs`는 Git Remotes가 원격의 URL 자격 증명을 가려 그리는지를).
+  자격 증명을 가려 그리는지와 실패한 Push의 답·이벤트·띠가 가린 글을 한 번씩만 읽어 만드는지를, `remotes-shown.test.mjs`는 Git Remotes가 원격의 URL 자격 증명을 가려 그리는지를, `closed-dialogs.test.mjs`는 VCS popup·Merge Revisions·Create Patch·Apply Patch가 닫힌 뒤와 닫힌 뒤 답한 읽기에서 읽은 큰 값을 쥐지 않고 그리는지를).
 
 ### 사본과 상태
 
@@ -1847,7 +1847,12 @@ Herdr는 mod를 QuickJS로 돌린다. JIT가 없고, 한 호출이 너무 오래
   뒤에도 남는다. 그래서 닫히는 사본은 화면과 그 부품이 쥔 데이터를 같은 꼴의 빈 값으로 바꾼다
   (`main.js`의 `close`). 꼴을 남기는 것은 닫힌 직후 잠깐 더 도는 일이 기대한 꼴을 찾게 하려는 것이다.
   큰 저장소의 Log 탭 하나를 닫으면 그 탭이 쓰던 11 MB 가운데 7 MB쯤이 돌아오고, 화면의 껍데기와
-  클로저가 붙잡은 것은 남는다. 테스트가 도는 bun과 node의 엔진은 순환을 거두므로 이 두 규칙은
+  클로저가 붙잡은 것은 남는다. `letGo`는 평범한 객체를 한 단계만 비우고 클래스의 객체는 그대로 두므로, 그보다
+  깊이 큰 값을 쥐는 화면은 자기 `close`에서 놓고 닫힌 뒤 답한 읽기를 버린다: VCS popup의 `made.heads`(큰
+  저장소의 태그로 닫을 때마다 1.6 MB), Merge Revisions의 `file.state`(20,000줄 파일이면 3.7 MB), 두 패치 창의
+  `CheckedFiles`(9,000파일이면 3.7 MB). 사본의 `props`도 닫을 때 놓는다(`main.js`). 모듈의 아이콘 기억
+  (`icon-theme.js`)은 모듈이 사는 동안 남으므로 경로와 폴더 이름을 `ICON_MEMO_MAX`(2,048)개까지 쥐고 가장
+  오래 찾지 않은 것부터 버린다. 테스트가 도는 bun과 node의 엔진은 순환을 거두므로 이 두 규칙은
   테스트로 지킬 수 없고 QuickJS에서 잰다.
 - **호스트 작업 한도.** Herdr는 끝나지 않은 호스트 작업을 runtime 하나(모든 mod 공용)에 1,024개까지 받고,
   넘으면 `cx.sleep`, `cx.timer.after`, `exec`, `cx.spawn`이 곧바로 던진다([플랫폼](herdr-mod-platform.md)).

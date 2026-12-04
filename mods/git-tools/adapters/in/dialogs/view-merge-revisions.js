@@ -114,7 +114,7 @@ export default class MergeRevisionsView {
   // Reads the operation, the branch and the file's three versions; the chunks and the
   // picture are made here, once, not while drawing.
   load(cx) {
-    if (!this.root || !this.path) return;
+    if (!this.root || !this.path || this.closed) return;
     const turn = ++this.turn, path = this.path;
     this.file = null;
     cx.spawn(async (cx) => {
@@ -313,7 +313,15 @@ export default class MergeRevisionsView {
     });
   }
 
-  close() { if (this.editor) { this.editor.release(); this.editor = null; } }
+  // The three versions and their chunks (file.state) are megabytes for a big file, one level
+  // deeper than letGo empties (let-go.js), and a closed dialog's husk stays for good: they go
+  // here. A read still running finds another turn and keeps nothing, and none starts (load).
+  close() {
+    if (this.editor) { this.editor.release(); this.editor = null; }
+    this.closed = true;
+    this.turn++;
+    this.file = null;
+  }
 
   // ---- drawing
 

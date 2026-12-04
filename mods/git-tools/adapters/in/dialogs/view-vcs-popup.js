@@ -238,6 +238,7 @@ export default class VcsPopup {
   }
 
   reload(cx) {
+    if (this.closed) return;
     const repo = this.repo;
     if (!repo) { this.read = true; return; }
     this.loading = true;
@@ -246,6 +247,8 @@ export default class VcsPopup {
       const [heads, op, prefs] = top.ok
         ? await Promise.all([readHeads(repo.git, top.root), readOperation(repo.git, top.root), readFavorites(repo.git, top.root)])
         : [{ ok: false, err: top.err }, null, null];
+      // Closed meanwhile: what the read brought is not kept (close).
+      if (this.closed) return;
       // The list may be showing already: the keyboard and an open branch menu stay on their rows.
       const shown = this.rows(), on = shown.row(this.at), menuOn = this.sub ? shown.row(this.sub.row) : null;
       this.loading = false;
@@ -282,7 +285,15 @@ export default class VcsPopup {
     closeOverlay(this.overlay);
   }
 
-  close() { if (!this.answered) answerMenu(this.bus, this.key, null); }
+  // A closed popup's husk stays for good, and letGo empties only one level of it (let-go.js),
+  // which leaves the branches in made.heads: a big repository's tags are megabytes, and the
+  // popup opens and closes often. They go here, and a read still running keeps nothing (reload).
+  close() {
+    if (!this.answered) answerMenu(this.bus, this.key, null);
+    this.closed = true;
+    this.heads = null;
+    this.made = null;
+  }
 
   activate(r, cx, i = this.at) {
     if (!r) return;

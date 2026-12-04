@@ -24,10 +24,15 @@ const execWith = (path) => (cmd, args = [], { cwd } = {}) => new Promise((resolv
     resolve({ code: err ? err.code : 0, stdout, stderr });
   });
 });
-// Herdr's readTextFile: the text, or null when there is no file.
-const readTextFile = async (path) => {
+// Herdr's readTextFile: the text, or null when there is no file. From another machine (`on`)
+// it is null for any file it can't read there too: Herdr reads it with `test -f` and `head`,
+// and any exit but 0 is null.
+const readTextFile = async (path, { on = null } = {}) => {
   try { return readFileSync(path, "utf8"); }
-  catch (error) { if (error.code === "ENOENT") return null; throw new Error(`\`herdr.readTextFile\`: ${error.message}`); }
+  catch (error) {
+    if (error.code === "ENOENT" || on) return null;
+    throw new Error(`\`herdr.readTextFile\`: ${error.message}`);
+  }
 };
 // Herdr's writeTextFile: writes only over `expected` (null: no file), replacing the file with a
 // new one, and refuses in Rust's words.
@@ -77,6 +82,20 @@ if (!root) {
   assert.equal(readFileSync(p, "utf8"), "old\n");
 }
 
+// This computer, a file that can't be written: writeTextFile would replace it with a new
+// writable-looking copy of its own permissions, so the save stops first and the file stays
+// the same file.
+if (!root) {
+  const p = file("ro.txt", "old\n");
+  chmodSync(p, 0o444);
+  const inode = statSync(p).ino;
+  const r = await writeFile(host, p, "new\n", "old\n");
+  chmodSync(p, 0o644);
+  assert.deepEqual(r, { saved: false, failure: { reason: "permission", detail: "" } });
+  assert.equal(readFileSync(p, "utf8"), "old\n");
+  assert.equal(statSync(p).ino, inode, "not replaced");
+}
+
 // Another machine: read there and compared, then handed to hc on stdin through a copy that is
 // gone afterwards, in a folder only the user can read.
 {
@@ -110,6 +129,38 @@ if (!root) {
   assert.equal(readFileSync(p, "utf8"), "old\n");
 }
 
+// Another machine, a file there that exists but can't be read: Herdr's read gives null as for
+// no file, so neither a save that makes the file again nor a plain save may take it for gone.
+if (!root) {
+  rmSync(log, { force: true });
+  const p = file("wo.txt", "theirs\n");
+  chmodSync(p, 0o200);
+  const again = await writeFile(host, p, "mine\n", null, { on: "box" });
+  const plain = await writeFile(host, p, "mine\n", "old\n", { on: "box" });
+  chmodSync(p, 0o644);
+  assert.deepEqual(again, { saved: false, failure: { reason: "unreadable", detail: "" } });
+  assert.deepEqual(plain, { saved: false, failure: { reason: "unreadable", detail: "" } });
+  assert.deepEqual(hcCalls(), []);
+  assert.equal(readFileSync(p, "utf8"), "theirs\n");
+}
+
+// Another machine, no file there and none expected: the save makes it.
+{
+  rmSync(log, { force: true });
+  const p = file("new.txt", null);
+  assert.deepEqual(await writeFile(host, p, "made\n", null, { on: "box" }), { saved: true });
+  assert.equal(readFileSync(p, "utf8"), "made\n");
+}
+
+// Another machine, the copy goes with the write itself: a File tab closed while hc runs never
+// runs the code after its await, so the shell that runs hc removes the copy.
+{
+  const unsweeping = { ...host, exec: (cmd, args, options) => (cmd === "rm" ? Promise.resolve({ code: 0, stdout: "", stderr: "" }) : host.exec(cmd, args, options)) };
+  const p = file("k.txt", "old\n");
+  assert.deepEqual(await writeFile(unsweeping, p, "new\n", "old\n", { on: "box" }), { saved: true });
+  assert.deepEqual(copies(), []);
+}
+
 // Another machine, hc refuses: its own words, and the copy is still removed.
 {
   const p = file("h.txt", "old\n");
@@ -136,6 +187,7 @@ if (!root) {
   assert.equal(refusalOf("Read-only file system (os error 30)"), "permission");
   assert.equal(refusalOf("Operation not permitted (os error 1)"), "permission");
   assert.equal(refusalOf("/w/a.txt: Permission denied"), "permission");
+  assert.equal(refusalOf("Access is denied. (os error 5)"), "permission", "Windows");
   assert.equal(refusalOf("`herdr.exec`: cannot start sh: program not found"), "machine");
   assert.equal(refusalOf("the machine is unreachable"), "unreachable");
   assert.equal(refusalOf("disk full (os error 28)"), "other");

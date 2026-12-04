@@ -8,7 +8,7 @@
 //     when gone; nothing written) or { saved: false, failure: { reason, detail } }. Never
 //     rejects.
 //   refusalOf(message) → why a write wrote nothing: "large", "permission", "machine",
-//     "unreachable" or "other".
+//     "unreachable" or "other". A save also fails as "unreadable": a file there it can't read.
 //   saveLock(host, { on, platform }) → Promise of null, or why files there can't be saved:
 //     "window" (this window is Windows: no `sh` here to hand a remote save to hc) or
 //     "machine" (that machine has no `sh`: a Windows host).
@@ -18,6 +18,12 @@
 // written by `hc file write --on`, which takes the text on stdin (exec has none, and an
 // argument that long is refused). A change there in the moment between the read and the
 // write is not seen.
+//
+// Both writes put a new file in the old one's place (Herdr writes a temporary file beside it
+// and renames it over; hc likewise) and neither looks at the file's own permission: a file
+// that can't be written is replaced all the same. So a save asks first (STATE), on this
+// computer as there. Where no `sh` runs it can't ask, and a Windows rename over a read-only
+// file is refused anyway.
 import { APP_FOLDER } from "./mod-name.js";
 
 // The folder, in git-tools' own folder of the app home (app-files.js), of the copies a
@@ -28,21 +34,23 @@ export const SAVES = `${APP_FOLDER}/remote-saves`;
 
 // Run here as `sh -c SAVES_FOLDER sh <folder>`.
 const SAVES_FOLDER = 'umask 077; mkdir -p "$1" && chmod 700 "$1" && find "$1" -type f -mmin +10 -delete';
-// Run there as `sh -c NOT_WRITABLE sh <path>`: exits 0 when the file is there and can't be
-// written. hc file write would replace it anyway (it writes a new file in its place).
-const NOT_WRITABLE = 'test -e "$1" && ! test -w "$1"';
+// Run where the file is as `sh -c STATE sh <path>`: exits 10 when nothing is there (a link to
+// nothing is something), 11 when it can't be read, 12 when it can't be written, else 0.
+const STATE = 'if [ -e "$1" ] || [ -L "$1" ]; then [ -r "$1" ] || exit 11; [ -w "$1" ] || exit 12; exit 0; fi; exit 10';
+const STATES = { 0: "ok", 10: "absent", 11: "unreadable", 12: "locked" };
 // Run here as `sh -c REMOTE_WRITE sh <machine> <path> <copy>`. hc may not be on the PATH
-// Herdr's exec gets; its installer puts it in ~/.local/bin.
-const REMOTE_WRITE = 'hc=$(command -v hc) || hc="$HOME/.local/bin/hc"; exec "$hc" file write --on "$1" "$2" < "$3"';
+// Herdr's exec gets; its installer puts it in ~/.local/bin. The copy goes in the same shell:
+// a File tab closed while hc runs never runs what follows its await.
+const REMOTE_WRITE = 'hc=$(command -v hc) || hc="$HOME/.local/bin/hc"; "$hc" file write --on "$1" "$2" < "$3"; s=$?; rm -f "$3"; exit $s';
 
 // refusalOf(message) → why a write wrote nothing, from Herdr's or hc's words: "large" (over
 // writeTextFile's 1 MiB), "permission" (the file or its folder can't be written: Rust's
-// io error numbers 1, 13, 30 or their words), "machine" (no `sh` to run on that machine: a
-// Windows host), "unreachable", or "other".
+// io error numbers 1, 13, 30, Windows' 5, or their words), "machine" (no `sh` to run on that
+// machine: a Windows host), "unreachable", or "other".
 export function refusalOf(message) {
   const m = String(message ?? "");
   if (/exceeds 1 MiB/.test(m)) return "large";
-  if (/\(os error (?:1|13|30)\)|permission denied|operation not permitted|read-only file system/i.test(m)) return "permission";
+  if (/\(os error (?:1|5|13|30)\)|permission denied|operation not permitted|read-only file system|access is denied/i.test(m)) return "permission";
   if (/cannot start sh\b/.test(m)) return "machine";
   if (/unreachable/i.test(m)) return "unreachable";
   return "other";
@@ -52,6 +60,21 @@ export function refusalOf(message) {
 const words = (error) => String(error?.message ?? error ?? "").replace(/^`herdr\.[\w.]+`: /, "");
 
 const failure = (detail) => ({ saved: false, failure: { reason: refusalOf(detail), detail } });
+const refused = (reason) => ({ saved: false, failure: { reason, detail: "" } });
+
+// stateOf(host, path, on) → Promise of "ok", "absent", "unreadable", "locked", or null when
+// it can't be told (no `sh` there, or an answer STATE doesn't give); throws when the
+// machine can't be reached.
+async function stateOf(host, path, on) {
+  let r;
+  try {
+    r = await host.exec("sh", ["-c", STATE, "sh", path], { on });
+  } catch (error) {
+    if (refusalOf(words(error)) === "machine") return null;
+    throw error;
+  }
+  return STATES[r.code] ?? null;
+}
 
 // What a failed exec said: hc's JSON error ({ error: { message } }) when it gave one, else
 // the shell's words.
@@ -74,36 +97,40 @@ export async function writeFile(host, path, text, expected, { on = null } = {}) 
 // and a file gone counts as changed: so after any refusal the file is read again, and only
 // a disk that still holds `expected` makes it a failure of the write itself.
 async function writeHere(host, path, text, expected) {
-  let refused;
+  try {
+    if (await stateOf(host, path, null) === "locked") return refused("permission");
+  } catch {
+    // No answer: writeTextFile still compares, and says what it can't do.
+  }
+  let said;
   try {
     await host.writeTextFile(path, text, expected);
     return { saved: true };
   } catch (error) {
-    refused = words(error);
+    said = words(error);
   }
   let disk;
   try {
     disk = await host.readTextFile(path);
   } catch {
-    return failure(refused);
+    return failure(said);
   }
-  return disk === expected ? failure(refused) : { saved: false, disk };
+  return disk === expected ? failure(said) : { saved: false, disk };
 }
 
+// Herdr's read from another machine is null for a file it can't read there as for no file:
+// only STATE tells them apart, so a null is taken for gone only when nothing is there.
 async function writeThere(host, path, text, expected, on) {
-  let disk;
+  let disk, state;
   try {
     disk = await host.readTextFile(path, { on });
+    state = await stateOf(host, path, on);
   } catch (error) {
     return failure(words(error));
   }
+  if (disk === null && state !== "absent") return refused(state === "locked" ? "permission" : "unreadable");
   if (disk !== expected) return { saved: false, disk };
-  try {
-    const locked = await host.exec("sh", ["-c", NOT_WRITABLE, "sh", path], { on });
-    if (locked.code === 0) return { saved: false, failure: { reason: "permission", detail: "" } };
-  } catch (error) {
-    return failure(words(error));
-  }
+  if (state === "locked") return refused("permission");
   const folder = `${host.appHome()}/${SAVES}`;
   const copy = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2)}.txt`;
   let made = false;

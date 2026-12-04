@@ -102,7 +102,11 @@ function made() {
     letGo(panel);
     // A WeakRef's target stays for the rest of the job that made or read it: wait a turn first.
     for (let i = 0; i < 3; i++) { await new Promise((r) => setTimeout(r, 0)); gc(); }
-    console.log(JSON.stringify({ bun: typeof Bun !== "undefined", freed: kept.map((ref) => ref.deref() === undefined) }));`;
+    const freed = kept.map((ref) => ref.deref() === undefined);
+    // The closed panel is used after the collection, so it outlives it as a closed screen
+    // does (only its lists may go): a panel collected with them would free them all.
+    assert.deepEqual(panel.including.included(panel), []);
+    console.log(JSON.stringify({ bun: typeof Bun !== "undefined", freed }));`;
   const node = process.versions.bun ? "node" : process.execPath;
   const r = spawnSync(node, ["--expose-gc", "--input-type=module", "-e", child], { encoding: "utf8" });
   if (r.error?.code === "ENOENT") console.log("skip: whether a closed panel's lists are freed needs node on the PATH");

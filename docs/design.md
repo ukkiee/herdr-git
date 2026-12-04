@@ -519,7 +519,11 @@ mods/git-tools/
   타이머에서 받는다. 8개보다 많이 놓친 사본은 모두 다시 읽으라는 사건을 받는다.
 - **창의 쓰기**: 창은 git 쓰기를 직접 하지 않는다. 창을 연 패널 사본(`props.owner`)에 요청하고,
   그 패널이 잠금을 잡고 실행한다. 창은 쓰는 중에도 Esc로 닫히고(창 자체에서는 Herdr의 Esc를 받지
-  않는다, 5절 "Esc는 Herdr의 동작이다"), 닫힌 사본의 다음 `await` 뒤는 실행되지 않는다. 패널이 실행하면 창이 닫혀도 쓰기, 다시 읽기, 실패 표시가
+  않는다, 5절 "Esc는 Herdr의 동작이다"), 닫힌 사본의 다음 `await` 뒤는 실행되지 않는다. 닫히는 사본이
+  기다리던 답(메뉴의 고른 것, 패널에 한 요청의 답)은 그 사본의 `close`에서 null로 끝난다(`bus.js`
+  `stop`): 기다림이 남으면 기다리던 작업과 그 지역값이 남고, 메뉴가 열렸다는 표시가 남아 모든 사본이
+  툴팁을 달지 않는다. 요청이 그렇게 끝나면 창의 `done`은 불리지 않는다(`ui.js` `askOwner`: 닫힌
+  화면에 실패를 띄우거나 다시 읽지 않는다). 다른 사본의 기다림은 그대로다. 패널이 실행하면 창이 닫혀도 쓰기, 다시 읽기, 실패 표시가
   끝까지 간다. 3초 남짓 안에 패널이 요청을 받았다고 답하지 않으면 창은 요청을 버리고 아무것도
   시작하지 않았다고 알린다. Push, Rollback, Restore, New Branch, Delete Branch, Deleted Branches는
   각 패널의 `serve`가, 그 밖의 요청(충돌 수락·저장·되돌리기, stash, reset, 3-way Restore, Smart,
@@ -2105,7 +2109,7 @@ Herdr는 mod를 QuickJS로 돌린다. JIT가 없고, 한 호출이 너무 오래
 `docs.test.mjs`·`test-env.test.mjs`)를 이 스크립트를 돌린 런타임으로 하나씩 돌려 모두 exit 0이고, `herdr-app check
 mods/git-tools`가 통과한다(그 명령이 없으면 skip으로 적는다). `bun run check`는 그 앞에 린트
 (`bun run lint`)를 돌린다. 테스트는 node 내장 모듈(`node:assert/strict` 등)만 쓰므로 bun과 node 어느
-쪽으로도 돈다. `log-wait.test.mjs`, `console-view.test.mjs`, `push-shown.test.mjs`, `remotes-shown.test.mjs`만 bun의 모듈 플러그인을 써서 node에서는 `skip: …`을 찍고 건너뛴다. CI는 린트와 전체 검사를 bun으로 돌린 뒤, 설치 쪽 테스트(`layout.test.mjs`,
+쪽으로도 돈다. `log-wait.test.mjs`, `console-view.test.mjs`, `push-shown.test.mjs`, `remotes-shown.test.mjs`, `ui-menus.test.mjs`만 bun의 모듈 플러그인을 써서 node에서는 `skip: …`을 찍고 건너뛴다. CI는 린트와 전체 검사를 bun으로 돌린 뒤, 설치 쪽 테스트(`layout.test.mjs`,
 `install.test.mjs`)를 node로 한 번 더 돌린다. 사용자는 bun 없이 node로 설치하기 때문이다.
 
 **느린 엔진의 예산:** `icon-theme.test.mjs`가 테스트를 돌린 런타임과 상관없이 JIT를 끈 node
@@ -2189,8 +2193,7 @@ mods/git-tools`가 통과한다(그 명령이 없으면 skip으로 적는다). `
   않는다.
 
 - 다시 불러오기와 닫힌 화면의 껍데기는 힙을 돌려주지 않는다(5절). 다시 불러올 때는 옛 사본의 `close`가
-  불리지 않아 비울 기회가 없다. 메뉴나 창의 답을 기다리던 사본이 닫히면 그 기다림이 붙잡은 것도 남는다
-  (`bus.js`의 `stop`은 자기 기다림을 끝내지 않는다). 그래서 오래 켜 둔 앱은 설치를 거듭하거나 큰
+  불리지 않아 비울 기회가 없다. 그래서 오래 켜 둔 앱은 설치를 거듭하거나 큰
   저장소의 탭을 여닫을수록 힙이 줄고, 풀려면 앱을 다시 시작해야 한다.
 
 - Restore는 그사이 다른 내용을 스테이징한 경로와 충돌 중이던 경로의 스테이징을 되살리지 않는다

@@ -448,6 +448,9 @@ export function askOwner(screen, action, args, who, cx, done) {
   } catch (error) { lost(); throw error; }
   spawnOrUndo(cx, lost, async (cx) => {
     const r = await reply;
+    // The dialog's copy closed while it waited (bus stop settles the wait null): its
+    // done would show a failure on a closed screen and some start a read (Push, Rollback).
+    if (screen.bus.stopped?.() === true) return;
     if (r?.unknown) done({ ok: false, err: gone }, cx);
     else done(r ?? (gaveUp ? { ok: false, err: notTaken, unheard: true } : { ok: false, err: tr("ui.lostShownThere", { who: panel }) }), cx);
     cx.notify();

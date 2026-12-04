@@ -289,8 +289,11 @@ export default class LogView {
 
   firstLook(cx) {
     if (!this.shown() || this.readBlocked()) return;
+    // Under a peek it looks again once the peek is over, with these checks (afterPeek).
+    const unread = !this.read || (this.repo && (!this.list.read || !this.branches.read));
+    if (!unread || this.peek.hold(cx, "look")) return;
     if (!this.read) this.refresh(cx);
-    else if (this.repo && (!this.list.read || !this.branches.read) && !this.peek.hold(cx, "refresh")) this.reload(cx);
+    else this.reload(cx);
   }
 
   // A read that ends the loading skeleton (the repository, the Branch tree, the Commit
@@ -818,19 +821,21 @@ export default class LogView {
     this.watcher = null;
   }
 
-  // Under a peek no read starts: the search for the repository (refresh, also for a first
-  // look's list read), the poll and the toolbar VCS widget's read (view-vcs-widget.js asks
+  // Under a peek no read starts: the search for the repository (refresh), the first look
+  // (firstLook), the poll and the toolbar VCS widget's read (view-vcs-widget.js asks
   // holdRead) each say so, and afterPeek makes what they asked once the peek is over. A
   // read already under way goes on, what its answer leads to (the list read after a poll)
   // included.
   holdRead(cx) { return this.peek.hold(cx, "widget"); }
 
-  // What was asked under the peek (later.js peekHold): a search reads the rest after it, and
-  // a poll reads the widget too.
+  // What was asked under the peek (later.js peekHold). A search reads the list after it, so
+  // it stands for a first look and a poll, but not for the widget's read a poll makes.
   afterPeek(cx, asks) {
-    if (asks.has("refresh")) this.refresh(cx);
-    else if (asks.has("poll")) { this.poll(cx); return; }
-    if (asks.has("widget")) each(() => this.widget.refresh(cx));
+    const search = asks.has("refresh");
+    if (search) this.refresh(cx);
+    else if (asks.has("look")) this.firstLook(cx);
+    if (!search && asks.has("poll")) { this.poll(cx); return; }
+    if (asks.has("widget") || (asks.has("poll") && this.drawsWidget() && this.shown())) each(() => this.widget.refresh(cx));
   }
 
   // Whether a poll now would read anything (poll, below): the widget it draws, a move whose

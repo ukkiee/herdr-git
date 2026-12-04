@@ -75,20 +75,20 @@ export const PEEK_LOOK = 1000;
 //                          put off, `ask` (if given) kept with it, and one timer looks every
 //                          PEEK_LOOK ms; once the peek is over it calls resume(cx, asks) once,
 //                          `asks` the Set of what was kept. Once the peek is over and before
-//                          that timer rings, the next hold calls it at once, its own ask
-//                          kept too, and is true as well: the read asked for then goes with
-//                          the reads put off, not beside them. False with no peek open and
-//                          nothing put off: read now
+//                          that, a hold is true too, its ask kept with the rest, and resume
+//                          runs from a 0 ms timer: the reads one event asks for (a widget's and
+//                          its panel's) go with the reads put off, once, not beside them. False
+//                          with no peek open and nothing put off: read now
 // }
 // resume's own reads find nothing put off, so their holds are false. A timer the host
-// refuses keeps the reads put off: the next hold under the peek sets one again, and the
-// first one after the peek makes them.
+// refuses keeps the reads put off: the next hold under the peek sets one again, and after
+// the peek one whose 0 ms timer is refused calls resume at once.
 export function peekHold(peeking, resume) {
-  let asks = null, timer = null;
-  const stop = () => { timer?.cancel(); timer = null; };
+  let asks = null, look = null, soon = false;
   const take = (cx) => {
+    if (!asks) return;
     const put = asks;
-    asks = null; stop();
+    asks = null; soon = false; look?.cancel(); look = null;
     each(() => resume(cx, put));
   };
   return {
@@ -97,10 +97,15 @@ export function peekHold(peeking, resume) {
       if (!open && !asks) return false;
       if (!asks) asks = new Set();
       if (ask) asks.add(ask);
-      if (!open) { take(cx); return true; }
-      if (timer) return true;
-      try { timer = cx.timer.every(PEEK_LOOK, (cx) => { if (!peeking()) take(cx); }); }
-      catch { timer = null; }
+      if (!open) {
+        if (soon) return true;
+        try { cx.timer.after(0, (cx) => take(cx)); soon = true; }
+        catch { take(cx); }
+        return true;
+      }
+      if (look) return true;
+      try { look = cx.timer.every(PEEK_LOOK, (cx) => { if (!peeking()) take(cx); }); }
+      catch { look = null; }
       return true;
     },
   };

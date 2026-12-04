@@ -46,8 +46,8 @@ export function whereFocused({ space, focused, panes = [], tabs = {} } = {}) {
 // Herdr's peek (terminal.peek, for a sub-agent clicked in the sidebar or a terminal address
 // Cmd-clicked), a dialog over most of the window that gives its terminal the keyboard
 // (docs/herdr-mod-platform.md). focused() names that terminal with no pane, as it names a
-// layout terminal block someone clicked into, so a terminal a shown block of the layout
-// holds is no peek: the panels follow that block (whereFocused). A terminal in a window
+// layout terminal block someone clicked into, so a terminal a block of the layout holds is
+// no peek: the panels follow that block (whereFocused). A terminal in a window
 // another mod opened with a layout is named the same way, and counts as a peek too: Herdr
 // gives a mod no list of its overlays to tell them apart.
 //   focused: Herdr's focused(). layout: Herdr's layout, a function, called only when no
@@ -55,21 +55,20 @@ export function whereFocused({ space, focused, panes = [], tabs = {} } = {}) {
 export function peekOpen({ focused, layout = () => null } = {}) {
   const f = focused ?? null;
   if (!f || f.pane !== null || !str(f.terminal)) return false;
-  return !shownTerminals(layout()).has(f.terminal);
+  return !layoutTerminals(layout()).has(f.terminal);
 }
 
-// The terminals the shown blocks of a layout tree hold (content.terminal), the floating ones
-// included, as Herdr picks them: a hidden node shows nothing, a stack only its active child
-// (else its first child not hidden), a row or a column all of its children.
-function shownTerminals(tree) {
+// The terminals the blocks of a layout tree hold (content.terminal), hidden ones and every
+// stack child included: layout() leaves the layout's options out (docs/herdr-mod-platform.md),
+// and one may show a block the tree has hidden, so a block that could be shown counts.
+// Floating blocks don't: Herdr names a floating terminal holding the keyboard by its pane.
+function layoutTerminals(tree) {
   const out = new Set();
   const walk = (node) => {
-    if (!node || typeof node !== "object" || node.hidden === true) return;
-    const kids = Array.isArray(node.children) ? node.children.filter((c) => c && c.hidden !== true) : [];
-    if (node.type === "stack") walk(kids.find((c) => c.id === node.active) ?? kids[0]);
-    else if (node.type === "row" || node.type === "column") kids.forEach(walk);
-    else { const t = str(node.content?.terminal); if (t) out.add(t); }
-    if (Array.isArray(node.floating)) node.floating.forEach(walk);
+    if (!node || typeof node !== "object") return;
+    const t = str(node.content?.terminal);
+    if (t) out.add(t);
+    if (Array.isArray(node.children)) node.children.forEach(walk);
   };
   walk(tree);
   return out;

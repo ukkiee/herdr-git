@@ -848,6 +848,7 @@ for (const [name, kept] of [["main", 4], ["feature/a-branch-name-much-wider-than
   }
   const looks = () => everies.filter(([ms]) => ms === 1000);
   const fresh = () => { afters = []; everies = []; spawned = 0; };
+  const soon = () => { const due = afters.filter(([ms]) => ms === 0); afters = afters.filter(([ms]) => ms !== 0); for (const [, fn] of due) fn(spy); };
   // The Commit panel's read put off, the peek closed, and a "changed" on another worktree
   // before the look: the Stash tab's read of its list alone makes the panel's refresh, which
   // reads the list too. Its list read asked apart under a peek (one that waited for another
@@ -860,8 +861,47 @@ for (const [name, kept] of [["main", 4], ["feature/a-branch-name-much-wider-than
     assert.deepEqual([spawned, looks().length], [0, 1], "the Stash tab's own read waits too");
     FOCUSED = null;
     c.event({ type: "changed", root: "/b-worktree" }, spy);
-    assert.equal(c.reads.busy(), true, "the panel's refresh runs, not the list alone");
+    assert.equal(spawned, 0, "not the list alone");
+    soon();
+    assert.equal(c.reads.busy(), true, "the panel's refresh runs");
     assert.deepEqual([spawned, looks().length], [1, 0]);
+  }
+  // A Log panel drawing the toolbar widget, its poll put off: a "changed" on its repository
+  // after the peek, before the look, reaches the widget and the panel, and makes one poll,
+  // the widget's read with it. A Refresh pressed then makes the search, and the widget's read
+  // the poll would have made.
+  {
+    const log = panel({ view: "log" }); found(log, "/b"); log.stay = dwell();
+    const widgetReads = () => log.widget.reads.busy();
+    assert.equal(log.drawsWidget(), true);
+    FOCUSED = PEEK; fresh();
+    log.poll(spy);
+    FOCUSED = null;
+    log.event({ type: "changed", root: "/b" }, spy);
+    assert.equal(spawned, 0);
+    soon();
+    assert.deepEqual([log.polls.busy(), Boolean(log.again), Boolean(log.widget.again), widgetReads()], [true, false, false, true], "one poll and the widget's read");
+    const log2 = panel({ view: "log" }); found(log2, "/b"); log2.stay = dwell();
+    FOCUSED = PEEK; fresh();
+    log2.poll(spy);
+    FOCUSED = null;
+    log2.refresh(spy, true);
+    soon();
+    assert.deepEqual([log2.finding.busy(), log2.polls.busy(), log2.widget.reads.busy()], [true, false, true], "the search and the widget's read");
+  }
+  // A first look under the peek looks again once it closes, with its own checks: behind the
+  // Git console by then, it reads nothing.
+  {
+    const log = panel({ view: "log" }); found(log, "/b"); log.stay = dwell(); log.list.read = false;
+    FOCUSED = PEEK; fresh();
+    log.firstLook(spy);
+    assert.deepEqual([spawned, looks().length], [0, 1]);
+    const shown = log.shown;
+    log.shown = () => false;
+    FOCUSED = null;
+    looks()[0][1](spy);
+    assert.deepEqual([spawned, looks().length], [0, 0], "hidden by then: no read");
+    log.shown = shown;
   }
   // A Log panel still looking for its repository: a "changed" (a write anywhere) under the
   // peek starts no search; the look makes it once the peek is over.

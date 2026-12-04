@@ -81,13 +81,19 @@ const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).sli
 //
 //   id                   this copy's id: a dialog's opener passes it as the dialog's owner
 //   next()               Promise: the next event for this copy, null once stopped
-//   stop(unanswered?)    this copy goes: a waiting next() gets null, and with a value,
-//                        each request it took and hasn't answered is answered with it
+//   stop(unanswered?)    this copy goes: a waiting next() gets null, and so does every
+//                        wait(key) and request reply of this copy (one asked after it too,
+//                        and that request is never posted: a stopped copy asks nothing);
+//                        with a value, each request it took and hasn't answered is
+//                        answered with it
+//   stopped()            whether stop() has run: what a wait gets then is not an answer
 //   pump(cx)             from this copy's render: new events are taken in this copy's
 //                        timer, so what they start is this copy's work
 //   wait(key)            Promise: the answer to the menu this copy opened under `key`;
-//                        it settles only in this copy's pump, never in another copy's;
-//                        null when the menu closed or its answer was pushed out unseen
+//                        it settles only in this copy (its pump, or its stop), never in
+//                        another copy's;
+//                        null when the menu closed, its answer was pushed out unseen, or
+//                        this copy stopped
 //   answer(key, value)   from a menu's copy, or the copy that ran a request: posts the
 //                        answer; the first call per key counts. Fine after the asking
 //                        copy is gone: nobody takes it then.
@@ -118,9 +124,11 @@ export function makeCopy(io, { id = newId(), now = Date.now, changes = null } = 
     if (wake) { const w = wake; wake = null; w(e); }
     else queue.push(e);
   };
+  // Stopped, nothing would settle the wait (pump no longer delivers): it ends at once.
   // restarted: the numbers already started over since this copy last looked, so `after`
   // counts in the new numbering.
   const awaitAnswer = (key) => new Promise((resolve) => {
+    if (stopped) { resolve(null); return; }
     const value = io.read();
     menus.set(key, { resolve, after: latest(value), restarted: restarted(value, seen, from) });
   });
@@ -182,6 +190,10 @@ export function makeCopy(io, { id = newId(), now = Date.now, changes = null } = 
     stop: (unanswered) => {
       stopped = true;
       if (wake) { const w = wake; wake = null; w(null); }
+      // Left open, a wait would hold whatever awaits it (the async frame and what it holds)
+      // as long as the copy's objects live, and openMenu's mark that turns tooltips off in
+      // every copy (ui.js) with it. Only this copy's waits: `menus` is its own.
+      for (const key of menus.keys()) settle(key, null);
       if (unanswered === undefined) return;
       for (const key of taken) answer(key, unanswered);
     },
@@ -195,12 +207,13 @@ export function makeCopy(io, { id = newId(), now = Date.now, changes = null } = 
         scheduled = true;
       } catch { /* not scheduled */ }
     },
+    stopped: () => stopped,
     wait: (key) => awaitAnswer(key),
     answer: (key, value) => answer(key, value),
     request: (to, action, args, within) => {
       const key = `req-${id}-${++asked}`;
       const reply = awaitAnswer(key);
-      post(io, { type: REQUEST, to, key, until: now() + within, action, args: args ?? null });
+      if (!stopped) post(io, { type: REQUEST, to, key, until: now() + within, action, args: args ?? null });
       return { key, reply };
     },
     acked: (key) => acks.has(key) || kept(io.read()).some((e) => e.type === ACK && e.key === key),

@@ -1,9 +1,12 @@
 // Files panel: the focused pane's folder as a tree that opens folder by folder, with the
-// Icon theme's icons, git marks (the name in its status color, a letter on the right, a
-// dot beside a folder with changed files below it, ignored ones dim) and a read-only
-// preview of the file pressed. Kept fresh by a folder watch (this computer) and a 10 s
-// timer (everywhere), like the Commit panel; the timer keeps reading while the panel is
-// hidden. Each space and folder keeps its open folders and its previewed file.
+// Icon theme's icons and git marks (the name in its status color, a letter on the right, a
+// dot beside a folder with changed files below it, ignored ones dim). Kept fresh by a folder
+// watch (this computer) and a 10 s timer (everywhere), like the Commit panel; the timer
+// keeps reading while the panel is hidden. Each space and folder keeps its open folders.
+//
+// A file pressed opens in a File popup over the window (view-file-popup.js); with cmd held,
+// in a File tab's pane right of the focused pane, to edit (view-file.js), where the popup's
+// Keep Beside puts it. The tree stays as it is.
 //
 // props: { view: "files" }: the `files` block of the git-tools layout.
 //
@@ -18,29 +21,30 @@
 // starts, again in another folder, and on a refresh while searching at most once per
 // 10 s: outside a repository it is a walk of up to 20,000 files.
 //
-// Keys: ↑ ↓ ← → Enter on the tree (moveKey), ↑ ↓ Enter on the results, Esc closes the
-// preview or ends the search. A right-click opens the row menu (Show Diff for a file with
-// a git mark, Copy Path, Copy Relative Path, Reveal in Finder); the preview's header has
-// Show Diff too.
+// Keys: ↑ ↓ ← → Enter on the tree (moveKey), ↑ ↓ Enter on the results, Esc ends the
+// search. Enter on a file opens it as a press does. A right-click opens the row menu
+// (files-tree.js rowMenu: Open Beside, Open in New Tab, Show Diff for a file with a git
+// mark, Copy Path, Copy Relative Path, Reveal in Finder).
 
 import { div, svg } from "gpui-kit";
-import { h_flex, v_flex, Editor, EditorState, InputState, Input } from "gpui-base";
-import { exec, theme, settings, readTextFile, window as hostWindow } from "herdr";
+import { h_flex, v_flex, InputState, Input } from "gpui-base";
+import { exec, theme, window as hostWindow } from "herdr";
 import { readFolder, readMarks, readSearchList, roomFor, PER_FOLDER, TOTAL, SEARCH_LIMIT } from "../../out/files-data.js";
-import { markLookup, visibleRows, keepPressed, pressLands, stripFailure, pressFailure, failureKey, rankSearch, moveKey, SEARCH_SHOWN } from "../logic/files-tree.js";
-import { tip, location, watchSettled, ICON, icon, uiGlyph, fileGlyph, folderGlyph, darkLook, panelFrame, toolbar, iconButton, row, notice, skeleton, skeletonSize, errorStrip, WindowedList, openMenu, readFailure, reworded } from "../shared/ui.js";
+import { markLookup, visibleRows, keepPressed, pressLands, stripFailure, pressFailure, failureKey, rankSearch, moveKey, pressOf, rowMenu, diffTarget, LETTER, SEARCH_SHOWN } from "../logic/files-tree.js";
+import { tip, location, watchSettled, ICON, icon, uiGlyph, fileGlyph, folderGlyph, darkLook, panelFrame, toolbar, row, notice, skeleton, skeletonSize, errorStrip, WindowedList, openMenu, readFailure, reworded, openFilePopup, popupClosed, canOpenBeside, notify } from "../shared/ui.js";
 import { oneTimer, dwell, each, spawnOrUndo } from "../logic/later.js";
 import { openDiff } from "../tabs/view-diff.js";
+import { openFileView, openFileBeside } from "../tabs/view-file.js";
 import { moveRecent } from "../logic/recent.js";
-import { editorLanguage } from "../logic/editor-language.js";
+import { joinPath } from "../logic/file-edit.js";
 
 const POLL = 10000;
 // How many folders besides the one shown the tree is kept for, to show at once on coming
 // back (see remember).
 const SEEN = 8;
-// The preview shows at most this many characters; readTextFile itself stops at 1 MiB.
-const PREVIEW_CHARS = 400000;
-const LETTER = { modified: "M", added: "A", deleted: "D", conflict: "U" };
+// ms: Enter in the search box can come twice for one press (the box's submit, and the key
+// reaching the panel); the second opens nothing.
+const TWICE = 400;
 const NO_LOOKUP = markLookup({});
 
 // The Commit panel's colors, so a file reads the same in both panels. Untracked files are
@@ -58,7 +62,7 @@ export default class FilesView {
   init(p, cx) {
     // The layout's card draws the frame (ui.js panelFrame).
     this.bare = p?.bare === true;
-    // context key → { open, file } the panel left there (see enter).
+    // context key → { open } the panel left there (see enter).
     this.saved = new Map();
     // context key → what the tree showed there when it left, the SEEN newest (see remember).
     this.seen = new Map();
@@ -70,7 +74,12 @@ export default class FilesView {
     this.reset();
     this.list = new WindowedList("files-tree");
     this.found = new WindowedList("files-found");
-    this.waits = { tree: skeletonSize("files-tree-wait"), found: skeletonSize("files-found-wait"), preview: skeletonSize("files-preview-wait") };
+    this.waits = { tree: skeletonSize("files-tree-wait"), found: skeletonSize("files-found-wait") };
+    this.opening = null; // { path, at }: the last file opened, for TWICE
+    // The File popup this panel opened and hasn't heard closed: { id, search, at } (search:
+    // Enter in the search box opened it; at: when). Its close is read in render (ui.js
+    // popupClosed) and taken in a timer.
+    this.popup = null; this.unpopping = oneTimer();
     // The panel takes the keyboard when a row is pressed, as the Commit panel does: the
     // mod isn't "focusable", so Herdr never hands it over.
     this.handle = cx.focus_handle();
@@ -110,8 +119,6 @@ export default class FilesView {
     // closed by hand (stripFailure).
     this.errorFailure = null; this.closedFailures = new Set();
     this.unwatch();
-    this.release();
-    this.file = null; this.fileNote = null; this.cut = false;
     // The search: readSearchList's answer for this folder, whether it is being read, and
     // rankSearch's answer for what is typed (null until the list is in).
     this.listed = null; this.listing = false; this.ranked = null; this.hit = null;
@@ -142,13 +149,13 @@ export default class FilesView {
 
   // ---- reading
 
-  // A folder change is taken up first: the open folders and the previewed file of the
-  // folder left are kept for coming back, and what its tree showed too (remember).
+  // A folder change is taken up first: the open folders of the folder left are kept for
+  // coming back, and what its tree showed too (remember).
   // → true when the folder changed.
   enter(_cx) {
     const key = this.contextKey();
     if (key === this.context?.key) return false;
-    if (this.context) this.saved.set(this.context.key, { open: this.open, file: this.file });
+    if (this.context) this.saved.set(this.context.key, { open: this.open });
     const left = this.context?.key, kept = this.remember();
     const { folder, on } = this.where();
     this.reset();
@@ -159,9 +166,8 @@ export default class FilesView {
     if (this.list) this.list.top = 0;
     this.recall(moveRecent(this.seen, left, kept, key, SEEN));
     if (this.found) this.found.top = 0;
-    // The previewed file and a search still typed are read with the folder, once it has
-    // stayed DWELL ms (refresh): a folder passed through reads nothing.
-    if (was?.file) this.show(was.file);
+    // A search still typed is read with the folder, once it has stayed DWELL ms (refresh): a
+    // folder passed through reads nothing.
     this.arrived = true;
     if (left !== undefined) this.stay.moved();
     return true;
@@ -169,7 +175,7 @@ export default class FilesView {
 
   // What the tree shows of the folder left, so coming back draws it at once instead of the
   // loading skeleton; the read that follows puts it right. Only the SEEN newest folders:
-  // the open folders and the previewed file of every folder stay in `saved`. → what to keep
+  // the open folders of every folder stay in `saved`. → what to keep
   // (enter puts it in `seen`, recent.js moveRecent), or null.
   remember() {
     if (!this.context || !this.read || !this.root || this.gone || this.rootError || !this.folders.size) return null;
@@ -191,16 +197,12 @@ export default class FilesView {
     const moved = this.enter(cx);
     const context = this.context, root = this.root, on = this.on;
     if (!root || this.stay.hold(cx, (cx) => this.refresh(cx))) return moved;
-    // The preview and the search list are read apart from the folder: one the host refuses
-    // costs the folder's read nothing. A preview drawn asks again on the next refresh.
+    // The search list is read apart from the folder: one the host refuses costs the folder's
+    // read nothing. A search still typed searches the new folder.
     if (this.arrived) {
       this.arrived = false;
-      if (this.file) each(() => this.readPreview(cx));
-      // A search still typed searches the new folder.
       if (this.searching()) each(() => this.readList(cx));
     }
-    // A preview drawn since its last read follows the file: a hidden panel reads none.
-    if (this.file && this.previewDrawn) { this.previewDrawn = false; each(() => this.readPreview(cx)); }
     // A search under way follows the folder too, but reads its list at most once per POLL:
     // outside a repository the list is a walk of up to 20,000 files, and a watch can fire
     // many times a second while files are written.
@@ -349,15 +351,51 @@ export default class FilesView {
     if (at >= 0) this.found.reveal(at, items.length);
   }
 
-  // Enter in the box and a press on a result: the result's preview. The box's submit and
-  // the panel's own Enter can both come for one press, so an open preview isn't read again.
-  // The panel takes the keyboard: the preview takes the box's place, and a box that is no
-  // longer drawn keeps the keyboard where no key reaches the panel, Esc included.
-  openHit(cx, path = this.hit) {
-    if (!path || path === this.file) return;
-    this.handle.focus();
-    this.typing = false;
-    this.show(path, cx);
+  // Enter in the box: the chosen result opens, as a press opens it.
+  openHit(_cx, path = this.hit) {
+    if (path) this.openFile(path, "popup", { search: true });
+  }
+
+  // This panel's File popup closed (closed: ui.js popupClosed). Closed by Esc after Enter in
+  // the search box opened it, the box gets the keyboard back, as before it opened.
+  popupGone(closed) {
+    if (!this.popup || closed?.overlay !== this.popup.id || !(closed.at >= this.popup.at)) return;
+    const { search } = this.popup;
+    this.popup = null;
+    if (closed.escaped && search && this.searching()) this.query.focus();
+  }
+
+  // A press's options for files-tree.js pressOf: the window's platform and whether this
+  // panel's popup is open. The popup's close is looked at here too: a double-click's second
+  // press can come before the redraw that takes it.
+  pressing() {
+    if (this.popup) this.popupGone(popupClosed());
+    return { platform: hostWindow()?.platform ?? null, popupOpen: Boolean(this.popup) };
+  }
+
+  // Opens a file of the tree or the results (`path` from the root). how: "popup" (a File
+  // popup: a press, Enter), "beside" (a File tab's pane right of the focused pane: a press
+  // with the open-beside key, Open Beside) or "tab" (Open in New Tab). With no pane to open
+  // beside, "beside" opens the popup, which then has no Keep Beside either. The same file
+  // asked for twice within TWICE ms opens once. search: Enter in the search box asked.
+  openFile(path, how = "popup", { search = false } = {}) {
+    if (!this.root || !path) return;
+    const now = Date.now();
+    if (this.opening?.path === path && now - this.opening.at < TWICE) return;
+    this.opening = { path, at: now };
+    const file = { root: this.root, on: this.on, path };
+    if (how === "tab") return openFileView(this.t, file);
+    if (how === "beside") {
+      try {
+        if (openFileBeside(file)) return;
+      } catch (error) {
+        notify({ title: this.t("files.popup.besideFailed"), body: String(error?.message ?? error), level: "warning" }, this.t);
+        return;
+      }
+    }
+    const repo = this.repoRoot ? { root: this.repoRoot, prefix: this.prefix } : null;
+    const id = openFilePopup({ ...file, repo, diff: this.diffFor(path) });
+    this.popup = id ? { id, search, at: Date.now() } : null;
   }
 
   // ---- rows
@@ -383,10 +421,13 @@ export default class FilesView {
     return at >= 0;
   }
 
-  press(r, cx) {
+  // A press on a tree row (files-tree.js pressOf): a folder folds or unfolds, a file opens.
+  // e: the click (its count and modifiers), or nothing for Enter.
+  press(r, cx, e) {
     this.select(r.path);
-    if (r.folder) this.toggle(r.path, cx);
-    else this.show(r.path, cx);
+    const does = pressOf(r, e, this.pressing());
+    if (does === "toggle") this.toggle(r.path, cx);
+    else if (does) this.openFile(r.path, does);
   }
 
   // ---- keys
@@ -395,11 +436,6 @@ export default class FilesView {
   // panel from its rows and from the search box (bubbling up), so while the box has the
   // keyboard only ↑ ↓ (and Enter, Esc on results) are taken: ← → move its caret.
   key(name, cx) {
-    if (this.file) {
-      if (name !== "escape") return false;
-      this.show(null, cx);
-      return true;
-    }
     if (!this.root || this.gone || this.rootError) return false;
     if (this.searching()) {
       if (name === "escape") {
@@ -410,7 +446,7 @@ export default class FilesView {
       if (name !== "up" && name !== "down" && name !== "enter") return false;
       const move = moveKey(this.ranked?.items ?? [], this.hit, name);
       this.chooseHit(move.current);
-      if (move.preview) this.openHit(cx, move.preview);
+      if (move.open) this.openFile(move.open, "popup", { search: true });
       return true;
     }
     if (!["up", "down", "left", "right", "enter"].includes(name)) return false;
@@ -419,7 +455,7 @@ export default class FilesView {
     if (move.current) this.select(move.current);
     if (move.expand && !this.open.has(move.expand)) this.toggle(move.expand, cx);
     if (move.collapse && this.open.has(move.collapse)) this.toggle(move.collapse, cx);
-    if (move.preview) this.show(move.preview, cx);
+    if (move.open) this.openFile(move.open);
     return true;
   }
 
@@ -428,30 +464,28 @@ export default class FilesView {
   // The Diff tab a file with a git mark opens (the working file against HEAD, as the
   // Commit panel opens it), or null. Ignored files have nothing to compare.
   diffFor(path) {
-    const mark = this.marks.mark(path);
-    if (!this.repoRoot || !LETTER[mark]) return null;
-    return { root: this.repoRoot, on: this.on, path: `${this.prefix}${path}`, status: mark };
+    return diffTarget({ repoRoot: this.repoRoot, prefix: this.prefix, on: this.on, path, mark: this.marks.mark(path) });
   }
 
   // Reveal in Finder only where Finder can show the file: a macOS window and a space on
   // this computer.
   canReveal() { return hostWindow()?.platform === "macos" && !this.on; }
 
-  // The menu of a tree row or a result. What a pick does is worked out before it opens,
-  // so a pick made after the panel moved to another folder still acts on this row.
+  // The menu of a tree row or a result (files-tree.js rowMenu). What a pick does is worked
+  // out before it opens, so a pick made after the panel moved to another folder still acts
+  // on this row.
   rowMenu(path, folder, cx) {
     const diff = folder ? null : this.diffFor(path);
     const absolute = joinPath(this.root, path), relative = `${this.prefix}${path}`, reveal = this.canReveal();
-    const items = [];
-    if (diff) items.push({ label: this.t("files.showDiff"), value: "diff" });
-    items.push({ label: this.t("files.copyPath"), value: "path", rule: true });
-    items.push({ label: this.t("files.copyRelativePath"), value: "relative" });
-    if (reveal) items.push({ label: this.t("files.revealInFinder"), value: "reveal" });
+    const items = rowMenu({ folder, diff: Boolean(diff), beside: !folder && canOpenBeside(), reveal })
+      .map(({ key, value, rule }) => ({ label: this.t(key), value, ...(rule ? { rule } : {}) }));
+    const file = { root: this.root, on: this.on, path };
     cx.spawn(async (cx) => {
       const picked = await openMenu(this.bus, items, { lang: this.lang });
       // The "focus" command never comes (the mod isn't focusable): the keyboard comes back here.
       this.handle.focus();
-      if (picked === "diff") openDiff(diff);
+      if (picked === "beside" || picked === "tab") this.openPicked(file, picked);
+      else if (picked === "diff") openDiff(diff);
       else if (picked === "path") cx.write_to_clipboard(absolute);
       else if (picked === "relative") cx.write_to_clipboard(relative);
       else if (picked === "reveal") {
@@ -462,59 +496,16 @@ export default class FilesView {
     });
   }
 
-  // ---- the preview
-
-  release() {
-    this.code?.release();
-    this.code = null; this.codeText = null;
+  // Open Beside and Open in New Tab from the row menu: the file the menu opened on, though
+  // the panel may have moved on since.
+  openPicked(file, how) {
+    if (how === "tab") return openFileView(this.t, file);
+    try {
+      if (!openFileBeside(file)) notify({ title: this.t("files.popup.besideFailed"), body: this.t("files.besideNone"), level: "warning" }, this.t);
+    } catch (error) {
+      notify({ title: this.t("files.popup.besideFailed"), body: String(error?.message ?? error), level: "warning" }, this.t);
+    }
   }
-
-  // Previews the file at `path` (from the root), or goes back to the tree with null.
-  show(path, cx) {
-    this.release();
-    this.file = path; this.fileNote = null; this.cut = false;
-    if (!path || !cx) return;
-    this.readPreview(cx);
-  }
-
-  // Reads the previewed file and shows what it holds now: when it is opened, and with the
-  // refreshes after (refresh). The editor stays and is given the new text: a new editor
-  // for every read would take memory that doesn't come back.
-  readPreview(cx) {
-    const path = this.file, context = this.context, root = this.root, on = this.on;
-    // One read of a file at a time; the one under way answers for this call too.
-    if (!path || (this.previewing?.path === path && this.previewing.context === context)) return;
-    const read = this.previewing = { path, context };
-    const mine = () => this.file === path && this.context === context;
-    spawnOrUndo(cx, () => { if (this.previewing === read) this.previewing = null; }, async (cx) => {
-      try {
-        const text = await readTextFile(`${root}/${path}`, { on });
-        if (!mine()) return;
-        if (text === null || text.includes("\0")) { this.release(); this.fileNote = text === null ? "files.unavailable" : "files.binary"; return; }
-        const value = text.length > PREVIEW_CHARS ? text.slice(0, PREVIEW_CHARS) : text;
-        this.cut = value.length < text.length; this.fileNote = null;
-        // Compared with the text handed over, not the editor's own: only a file that
-        // changed moves the view.
-        if (this.code && this.codeText !== value) this.code.set_value(value);
-        else if (!this.code) {
-          const t = theme();
-          this.code = EditorState.new({
-            language: editorLanguage(path), readonly: true, value,
-            font_family: settings().font_family, font_size: 12,
-            syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 },
-          });
-        }
-        this.codeText = value;
-      } catch {
-        if (mine()) { this.release(); this.fileNote = "files.unreadable"; }
-      } finally {
-        if (this.previewing === read) this.previewing = null;
-        cx.notify();
-      }
-    });
-  }
-
-  close() { this.release(); }
 
   // ---- drawing
 
@@ -544,7 +535,7 @@ export default class FilesView {
     const ignored = mark === "ignored";
     const el = row(`files-row-${r.path}`, t, { selected: r.path === this.current, depth: r.depth })
       .cursor_pointer()
-      .on_click((_e, cx) => { this.handle.focus(); this.press(r, cx); cx.notify(); })
+      .on_click((e, cx) => { this.handle.focus(); this.press(r, cx, e); cx.notify(); })
       .on_mouse_down("right", (_e, cx) => { this.handle.focus(); this.select(r.path); this.rowMenu(r.path, r.folder, cx); cx.notify(); })
       .child(r.folder
         ? uiGlyph(r.open ? "chevron-down" : "chevron-right").text_color(t.muted)
@@ -582,7 +573,13 @@ export default class FilesView {
     const mark = this.marks.mark(it.path);
     return row(`files-hit-${it.path}`, t, { selected: it.path === this.hit })
       .cursor_pointer()
-      .on_click((_e, cx) => { this.handle.focus(); this.chooseHit(it.path); this.openHit(cx, it.path); cx.notify(); })
+      .on_click((e, cx) => {
+        this.handle.focus();
+        this.chooseHit(it.path);
+        const does = pressOf(it, e, this.pressing());
+        if (does) this.openFile(it.path, does);
+        cx.notify();
+      })
       .on_mouse_down("right", (_e, cx) => { this.handle.focus(); this.chooseHit(it.path); this.rowMenu(it.path, false, cx); cx.notify(); })
       .child(fileGlyph(`${this.prefix}${it.path}`, { dark: this.dark }))
       .child(div().flex_none().max_w("70%").truncate().text_color(statusColor(mark, t))
@@ -615,18 +612,6 @@ export default class FilesView {
       .child(Input.new(this.query).flex_1().min_w(0).h_full().text_size(12.5).text_color(t.foreground));
   }
 
-  renderPreview(t) {
-    this.previewDrawn = true;
-    if (this.code) {
-      return v_flex().flex_1().min_h(0)
-        .when(this.cut, (el) => el.child(div().flex_none().px(12).py(4).border_b(1).border_color(t.border).text_size(11).text_color(t.dim)
-          .child(this.t("files.truncated", { n: grouped(PREVIEW_CHARS) }))))
-        .child(Editor.new(this.code).flex_1().min_h(0));
-    }
-    if (this.fileNote) return notice(this.t(this.fileNote), t);
-    return div().flex_1().min_h(0).w_full().child(skeleton(t, undefined, this.waits.preview));
-  }
-
   render(cx) {
     // Another folder to follow: read in a timer, since nothing may start inside render
     // (cx.notify throws there and cx.spawn runs its first part there). A timer the host
@@ -636,6 +621,9 @@ export default class FilesView {
     if (this.contextKey() !== this.context?.key || this.stay.late()) {
       this.moving.after(cx, 0, (cx) => { if ((this.contextKey() !== this.context?.key || this.stay.late()) && this.refresh(cx)) cx.notify(); });
     }
+    // This panel's File popup closed: setting the value drew every shown copy again.
+    const closed = this.popup ? popupClosed() : null;
+    if (closed?.overlay === this.popup?.id) this.unpopping.after(cx, 0, () => this.popupGone(closed));
     // Not here: render may not make the redraw a new input needs.
     if (this.inputLang !== this.lang) {
       this.relabeling.after(cx, 1, (cx) => {
@@ -648,9 +636,7 @@ export default class FilesView {
     }
     const t = theme();
     this.dark = darkLook();
-    const previewing = Boolean(this.file);
-    const where = previewing ? this.file : folderName(this.root);
-    const diff = previewing ? this.diffFor(this.file) : null;
+    const where = folderName(this.root);
     const shown = Boolean(this.root) && !this.gone && !this.rootError;
     const searching = shown && this.searching();
     const notes = searching ? this.foundNotes()
@@ -662,28 +648,14 @@ export default class FilesView {
         cx.notify();
       })
       .child(toolbar(t).px(10).gap(8)
-        // The mod has no left arrow icon: the arrow is a glyph, as in Herdr's own Files.
-        .when(previewing, (el) => el.child(div().id("files-back").size(24).flex_none().flex().items_center().justify_center().rounded(5)
-          .text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).map((el) => tip(el, this.t("files.back")))
-          .on_click((_e, cx) => { this.show(null, cx); cx.notify(); })
-          .child("←")))
         .child(div().flex_none().font_semibold().child(this.t("files.title")))
-        .child(div().flex_1().min_w(0).truncate().text_right().text_size(12).text_color(t.dim).child(where ?? ""))
-        .when(Boolean(diff), (el) => el.child(iconButton("files-diff", "diff", t, { title: this.t("files.showDiff"), onClick: (_e, cx) => { openDiff(diff); cx.notify(); } }))))
-      .when(shown && !previewing, (el) => el.child(this.renderSearchBox(t)))
-      .child(previewing ? this.renderPreview(t)
-        : v_flex().flex_1().min_h(0)
-          .child(div().flex_1().min_h(0).child(searching ? this.renderFound(t) : this.renderTree(t)))
-          .children(notes.map((note, i) => div().id(`files-note-${i}`).flex_none().px(10).py(5).border_t(1).border_color(t.border).text_size(11).text_color(t.dim).child(note))))
-      .when(Boolean(this.error) && !previewing, (el) => el.child(errorStrip("files-error", this.say(this.error), t, (_e, cx) => this.closeError(cx))));
+        .child(div().flex_1().min_w(0).truncate().text_right().text_size(12).text_color(t.dim).child(where ?? "")))
+      .when(shown, (el) => el.child(this.renderSearchBox(t)))
+      .child(v_flex().flex_1().min_h(0)
+        .child(div().flex_1().min_h(0).child(searching ? this.renderFound(t) : this.renderTree(t)))
+        .children(notes.map((note, i) => div().id(`files-note-${i}`).flex_none().px(10).py(5).border_t(1).border_color(t.border).text_size(11).text_color(t.dim).child(note))))
+      .when(Boolean(this.error), (el) => el.child(errorStrip("files-error", this.say(this.error), t, (_e, cx) => this.closeError(cx))));
   }
-}
-
-// The absolute path of a row: the root and the row's path, joined with the root's own
-// separator, so a Windows folder gives a Windows path.
-function joinPath(root, path) {
-  if (/\\/.test(root) && !root.includes("/")) return `${root.replace(/\\+$/, "")}\\${path.replaceAll("/", "\\")}`;
-  return `${root.replace(/\/+$/, "")}/${path}`;
 }
 
 // What a failed readFolder says: a folder without permission gets a note worded when

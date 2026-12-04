@@ -11,34 +11,31 @@
 //   the working tree; Compare Versions uses the change colors of Commit details.
 // File diff tab (view "compare-diff"): one file between two revisions, or a revision and
 //   the working file (view-diff.js draws it).
-// File view tab (view "compare-file"): one file read only, as a commit has it (Open
-//   Repository Version) or as it is on disk (Edit Source: the platform has no editor a
-//   mod can open a file in, so it is the Files panel's kind of preview).
+// The Log's Edit Source and Open Repository Version open a File tab (view-file.js).
 //
 // props are saved with the tab: plain JSON, read again after a restart. A working-tree
 // list follows the working tree: read again on Refresh, after a git write another copy
 // announced, and every POLL while it is drawn.
 
 import { div } from "gpui-kit";
-import { h_flex, v_flex, Editor, EditorState } from "gpui-base";
-import { exec, theme, settings, readTextFile } from "herdr";
-import { tip, ROW, ICON, uiGlyph, fileGlyph, folderGlyph, darkLook, row, toolbar, spacer, iconButton, notice, skeleton, skeletonSize, errorStrip, openMenu, openTab, openDiffPopup, broadcast, takeWrite, releaseWrite, writeBlock, appCopyId, sentence, failureOf, WindowedList, panelFrame, readFailure, shownOnce, reworded } from "../shared/ui.js";
+import { h_flex } from "gpui-base";
+import { exec, theme } from "herdr";
+import { tip, ICON, uiGlyph, fileGlyph, folderGlyph, darkLook, row, toolbar, spacer, iconButton, notice, skeleton, skeletonSize, errorStrip, openMenu, openTab, openDiffPopup, broadcast, takeWrite, releaseWrite, writeBlock, appCopyId, sentence, failureOf, WindowedList, panelFrame, readFailure, shownOnce, reworded } from "../shared/ui.js";
 import { makeGit } from "../../out/git.js";
 import { readTurns } from "../logic/read-turns.js";
 import { buildRows } from "../../../core/domain/tree.js";
 import DiffView from "./view-diff.js";
 import { openSpaceTab } from "../shared/space-tabs.js";
-import { workingTreeFiles, versionFiles, swapState, getFromRevision, fileParent, fileParents, parentDiffs, readFileDiff, readRevisionFile } from "../../../core/app/git-compare.js";
-import { editorLanguage } from "../logic/editor-language.js";
+import { workingTreeFiles, versionFiles, swapState, getFromRevision, fileParent, fileParents, parentDiffs, readFileDiff } from "../../../core/app/git-compare.js";
 import { en, ko } from "../../../core/i18n/messages-compare.js";
 import { spawnOrUndo } from "../logic/later.js";
+import { openFileView } from "./view-file.js";
 
 const SHORT = 7;
 const short = (hash) => String(hash ?? "").slice(0, SHORT);
 const INDENT = 14;
 const POLL = 10000;
 const FIRST_LOOK = 6000; // ms: the first read still unanswered then is made again once
-const PREVIEW_CHARS = 400000;
 const GETTING = { key: "compare.getting" };
 
 const KINDS = {
@@ -73,12 +70,6 @@ export function openFileDiff({ root, on = null, path, from, to = null, oldPath =
   const props = { root, on, path, from, commit: to, oldPath, reverse };
   if (tab) openTab("compare-diff", props, name ?? path.split("/").pop());
   else openDiffPopup("compare-diff", props);
-}
-
-// rev: a commit (Open Repository Version) or null (the file on disk: Edit Source).
-export function openFileView(t, { root, on = null, path, rev = null }) {
-  const name = path.split("/").pop();
-  openTab("compare-file", { root, on, path, rev }, rev ? t("compare.revisionFileTab", { name, rev: short(rev) }) : name);
 }
 
 // ---- the Log panel's items (view-log.js ACTIONS)
@@ -424,65 +415,5 @@ export class FileDiff extends DiffView {
     if (!r?.ok) return "";
     const work = this.t("dialogs.diff.workingTree");
     return `${r.from || work} → ${r.to || work}`;
-  }
-}
-
-// ---- one file, read only
-
-export class FileView {
-  init(p, cx) {
-    this.root = p.root ?? null; this.on = p.on ?? null; this.path = p.path ?? ""; this.rev = p.rev ?? null;
-    this.code = null; this.note = null; this.cut = false; this.loaded = false;
-    this.load(cx);
-  }
-
-  load(cx) {
-    if (!this.root || !this.path) { this.loaded = true; this.note = "compare.unreadable"; return; }
-    cx.spawn(async (cx) => {
-      try {
-        let text;
-        if (this.rev) {
-          const r = await readRevisionFile(makeGit(exec, this.on, { wait: this.wait }), this.root, { rev: this.rev, path: this.path });
-          text = r.ok ? (r.binary ? "\0" : r.text) : null;
-        } else text = await readTextFile(`${this.root}/${this.path}`, { on: this.on });
-        if (text === null || text === undefined) this.note = "compare.unreadable";
-        else if (text.includes("\0")) this.note = "compare.binary";
-        else {
-          const t = theme();
-          this.cut = text.length > PREVIEW_CHARS;
-          this.code?.release();
-          this.code = EditorState.new({
-            language: editorLanguage(this.path), readonly: true,
-            value: this.cut ? text.slice(0, PREVIEW_CHARS) : text,
-            font_family: settings().font_family, font_size: 12,
-            syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 },
-          });
-        }
-      } catch {
-        this.note = "compare.unreadable";
-      } finally {
-        this.loaded = true;
-        cx.notify();
-      }
-    });
-  }
-
-  close() { this.code?.release(); this.code = null; }
-
-  render() {
-    const t = theme();
-    const parts = this.path.split("/"), name = parts.pop(), folder = parts.join("/");
-    const body = !this.loaded ? div().flex_1().min_h(0).w_full().child(skeleton(t, undefined, this.fileSize ??= skeletonSize("compare-file-wait")))
-      : !this.code ? notice(this.t(this.note ?? "compare.unreadable"), t)
-      : Editor.new(this.code).flex_1().min_h(0);
-    return v_flex().id("compare-file-tab").size_full().min_w(0).min_h(0).bg(t.background).text_color(t.foreground).text_size(13)
-      .child(h_flex().h(ROW + 10).flex_none().w_full().min_w(0).px(10).gap(8).items_center().border_b(1).border_color(t.border)
-        .child(fileGlyph(this.path, { dark: darkLook(t.background) }))
-        .child(div().flex_none().max_w(360).truncate().font_semibold().child(name))
-        .when(Boolean(folder), (el) => el.child(div().min_w(0).truncate().text_color(t.dim).child(folder)))
-        .when(Boolean(this.rev), (el) => el.child(div().flex_none().text_size(12).text_color(t.muted).child(short(this.rev))))
-        .child(spacer()))
-      .when(this.cut, (el) => el.child(div().flex_none().w_full().px(10).py(5).border_b(1).border_color(t.border).bg(t.raised).text_size(12).text_color(t.ansi3).child(this.t("compare.cut", { n: PREVIEW_CHARS }))))
-      .child(body);
   }
 }

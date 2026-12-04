@@ -23,8 +23,16 @@ _Avoid_: Git 창, 히스토리, 로그 뷰
 _Avoid_: 로그 버튼, Git 탭
 
 **Files panel**:
-포커스된 폴더를 트리로 보여 주고 파일을 읽기 전용으로 미리 보는 사이드 패널. 우상단 Files 버튼이 연다.
+포커스된 폴더를 트리로 보여 주는 사이드 패널. 파일을 누르면 File popup이, Cmd 클릭하면 File tab이 열린다. 우상단 Files 버튼이 연다.
 _Avoid_: 파일 창, 탐색기, 파일 트리
+
+**File popup**:
+Files panel에서 파일을 누르면 창 위에 뜨는 읽기 전용 파일 보기. Diff popup과 크기·닫기가 같고 편집기를 쓰지 않는다. 머리줄의 Show Diff가 그 파일의 Diff popup을 열고, Keep Beside(옆에 두기)와 Open in New Tab(새 탭으로 열기)이 File tab으로 옮긴다.
+_Avoid_: 미리보기, 파일 창, 빠른 보기
+
+**File tab**:
+파일 하나를 편집하는 탭이나 옆 pane. File popup에서 옮기거나, Files panel의 Cmd 클릭·Open Beside(옆에 열기)·Open in New Tab, Commit details의 Edit Source가 연다. cmd+S와 Save로만 저장하고, 그사이 디스크가 바뀌었으면 덮어쓰기와 디스크에서 다시 읽기 가운데 고르게 한다. Open Repository Version은 커밋의 파일을 이 화면에 읽기 전용으로 연다.
+_Avoid_: 편집기 탭, 소스 탭, File view, 미리보기 탭
 
 **Deleted Branches dialog**:
 저장소에 기록된 지운 브랜치를 골라 되살리는 창.

@@ -24,7 +24,7 @@
 - `run("layout.resize", { id, px })`로 mod가 자기 레이아웃 블록의 너비를 바꾼다. 블록 안에서 `on_size_change`가 잘 오는지, 탭 줄이 자연스럽게 줄어드는지는 [미확인].
 - `window_drag` 블록에서 `on_size_change`를 단 요소를 누르면 창이 끌리지 않았다. 그 요소의 `id`만 빼서는 그대로였고, `on_size_change`를 빼자 끌렸다. 그래서 VCS widget 띠의 바탕에는 크기 감시를 달지 않고, 블록 너비는 `layout.resize`로 준 값을 쓴다. [실험]
 - 툴팁을 숨기는 호출이 없다. 요소에 `.tooltip()`을 달지 않고 다시 그리면 빠진다. 떠 있던 툴팁이 그 자리에서 바로 사라지는지는 [미확인].
-- 파일을 고르는 API가 없고 폴더를 고르는 `pickFolder`만 있다. [문서]
+- 고르는 창: 폴더는 `pickFolder({ prompt })`, 파일은 `pickFiles({ prompt, multiple })`(고른 절대 경로들, 취소면 `null`). 둘 다 이 컴퓨터만이다. [문서: herdr-app 0.1.20 `herdr.d.ts`]
 - 텍스트 칸의 `submit` 사건은 키 수식을 싣는다(`secondary`: Cmd/Ctrl). 그래서 칸 안의 ⌘↩는 칸의 `submit`으로 받는다. 창 루트의 `on_key_down`에는 편집기에 포커스가 있을 때 오지 않는다. [문서] 실제로 오는지는 [미확인].
 - 창 header mod는 `props().pane`으로 자기 pane id를 받는다. 탭 안 mod가 받는지는 문서에 없어 [미확인]이다. `tab.new` 바로 뒤의 `panes()`에 새 pane이 보이는지도 [미확인]. [문서]
 - 탭 정보(`TabInfo`)에는 그 탭을 연 mod의 props가 없다. 같은 종류의 탭을 찾으려면 탭 이름으로 찾아야 한다. [문서]
@@ -53,6 +53,11 @@
 - 여러 줄 입력: `TextareaState` + `Textarea`. [코드]
 - 커스텀 페인팅: `PathBuilder` + `window.paint_path`. `fill()`은 내장 사용 예가 있고 `stroke()`는 [타입만]. `canvas` 요소는 없다.
 - `Editor`는 구문 강조·줄 번호·읽기 전용이 되지만 줄 배경·데코레이션 옵션이 없다. 색칠한 diff는 행을 직접 그려야 하고 구문 강조를 잃는다. [관측: `EditorState` 옵션]
+- **`EditorState`는 받은 글을 그대로 돌려준다.** `value()`는 `set_value`나 `new({ value })`로 준 글의 `\r\n`, 홀로 선 `\r`, 마지막 줄 끝(있든 없든), 맨 앞 BOM, NUL, U+2028을 바꾸지 않았다. 읽기 전용 상태에서도 `set_value`는 된다. [실험: herdr-app 0.1.20, `herdr-app check`] [문서: 읽기 전용의 `set_value`] 사람이 `\r\n` 글에서 Enter를 누를 때 무엇이 들어가는지는 [미확인](`check`로는 입력을 낼 수 없다).
+- **`set_selected_range`는 UTF-16 자리를 받고, 글 밖이면 던진다.** `{ start: 길이, end: 길이 }`(글 끝)와 빈 글의 0은 된다. 길이를 넘으면 `token range is outside the document or empty`로 던진다. `\r\n`의 가운데 자리는 `\r` 앞으로 당겨졌다. [실험: herdr-app 0.1.20, `herdr-app check`] 편집기를 스크롤하는 API는 없다(`EditorState`에 스크롤 메서드도, 보기 자리를 읽는 메서드도 없다). [문서] `set_selected_range`는 보기를 고른 범위의 시작이 보일 만큼만 움직이고(위로 벗어나면 그 줄이 맨 위, 아래로 벗어나면 맨 아래), 그릴 때도 고르기가 바뀌었을 때만 커서를 따라간다. [소스: herdr-app 0.1.20, vendor gpui-kit `scroll_to`·`layout_cursors`] 그래서 커서를 글 끝에 둔 뒤 한 프레임 뒤 어느 줄로 올리면 그 줄이 편집기 맨 위에 온다. [관측: 화면, herdr-app 0.1.20] 맨 위 줄부터 고른 토막을 `replace`로 바꾼 뒤 같은 프레임에 커서를 보기 안 자리에 두면 보기는 그대로였다. [관측: 화면, herdr-app 0.1.20]
+- **`set_value`는 커서를 0에, 보기를 맨 위로 돌리고, 되돌리기 기록을 지우며, `change`를 내지 않는다.** [소스: herdr-app 0.1.20, vendor gpui-kit `set_value`] [실험: 그 뒤 `selected_range()`가 `{ start: 0, end: 0 }`] 바뀐 토막만 넣으려면 `set_selected_range`로 고르고 `replace(text)`를 부른다. 읽기 전용에서도 되고, `\r\n`을 그대로 두고, `)` 같은 닫는 글자도 건너뛰지 않고 넣으며, 서로게이트 쌍과 결합 문자가 든 토막도 맞게 바꾼다. 커서는 넣은 글 끝에 온다. [실험: herdr-app 0.1.20, `herdr-app check`] 이것은 되돌리기 한 번이 된다. [문서]
+- `on("change")`가 사람의 입력에 온다. `set_value`에도 오는지는 [미확인]. [문서]
+- 클릭(`on_click`)과 누름(`on_mouse_down`) 사건은 `click_count`(두 번 누름의 두 번째는 2)와 `modifiers.platform`(macOS의 Cmd, 다른 OS의 Ctrl)을 싣는다. 키 사건의 `keystroke`는 모든 OS에서 플랫폼 키를 `cmd`로 쓴다(`"cmd-s"`). [문서] `on_key_down`은 그 요소나 그 안의 무엇이 키보드를 쥔 동안 오므로, 편집기를 감싼 요소가 `cmd-s`를 받는다. [문서] 편집기가 그 키를 먼저 쓰고 멈추는지는 [미확인: 화면]. 팝업의 `on_mouse_down_out`에서 `stop_propagation`하면 Herdr의 "바깥 클릭 닫기"가 막히는지는 [미확인: 화면].
 - **나란히 둔 텍스트 요소는 경계마다 오른쪽으로 밀린다.** 고정폭 글꼴의 한 줄을 색이 다른 `div` 텍스트 여러 개로 나눠 `h_flex`에 이어 붙이면, 요소 경계마다 약 0.65 px(논리 px, 0.62~0.70)씩 오른쪽으로 밀렸다. 같은 글자를 텍스트 하나로 그린 줄과 견주어 조각 6개 줄은 끝에서 4~4.5 px, 49개 줄은 32 px, 64개 줄은 35 px(5칸쯤)였고, 같은 색이 이어지는 구간에서는 늘지 않았다. 같은 줄을 색마다 텍스트 하나로 만들어(다른 색 글자는 공백) `absolute`로 같은 자리에 겹치면 0 px였다. [실험: herdr-app 0.1.18, macOS, zoom 1] 요소마다 너비가 픽셀 단위로 올림되는 것으로 보이나 소스로 확인하지 않았다. [미확인] 한 텍스트 안에서 글자 범위마다 색을 주는 API는 없다(`TextView`의 `highlight_range`는 Markdown의 배경만). [문서] 그래서 Diff tab은 색마다 텍스트 하나를 겹쳐 그린다(design.md).
 - `Checkbox`, `h_resizable`/`v_resizable`, `Popover`, `Select`는 [타입만].
 - UI 아이콘 세트가 없다. Lucide 스타일 SVG(`viewBox 0 0 24 24`, `stroke="currentColor"`, `stroke-width="1.5"`)를 mod 폴더에 직접 둔다. [코드]
@@ -65,6 +70,9 @@
 
 ## `herdr` API
 
+- **탭이나 pane이 닫히는 것을 묻거나 막는 API가 없다.** 화면의 `close(cx)`는 닫힌 뒤 정리할 시간(250 ms 안)일 뿐 닫기를 되돌리지 못하고, 닫기 전에 오는 사건도 없다. [문서] 그래서 저장 안 된 편집은 탭과 함께 사라진다.
+- `writeTextFile(path, text, expected)`는 이 컴퓨터에만 쓴다(`on`이 없다). `readTextFile`은 `{ on }`으로 다른 머신의 파일도 읽는다. [문서] 다른 머신에 쓰려면 `hc file write --on <machine> <path>`가 stdin으로 받은 글을 그 파일로 쓴다(없는 폴더는 만든다). [문서: hc 0.1.23 `--help`] 권한이 444인 파일도 그대로 덮어쓰고 권한은 444로 남았다. [실험: hc 0.1.23, macOS, 이 컴퓨터의 파일] 그래서 File tab은 `hc`에 넘기기 전에 그곳에서 쓸 수 있는지 본다.
+- **`writeTextFile`도 파일을 바꿔 놓는다.** 읽어서 `expected`와 맞춘 뒤, `expected`가 `null`이면 `create_new`로 새로 만들고, 아니면 대상(링크를 따라간 실제 파일) 옆에 `.herdr-app-write-<나노초>` 임시 파일을 `create_new`로 만들어 대상의 권한을 입히고 쓴 다음, 다시 한 번 맞춰 보고 이름을 바꿔 덮는다. 그래서 파일의 쓰기 권한은 쓰기를 막지 못하고(444 파일도 바뀌며 444로 남는다), inode가 바뀌어 하드 링크는 옛 글로 남고, 소유자와 확장 속성은 이어지지 않는다. 쓸 수 없는 폴더(555)에서는 임시 파일을 못 만들어 `Permission denied (os error 13)`으로 거절한다. 없는 폴더는 만든다. [소스: herdr-app 0.1.20 `src/mod_files.rs` `write`] File tab은 이 컴퓨터에서도 먼저 `sh`의 `test -w`로 본다(`file-write.js`).
 - `exec(command, args?, { cwd?, on?, timeout? })`: stdin·스트리밍·env 옵션이 없다. 출력 8 MiB, timeout 기본 30초·최대 10분. `on`으로 원격 머신에서 실행. [문서] 따라서 자격 증명·GPG 프롬프트를 받을 수 없고, 환경 변수는 `env VAR=… git …`로 넘긴다.
 - **없는 폴더를 `cwd`로 준 `exec`는 프로그램을 시작하지 못하고, 거절하는 글은 폴더가 아니라 프로그램을 댄다:**
   `git`이면 `` `herdr.exec`: cannot run git: No such file or directory (os error 2)``, `env`면 `cannot run env: …`.
@@ -144,7 +152,7 @@
 - **mod는 QuickJS로 돈다(JIT 없음).** 같은 컴퓨터에서 단순 반복 200만 번이 111 ms, 작은 객체 3만 개(템플릿 문자열 포함) 만들기가 89 ms였다. node보다 수십 배 느리므로 node로 잰 시간으로 한도를 가늠하지 않는다. [실험]
 - **네이티브 문자열 찾기도 빠르지 않다.** 1 MB 글에서 없는 50자 줄을 `includes`로 40번 찾는 데 140–149 ms, 5 MB에서 784–816 ms였다(1 MB에 한 번 약 3.6 ms). `indexOf`로 `://`나 `@`를 찾는 것은 5 MB에 몇 ms다. 정규식을 긴 글 전체에 돌리면 자리마다 시도해 1 MB에 수십~100 ms가 든다. [실험: herdr-app 0.1.16, `herdr-app check`의 init]
 - **자리마다 시도하는 정규식은 긴 낱말에서 제곱으로 든다.** `(?<![A-Za-z])[A-Za-z][A-Za-z0-9+.-]*:\/\/` 꼴은 숫자 뒤 영문자마다 다시 시작해 낱말 끝까지 읽는다. 16진수 낱말 뒤에 URL 하나가 있는 줄에서 1,000자 5 ms, 4,000자 97 ms, 8,000자 313 ms였고 16,000자는 init에서 `interrupted`로 끊겼다. `indexOf("://")`로 찾고 스킴을 거꾸로 한 번 읽으면 100만 자에 10–21 ms였다. 네이티브 찾기도 찾는 곳마다 앞을 다시 읽으면 같다: `://`마다 `lastIndexOf("@")`로 앞의 `@`를 찾으면 그 `@`(없으면 글 처음)까지 읽어, 자격 증명 없는 URL(`a://b `)이 되풀이되고 끝에 `@`가 있는 줄에서 20,000자 198 ms, 40,000자는 끊겼다. 찾는 구간을 그 URL의 사용자 부분으로 묶고 다음 `@`를 한 번 찾아 두면 100,000자에 12 ms였다. [실험: herdr-app 0.1.18, `herdr-app check`의 init]
-- `herdr-app check`는 `init` 뒤 첫 `render` 전에 비동기 이어짐(`await` 뒤, `cx.timer.after(0)`)을 돌리지 않는다. 그래서 timer 한 번의 한도는 재지 못했다. [실험]
+- `herdr-app check`는 `init` 뒤 첫 `render` 전에 비동기 이어짐(`await` 뒤, `cx.timer.after(0)`)을 돌리지 않는다. 그래서 timer 한 번의 한도는 재지 못했다. [실험] `init`에서 `cx.spawn`한 작업이 `writeTextFile`·`readTextFile`을 차례로 기다려도 첫 호출 뒤로는 돌지 않았다(결과를 적는 파일이 생기지 않았고, check는 `a reload stranded script tasks` 경고를 남긴다). 그래서 파일 읽기·쓰기의 결과는 check로 잴 수 없어 Herdr 소스로 확인했다. [실험: herdr-app 0.1.20]
 - **`cx.spawn` 작업의 한 단계(`await`와 다음 `await` 사이)는 0.45~0.5초에서 끊긴다.** 실행 중인 앱의 탭에서 쟀다: `await` 뒤 시간만 보내는 단계가 350·400·450 ms는 끝났고 500·600 ms는 `interrupted`로 끊겼다. 끊긴 작업은 그 자리에서 멈추고 화면은 살아 있다. 시간만 보내다 끊긴 뒤에는 같은 사본에서 이어 돌린 측정이 돌지 않았고, 정규식 안에서 끊긴 뒤에는 돌았다. 자격 증명이 줄마다 있는 글을 정규식으로 통째 가리는 일은 1 MB에 약 350 ms로 끝났고 2 MB에서 끊겼다. 그래서 받은 글이 몇 MB일 수 있는 일은 길이에 비례하는 일을 단계마다 0.5초 안으로 나누거나, 먼저 잘라 길이를 정한다. [실험: herdr-app 0.1.18, macOS]
 - `herdr-app check`는 실행 중인 앱에 검사를 맡기는 것으로 보인다(무거운 mod를 검사해도 CLI 자신의 CPU 시간은 0.02초였다). 그래서 잰 시간에는 그때 앱이 얼마나 바쁜지가 섞인다. [관측]
 - import는 `gpui-kit`, `gpui-base`, `herdr`, 같은 폴더의 `./x.js`뿐이다. 폴더 밖 import는 심볼릭 링크 포함 거부된다. [문서/코드]

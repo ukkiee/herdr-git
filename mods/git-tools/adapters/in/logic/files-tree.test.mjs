@@ -1,7 +1,7 @@
 // node files-tree.test.mjs: the Files panel's pure decisions (search order, marks and dots,
 // visible rows, what a refresh keeps, arrow keys).
 import assert from "node:assert/strict";
-import { markLookup, rankSearch, visibleRows, keepPressed, pressLands, moveKey, stripFailure, pressFailure, failureKey } from "./files-tree.js";
+import { markLookup, rankSearch, visibleRows, keepPressed, pressLands, moveKey, stripFailure, pressFailure, failureKey, pressOf, rowMenu, diffTarget, LETTER } from "./files-tree.js";
 
 // Marks: a file's own mark, a whole ignored or untracked folder marking what's inside it,
 // the nearest such folder deciding, and dots that skip ignored files but count deletions.
@@ -194,7 +194,7 @@ const entries = new Map([
 // read stays on it.
 {
   const rows = visibleRows(new Map([["", [{ name: "a", dir: true }, { name: "b.txt", dir: false }]]]), new Set(["a"]));
-  const stay = { expand: null, collapse: null, preview: null };
+  const stay = { expand: null, collapse: null, open: null };
   assert.deepEqual(rows.map((r) => r.path), ["a", "a/", "b.txt"]);
   assert.deepEqual(moveKey(rows, "a", "down"), { current: "b.txt", ...stay });
   assert.deepEqual(moveKey(rows, "b.txt", "up"), { current: "a", ...stay });
@@ -208,11 +208,11 @@ const entries = new Map([
 // Arrow keys: up and down walk the visible rows and stop at the ends. Right opens a closed
 // folder, then goes to its first child; on a file or an empty folder it stays. Left closes
 // an open folder, otherwise goes to the parent; a row at the root stays. Enter opens or
-// closes a folder and previews a file.
+// closes a folder and opens a file (in a File popup).
 {
   const rows = visibleRows(entries, new Set(["src", "empty"]));
   // src, src/lib, src/main.js, empty, z.txt
-  const stay = { expand: null, collapse: null, preview: null };
+  const stay = { expand: null, collapse: null, open: null };
   const go = (current, key) => moveKey(rows, current, key);
 
   assert.deepEqual(go("src", "up"), { current: "src", ...stay });
@@ -233,7 +233,7 @@ const entries = new Map([
 
   assert.deepEqual(go("src/lib", "enter"), { current: "src/lib", ...stay, expand: "src/lib" });
   assert.deepEqual(go("src", "enter"), { current: "src", ...stay, collapse: "src" });
-  assert.deepEqual(go("z.txt", "enter"), { current: "z.txt", ...stay, preview: "z.txt" });
+  assert.deepEqual(go("z.txt", "enter"), { current: "z.txt", ...stay, open: "z.txt" });
 
   // Nothing chosen yet (or the row went away): an arrow picks the first row, Enter does nothing.
   assert.deepEqual(go(null, "down"), { current: "src", ...stay });
@@ -246,7 +246,7 @@ const entries = new Map([
   // Search results are rows too: up, down and Enter work on them.
   const results = rankSearch(["a/one.txt", "b/two.txt"], "t").items;
   assert.deepEqual(moveKey(results, "a/one.txt", "down"), { current: "b/two.txt", ...stay });
-  assert.deepEqual(moveKey(results, "b/two.txt", "enter"), { current: "b/two.txt", ...stay, preview: "b/two.txt" });
+  assert.deepEqual(moveKey(results, "b/two.txt", "enter"), { current: "b/two.txt", ...stay, open: "b/two.txt" });
 }
 
 // The error strip after a refresh: a folder's read failure closed by hand stays closed
@@ -298,6 +298,66 @@ const entries = new Map([
   assert.equal(r.show, null);
   // The set it was given is left as it was.
   assert.equal(closed.size, 2);
+}
+
+// What a press does: a file opens its File popup, or with the platform's open-beside key
+// held (Cmd on macOS, Ctrl on Windows and Linux, where the platform key is the Windows or
+// Super key) a File tab beside; a folder folds or unfolds either way. The second press of a
+// double-click does nothing while the popup this panel opened is open (the first press
+// opened it), and opens when none is: the first press then went to closing another popup.
+// A "reading" row does nothing.
+{
+  const file = { path: "a.txt", name: "a.txt", folder: false, depth: 0, open: false };
+  const folder = { path: "src", name: "src", folder: true, depth: 0, open: false };
+  const result = { path: "src/b.js", name: "b.js", dir: "src" };
+  const click = (count, held = {}) => ({ click_count: count, modifiers: { platform: false, shift: false, control: false, alt: false, function: false, ...held } });
+  const cmd = { platform: true }, ctrl = { control: true };
+  const mac = { platform: "macos" }, win = { platform: "windows" }, linux = { platform: "linux" };
+  assert.equal(pressOf(file, click(1), mac), "popup");
+  assert.equal(pressOf(result, click(1), mac), "popup", "a search result is a file");
+  assert.equal(pressOf(file, click(1, cmd), mac), "beside");
+  assert.equal(pressOf(result, click(1, cmd), mac), "beside");
+  assert.equal(pressOf(file, click(1, ctrl), mac), "popup", "Ctrl is no open-beside key on macOS");
+  assert.equal(pressOf(file, click(1, ctrl), win), "beside");
+  assert.equal(pressOf(file, click(1, ctrl), linux), "beside");
+  assert.equal(pressOf(file, click(1, cmd), win), "popup", "the Windows key is no open-beside key");
+  assert.equal(pressOf(file, click(1, cmd), linux), "popup", "nor Super");
+  assert.equal(pressOf(file, click(1, cmd)), "beside", "an unknown platform is taken for macOS");
+  assert.equal(pressOf(file, click(2), { ...mac, popupOpen: true }), null);
+  assert.equal(pressOf(file, click(2, cmd), { ...mac, popupOpen: true }), null);
+  assert.equal(pressOf(file, click(2), { ...mac, popupOpen: false }), "popup");
+  assert.equal(pressOf(file, click(2, ctrl), { ...win, popupOpen: false }), "beside");
+  assert.equal(pressOf(folder, click(1), mac), "toggle");
+  assert.equal(pressOf(folder, click(1, cmd), mac), "toggle", "cmd on a folder is a plain press");
+  assert.equal(pressOf(folder, click(1, ctrl), win), "toggle");
+  assert.equal(pressOf(folder, click(2), { ...mac, popupOpen: true }), "toggle");
+  assert.equal(pressOf({ path: "src/", name: "", folder: false, depth: 1, open: false, loading: true }, click(1), mac), null);
+  assert.equal(pressOf(file, undefined, mac), "popup", "a key press");
+}
+
+// Show Diff's target: a file with a mark git can compare, as the Commit panel opens it (the
+// work tree against HEAD, its path from the repository's root); none outside a repository,
+// for a clean or an ignored file.
+{
+  const repo = { repoRoot: "/w/repo", prefix: "app/", on: "box" };
+  assert.deepEqual(diffTarget({ ...repo, path: "src/a.js", mark: "modified" }), { root: "/w/repo", on: "box", path: "app/src/a.js", status: "modified" });
+  for (const mark of ["added", "deleted", "conflict"]) assert.equal(diffTarget({ ...repo, path: "a", mark })?.status, mark);
+  assert.equal(diffTarget({ ...repo, path: "a", mark: "ignored" }), null);
+  assert.equal(diffTarget({ ...repo, path: "a", mark: null }), null);
+  assert.equal(diffTarget({ repoRoot: null, prefix: "", on: null, path: "a", mark: "modified" }), null);
+  assert.deepEqual(Object.keys(LETTER).sort(), ["added", "conflict", "deleted", "modified"], "the marks a row shows a letter for are the ones Show Diff opens");
+}
+
+// The row menu: a file's ways to open first (Open Beside only with a pane to open beside),
+// Show Diff for a marked file, then the copies and Finder below a line.
+{
+  const values = (items) => items.map((it) => it.value);
+  assert.deepEqual(values(rowMenu({ beside: true, diff: true, reveal: true })), ["beside", "tab", "diff", "path", "relative", "reveal"]);
+  assert.deepEqual(values(rowMenu({ beside: false })), ["tab", "path", "relative"]);
+  assert.deepEqual(values(rowMenu({ folder: true, beside: true, diff: true, reveal: true })), ["path", "relative", "reveal"], "a folder opens nothing");
+  const items = rowMenu({ beside: true, diff: true });
+  assert.deepEqual(items.filter((it) => it.rule).map((it) => it.value), ["path"]);
+  assert.deepEqual(items.map((it) => it.key), ["files.openBeside", "files.openInNewTab", "files.showDiff", "files.copyPath", "files.copyRelativePath"]);
 }
 
 console.log("ok");

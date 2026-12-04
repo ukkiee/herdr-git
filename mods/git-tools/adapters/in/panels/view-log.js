@@ -17,13 +17,13 @@ import { exec, theme, settings, layout } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { repoRoot } from "../../../core/app/git-root.js";
 import { readTurns, STUCK } from "../logic/read-turns.js";
-import { oneTimer, dwell, each, spawnOrUndo } from "../logic/later.js";
+import { oneTimer, dwell, peekHold, each, spawnOrUndo } from "../logic/later.js";
 import { moveRecent, newestKept } from "../logic/recent.js";
 import { readRefsState, readGitDir, refsChanged, resolveCommit } from "../../../core/app/git-log.js";
 import { factsCache } from "../logic/facts-cache.js";
 import { fetchAll, restoreBranch, trackedBranch } from "../../../core/app/git-branch.js";
 import { remoteFailure } from "../../../core/app/git-remote.js";
-import { location, watchSettled, panelFrame, toolbar, spacer, iconButton, notice, notRepository, errorStrip, noteBar, sentence, toggleLogPanel, logInFront, broadcast, scriptedRepo, takeWrite, releaseWrite, writeBlock, writeName, writingOn, readBlocked, fromRepo, gitButtonPlaced, openMenu, progressBar, TOOLBAR_PAD, TOOLBAR_GAP, ICON_BUTTON, failure } from "../shared/ui.js";
+import { location, peeking, watchSettled, panelFrame, toolbar, spacer, iconButton, notice, notRepository, errorStrip, noteBar, sentence, toggleLogPanel, logInFront, broadcast, scriptedRepo, takeWrite, releaseWrite, writeBlock, writeName, writingOn, readBlocked, fromRepo, gitButtonPlaced, openMenu, progressBar, TOOLBAR_PAD, TOOLBAR_GAP, ICON_BUTTON, failure } from "../shared/ui.js";
 import { sameRepo, writeTarget } from "../../out/lock.js";
 import { serveBranch } from "../dialogs/view-branch-new.js";
 import { serveDeletedBranches } from "../dialogs/view-deleted-branches.js";
@@ -249,6 +249,7 @@ export default class LogView {
     this.polls = readTurns(); // the poll's look at the refs
     this.catching = oneTimer(); // render's catchUp, one timer at a time
     this.stay = dwell(); // a folder moved to is read once it has stayed DWELL ms (refresh)
+    this.peek = peekHold(peeking); // a poll under a peek waits for it to close (holdRead)
     this.checkOnly = false; // a move kept what was shown: the search after it only checks (refresh)
     this.confirmed = false; // the search has found the repository shown for the folder followed now (writeRepo)
     this.watching = null; this.watcher = null; // the git folder's watch: its record and handle (watch)
@@ -817,6 +818,11 @@ export default class LogView {
     this.watcher = null;
   }
 
+  // Under a peek nothing is read: one poll is made once it closes (later.js peekHold). The
+  // toolbar's VCS widget asks too before it reads (view-vcs-widget.js), and that poll reads
+  // the widget as well.
+  holdRead(cx) { return this.peek.hold(cx, (cx) => this.poll(cx)); }
+
   // Remembers the refs' state without reading the list (a reload just did).
   note(cx) {
     const repo = this.repo;
@@ -835,6 +841,7 @@ export default class LogView {
   // one gone from under the panel (a worktree removed) shows its notice (refresh), not the
   // failed read's words, which for a folder that isn't there only say git "cannot run".
   poll(cx) {
+    if (this.holdRead(cx)) return;
     // The widget's read is its own: one the host refuses costs this poll nothing.
     if (this.drawsWidget() && this.shown()) each(() => this.widget.refresh(cx));
     // A folder moved to is read once it has stayed DWELL ms (refresh): nothing of it before

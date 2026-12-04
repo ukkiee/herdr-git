@@ -6,7 +6,8 @@
 // outside a repository; at a zoom; in a narrow column. And which moves are drawn at once,
 // what a folder left keeps, how Collapse All holds while the panel looks, how often a
 // frame reads where it is, how a panel behind the Git console takes up what came
-// meanwhile, and where a write goes: a menu picked after the screen moved, a remembered
+// meanwhile, how the four screens that follow the focus hold still under a peek (the
+// Commit panel, the Files panel and the VCS widget block made here too), and where a write goes: a menu picked after the screen moved, a remembered
 // folder before its repository is found again, a button drawn before the screen moved.
 // Nothing is read: the timers and tasks it asks for run only when a check calls them.
 // Branches… from the panel and the VCS widget's read of a remembered folder are the scenes
@@ -76,6 +77,7 @@ let SETTINGS = {}; // what herdr's settings() gives: a test sets the zoom
 let looked = 0; // calls to herdr's spaces(): each location() reads it
 let LAYOUT = null; // what herdr's layout() gives: a check sets the Git panel
 let SPACES = []; // what herdr's spaces() gives: a check sets the shown space's folder
+let FOCUSED = null; // what herdr's focused() gives: a check opens a peek
 // What herdr's exec, watchFolder and openOverlay do: a check that runs git sets them.
 let EXEC = never, WATCH = never, OVERLAY = () => {};
 const FAKES = {
@@ -87,7 +89,7 @@ const FAKES = {
   herdr: {
     theme: () => new Proxy({}, { get: () => "#808080" }),
     props: () => ({ view: "log" }), settings: () => SETTINGS, shared: () => null,
-    spaces: () => { looked++; return SPACES; }, panes: () => [], focused: () => null, layout: () => LAYOUT,
+    spaces: () => { looked++; return SPACES; }, panes: () => [], focused: () => FOCUSED, layout: () => LAYOUT,
     exec: (...a) => EXEC(...a), run: never, readTextFile: never, writeTextFile: never, appHome: never, home: never,
     pickFolder: never, watchFolder: (...a) => WATCH(...a), notify: () => {}, setShared: () => {},
     openOverlay: (...a) => OVERLAY(...a), closeOverlay: () => {}, nextCommand: () => null,
@@ -788,6 +790,63 @@ for (const [name, kept] of [["main", 4], ["feature/a-branch-name-much-wider-than
   afters.find(([ms]) => ms === 0)?.[1](cx);
   assert.equal(polled, 1, "in front, the lock let go of: one check");
   LAYOUT = null;
+}
+
+// A peek (a sub-agent clicked in the sidebar: Herdr's dialog over most of the window, its
+// terminal holding the keyboard) moves none of the four screens that follow the focus to
+// the folder of the terminal peeked at, and their polls read nothing under it. One look a
+// second then reads once after it closes, and only on a screen whose read was put off.
+{
+  const { dwell } = await import("../logic/later.js");
+  const { default: Commit } = await import("./view-commit.js");
+  const { default: Files } = await import("./view-files.js");
+  const { default: WidgetBlock } = await import("./view-vcs-widget.js");
+  const PEEK = { space: "s1", tab: "c1", pane: null, terminal: "t9", cwd: "/elsewhere", shown: null, agent: null };
+  const HERE = JSON.stringify(["/b", null]);
+  let spawned = 0;
+  const spy = new Proxy({}, { get: (_t, k) => (k === "spawn" ? () => { spawned++; } : cx[k]) });
+  const screen = (S) => {
+    const s = new S();
+    s.bus = ANY; s.locks = new Proxy({}, { get: (_t, k) => (k === "holder" ? () => null : k === "then" ? undefined : ANY) });
+    s.wait = () => () => {}; s.lang = "en"; s.t = translator("en");
+    s.init({}, spy);
+    return s;
+  };
+  // Each screen on /b, its folder taken up long ago (no DWELL wait). A poll here is its 10 s
+  // timer's call, and for the panels another screen's "changed" too (on another worktree
+  // for the Commit panel: its Stash tab reads that one).
+  const screens = [
+    ["the Log panel", () => { const log = panel({ view: "log" }); found(log, "/b"); log.stay = dwell(); return { s: log, poll: (cx) => { log.poll(cx); log.event({ type: "changed", root: "/b" }, cx); }, at: () => log.contextKey() }; }],
+    ["the Commit panel", () => {
+      const c = screen(Commit); c.context = c.contextKey(); c.stay = dwell(); c.repo = { git: ANY, root: "/b", on: null, folder: "/b" };
+      return { s: c, poll: (cx) => { c.refresh(cx); c.event({ type: "changed", root: "/b-worktree" }, cx); }, at: () => c.contextKey() };
+    }],
+    ["the Files panel", () => { const f = screen(Files); f.stay = dwell(); return { s: f, poll: (cx) => f.refresh(cx), at: () => f.root }; }],
+    ["the VCS widget block", () => { const b = screen(WidgetBlock); b.widget.context = b.widget.contextKey(); b.widget.stay = dwell(); return { s: b, poll: (cx) => b.widget.refresh(cx), at: () => b.widget.contextKey() }; }],
+  ];
+  for (const [what, make] of screens) {
+    SPACES = [{ id: "s1", active: true, folder: "/b", machine: null }];
+    FOCUSED = null;
+    const { poll, at } = make();
+    const before = at();
+    assert.ok(before === HERE || before === "/b", `${what} follows /b`);
+    FOCUSED = PEEK;
+    assert.equal(at(), before, `${what}: the peek moves it nowhere`);
+    afters = []; everies = []; spawned = 0;
+    poll(spy);
+    poll(spy);
+    const looks = () => everies.filter(([ms]) => ms === 1000);
+    assert.equal(spawned, 0, `${what}: a poll under the peek reads nothing`);
+    assert.equal(looks().length, 1, `${what}: one look, however many polls`);
+    looks()[0][1](spy);
+    assert.equal(spawned, 0, `${what}: still open, still nothing`);
+    FOCUSED = null;
+    looks()[0][1](spy);
+    assert.equal(looks().length, 0, `${what}: closed, the look stops`);
+    assert.ok(spawned > 0, `${what}: and reads at once`);
+    assert.equal(at(), before, `${what}: on the folder it showed`);
+  }
+  SPACES = []; FOCUSED = null; afters = []; everies = [];
 }
 
 // Behind the Git console the panel does what it does with the Git panel hidden, no more and

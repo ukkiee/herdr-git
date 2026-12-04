@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { oneTimer, dwell, DWELL, grace, GRACE, each, spawnOrUndo } from "./later.js";
+import { oneTimer, dwell, DWELL, grace, GRACE, peekHold, PEEK_LOOK, each, spawnOrUndo } from "./later.js";
 
 const REFUSED = "exceeded the per-runtime outstanding host task limit of 1024";
 
@@ -175,6 +175,50 @@ const fakeCx = () => {
   assert.deepEqual([g.waiting(), g.over()], [true, true], "skipped: over at once");
   assert.equal(g.start(f.cx, () => {}), false, "a skipped wait goes on");
   assert.deepEqual(f.timers(), []);
+}
+
+// peekHold: under a peek a read is put off, and one timer looks every PEEK_LOOK ms however
+// many are; once the peek is over the last one is made, once, and the timer stops. A read
+// asked with no peek open goes ahead: the one put off is dropped and its timer stopped. A
+// refused timer keeps the read put off, and the next hold under the peek sets one.
+{
+  let open = true, refusing = false;
+  const everies = [];
+  const cx = { timer: { every: (ms, fn) => {
+    if (refusing) throw new Error(`cx.timer.every(ms, fn) ${REFUSED}`);
+    const t = { ms, fn, on: true, cancel: () => { t.on = false; } };
+    everies.push(t);
+    return t;
+  } } };
+  const live = () => everies.filter((t) => t.on);
+  const look = () => { for (const t of live()) t.fn(cx); };
+  const p = peekHold(() => open), made = [];
+  assert.equal(PEEK_LOOK, 1000);
+  assert.equal(p.hold(cx, () => made.push("a")), true, "under a peek: put off");
+  assert.equal(p.hold(cx, () => made.push("b")), true);
+  assert.deepEqual(live().map((t) => t.ms), [PEEK_LOOK], "one timer");
+  look();
+  assert.deepEqual(made, [], "still open: nothing read");
+  open = false;
+  look();
+  assert.deepEqual(made, ["b"], "closed: the last read put off, once");
+  assert.equal(live().length, 0, "and the timer stops");
+  assert.equal(p.hold(cx, () => made.push("c")), false, "no peek: read now");
+  open = true;
+  p.hold(cx, () => made.push("d"));
+  open = false;
+  assert.equal(p.hold(cx, () => made.push("e")), false, "a read asked once it closed goes ahead");
+  assert.equal(live().length, 0, "and stops the timer");
+  look();
+  assert.deepEqual(made, ["b"], "so the read put off isn't made too");
+  open = true; refusing = true;
+  assert.equal(p.hold(cx, () => made.push("f")), true, "a refused timer: still put off");
+  refusing = false;
+  p.hold(cx, () => made.push("g"));
+  assert.equal(live().length, 1, "the next hold sets the timer");
+  open = false;
+  look();
+  assert.deepEqual(made, ["b", "g"]);
 }
 
 // each: a refused task or timer costs only its own call; the calls after it still run, and the

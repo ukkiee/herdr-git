@@ -44,8 +44,8 @@ oxlint를 설치합니다.
   `failure-fields.test.mjs`가 실패합니다.
 - **판단은 git 모듈과 순수 모듈**(`core/`, `adapters/in/logic`)에 둡니다. 화면의 모양과
   동작에는 자동 테스트가 없기 때문입니다(화면 모듈을 돌리는 테스트 넷은 정해진 몇 장면만 봅니다:
-  하나는 Log panel을 그리고, 하나는 VCS widget을 시작하고, 하나는 Git console을 돌리고, 하나는
-  Push dialog를 그립니다).
+  하나는 Log panel을 그리고 peek 밑에서 포커스를 따르는 다른 패널도 시작해 보고, 하나는 VCS widget을
+  시작하고, 하나는 Git console을 돌리고, 하나는 Push dialog를 그립니다).
 - **mod 코드를 쓰기 전에** Herdr 앱 홈(`~/.config/herdr-app`)의 `AGENTS.md`, Herdr의 mod
   작성 안내를 읽으세요.
 

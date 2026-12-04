@@ -138,6 +138,9 @@ git update-ref -d refs/git-tools/deleted-branches
 - **Git panel** (under the work area; the Git button beside Changes, `cmd-shift-g`): a
   **Log** tab and a **Console** tab, and Hide. The tab behind keeps its place, and while Console
   is in front the Log tab stops its checks, as when the panel is hidden.
+- **Under a peek** (a sub-agent clicked in the sidebar opens it over the window): the
+  Commit panel, the Files panel, the Log panel and the VCS widget keep the repository they
+  showed and read nothing until it closes, then catch up within 1 s.
 - **Log panel** (the Git panel's Log tab)
   - Branch tree: current branch, then favorites, then by name. Checkout, new branch,
     merge, rebase, update, rename, compare, delete, deleted branches, fetch, favorites,

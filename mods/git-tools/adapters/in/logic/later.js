@@ -66,6 +66,40 @@ function hold(state, cx, fn) {
   return true;
 }
 
+// A peek (focus-repo.js peekOpen) covers most of the window: the screens under it read
+// nothing while it is open, and the first look after it closes reads once.
+export const PEEK_LOOK = 1000;
+
+// peekHold(peeking) → {
+//   hold(cx, read) → bool  true while peeking(): the read is put off, not made, and one timer
+//                          looks every PEEK_LOOK ms; once the peek is over it calls the read
+//                          put off last, once. False with no peek open: read now. A read put
+//                          off before is dropped then and its timer stopped: the read made
+//                          now stands for it
+// }
+// A timer the host refuses keeps the read put off: the next hold under the peek sets one
+// again, and one after it reads at once.
+export function peekHold(peeking) {
+  const state = { read: null, timer: null };
+  const stop = () => { state.timer?.cancel(); state.timer = null; };
+  return {
+    hold: (cx, read) => {
+      if (!peeking()) { state.read = null; stop(); return false; }
+      state.read = read;
+      if (state.timer) return true;
+      try {
+        state.timer = cx.timer.every(PEEK_LOOK, (cx) => {
+          if (peeking()) return;
+          const put = state.read;
+          state.read = null; stop();
+          if (put) each(() => put(cx));
+        });
+      } catch { state.timer = null; }
+      return true;
+    },
+  };
+}
+
 // A read that most often answers at once (a commit's files) would flash its skeleton for a
 // frame or two each time. For this long a screen keeps what it showed, and the answer
 // replaces it in one step; past it, the screen shows that it waits.

@@ -92,8 +92,9 @@ export default class StashTab {
   }
 
   // A write on the panel's own repository already reads the list again with the panel's
-  // read; one on another worktree (or any unseen ones, no root) changes it too.
-  event(e, cx) { if (e.type === "changed" && (!e.root || e.root !== this.repo?.root)) this.refresh(cx); }
+  // read; one on another worktree (or any unseen ones, no root) changes it too. Under a
+  // peek the panel's refresh once it closes reads it (view-commit.js holdRead).
+  event(e, cx) { if (e.type === "changed" && (!e.root || e.root !== this.repo?.root) && !this.host.holdRead(cx)) this.refresh(cx); }
 
   // Commands the panel passes on: true when taken.
   //   commit-stash: the Stash dialog. commit-unstash: the Stash tab, when there is a stash.

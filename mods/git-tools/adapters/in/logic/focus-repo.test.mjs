@@ -1,7 +1,7 @@
 // node focus-repo.test.mjs: which folder the Log and Commit panels follow, from Herdr's
 // live data (no app, no git).
 import assert from "node:assert/strict";
-import { whereFocused, layoutLoading, rememberTab, newPanes, noteOpened, registerTab, isTabScreen, paneRename, ownPaneRename } from "./focus-repo.js";
+import { whereFocused, peekOpen, layoutLoading, rememberTab, newPanes, noteOpened, registerTab, isTabScreen, paneRename, ownPaneRename } from "./focus-repo.js";
 
 const space = { id: "s1", active: true, folder: "/home/me/practice", machine: null };
 const term = (pane, cwd, extra = {}) => ({ pane, terminal: `t-${pane}`, tab: "tab1", cwd, ...extra });
@@ -37,6 +37,29 @@ const tab = (pane) => ({ pane, terminal: null, mod: "git-tools", tab: `tab-${pan
 {
   assert.deepEqual(whereFocused({ space, focused: { pane: null, terminal: "box/t7", cwd: "/srv/b" }, panes: [], tabs: {} }), { folder: "/srv/b", on: "box", space: "s1" });
   assert.deepEqual(whereFocused({ space: { ...space, machine: "m2" }, focused: { pane: "p1" }, panes: [term("p1", "/w")], tabs: {} }), { folder: "/w", on: "m2", space: "s1" });
+}
+
+// A peek (Herdr's dialog for a sub-agent clicked in the sidebar) gives its terminal the
+// keyboard, and focused() names it with no pane. So does a layout terminal block someone
+// clicked into, a floating one too: no peek. Nor is a pane, a pane-less focus without a
+// terminal, or no focus at all. The layout is read only for a terminal with no pane.
+{
+  const tree = { id: "root", type: "column", children: [
+    { id: "term", type: "block", content: { terminal: "t7" }, floating: [{ id: "f", content: { terminal: "t8" } }] },
+    { id: "git", type: "block", content: { mod: "git-tools", props: { view: "log" } } },
+  ] };
+  let read = 0;
+  const layout = () => { read++; return tree; };
+  const peek = { space: "s1", tab: "c1", pane: null, terminal: "t9", cwd: "/elsewhere" };
+  assert.equal(peekOpen({ focused: peek, layout }), true, "a terminal over the layout");
+  assert.equal(peekOpen({ focused: { ...peek, terminal: "box/t9" }, layout: () => null }), true, "one on another machine, with no layout");
+  assert.equal(peekOpen({ focused: { ...peek, terminal: "t7" }, layout }), false, "a layout terminal block");
+  assert.equal(peekOpen({ focused: { ...peek, terminal: "t8" }, layout }), false, "a floating one");
+  assert.equal(read, 3);
+  assert.equal(peekOpen({ focused: { ...peek, pane: "p1", terminal: "t-p1" }, layout }), false, "a pane");
+  assert.equal(peekOpen({ focused: { ...peek, terminal: null }, layout }), false, "no terminal");
+  assert.equal(peekOpen({ focused: null, layout }), false, "nothing focused");
+  assert.equal(read, 3, "the layout is read only for a terminal with no pane");
 }
 
 // When the app starts, spaces() is empty until this computer's layout is read: no folder

@@ -27,14 +27,14 @@ import { exec, theme } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { repoRoot } from "../../../core/app/git-root.js";
 import { readTurns } from "../logic/read-turns.js";
-import { oneTimer, dwell, each } from "../logic/later.js";
+import { oneTimer, dwell, peekHold, each } from "../logic/later.js";
 import { moveRecent } from "../logic/recent.js";
 import { readStatus } from "../../../core/app/git-status.js";
 import { readGitDir, stateChanged } from "../../../core/app/git-log.js";
 import { readOperation } from "../../../core/app/git-operation.js";
 import { readLastCommit } from "../../../core/app/git-show.js";
 import { buildRows, checkState, toggleIncluded, keepIncluded, folderKeys, parentIndex } from "../../../core/domain/tree.js";
-import { tip, location, watchSettled, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, panelFrame, toolbar, spacer, iconButton, checkbox, row, notice, skeleton, skeletonSize, faded, notRepository, errorStrip, noteBar, WindowedList, logPanelShown, toggleLogPanel, gitButtonPlaced, openMenu, openDialog, takeWrite, releaseWrite, writeBlock, writeName, readBlocked, copyId, progressBar, activeSpaceId, failure, readFailure, reworded } from "../shared/ui.js";
+import { tip, location, peeking, watchSettled, uiGlyph, ICON, fileGlyph, folderGlyph, darkLook, panelFrame, toolbar, spacer, iconButton, checkbox, row, notice, skeleton, skeletonSize, faded, notRepository, errorStrip, noteBar, WindowedList, logPanelShown, toggleLogPanel, gitButtonPlaced, openMenu, openDialog, takeWrite, releaseWrite, writeBlock, writeName, readBlocked, copyId, progressBar, activeSpaceId, failure, readFailure, reworded } from "../shared/ui.js";
 import { sameRepo } from "../../out/lock.js";
 import CommitForm from "./commit-form.js";
 import { openRollback, serveRollback } from "../dialogs/view-rollback.js";
@@ -159,6 +159,7 @@ export default class CommitView {
     this.moving = oneTimer(); // what render leaves to a timer, one at a time
     this.parted = false; // a move was taken up and no refresh ran since (see move)
     this.stay = dwell(); // a folder moved to is read once it has stayed DWELL ms (refresh)
+    this.peek = peekHold(peeking); // a read under a peek waits for it to close (holdRead)
     this.watching = null; // the watches of the shown root: { root, stops } (watch)
     this.list = new WindowedList("commit-files");
     this.handle = cx.focus_handle();
@@ -306,10 +307,11 @@ export default class CommitView {
     if (this.reads.busy()) { this.again = true; return; }
     if (this.readBlocked()) { this.waiting = true; return; }
     this.waiting = false;
-    // A folder moved to is read once it has stayed DWELL ms: one passed through is never
-    // read. What it shows meanwhile is its remembered view or the skeleton, and settled()
-    // holds already, so a press writes to the repository shown, never to the one left.
-    if (!folder || this.stay.hold(cx, (cx) => this.refresh(cx))) return;
+    // Under a peek nothing is read until it closes (holdRead). A folder moved to is read
+    // once it has stayed DWELL ms: one passed through is never read. What it shows
+    // meanwhile is its remembered view or the skeleton, and settled() holds already, so a
+    // press writes to the repository shown, never to the one left.
+    if (!folder || this.holdRead(cx) || this.stay.hold(cx, (cx) => this.refresh(cx))) return;
     const turn = this.reads.start();
     this.again = false;
     let held = false, used = false;
@@ -392,6 +394,11 @@ export default class CommitView {
       }
     });
   }
+
+  // Under a peek nothing is read: one refresh is made once it closes (later.js peekHold).
+  // The Stash tab asks too before it reads on another worktree's change, and that refresh
+  // reads its list as well.
+  holdRead(cx) { return this.peek.hold(cx, (cx) => this.refresh(cx)); }
 
   // Taking up another folder: the folder left is remembered, and the panel shows the one
   // moved to as it was left there (recall), or its skeleton. render calls it before it

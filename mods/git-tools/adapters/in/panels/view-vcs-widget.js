@@ -16,6 +16,8 @@
 //   popupRight(origin)?           the rightmost window px the popup may reach (origin: the
 //                                 widget's top left), or undefined
 //   popupSide()?                  where a branch's menu opens beside the popup: "right" (default) or "left"
+//   holdRead(cx)? → bool          true under a peek: the widget reads nothing, and the host
+//                                 reads once it closes, the widget included (later.js peekHold)
 // and the host's copy serves the dialogs the widget opens with it as owner: New Branch,
 // Delete Branch (view-branch-new.js serveBranch) and Push (view-push.js servePush).
 //
@@ -31,7 +33,7 @@ import { exec, theme, run } from "herdr";
 import { makeGit } from "../../out/git.js";
 import { repoRoot } from "../../../core/app/git-root.js";
 import { readTurns } from "../logic/read-turns.js";
-import { oneTimer, dwell, each, spawnOrUndo } from "../logic/later.js";
+import { oneTimer, dwell, peekHold, each, spawnOrUndo } from "../logic/later.js";
 import { popupPress } from "../logic/popup-press.js";
 import { readHeads, widgetFace, faceOf } from "../../../core/app/git-heads.js";
 import { moveRecent } from "../logic/recent.js";
@@ -40,7 +42,7 @@ import { readOperation, continueOperation, abortOperation, skipOperation, operat
 import { checkout, deleteBranch, readFavorites } from "../../../core/app/git-branch.js";
 import { pressSpot, widgetBlockWidth, widgetWidth, TAB_BAND } from "../logic/ui-size.js";
 import { openConflicts, openConflictsIfStopped } from "../dialogs/view-conflicts.js";
-import { location, watchSettled, uiGlyph, iconButton, darkLook, skeleton, broadcast, openCommitPanel, openMenu, takeWrite, releaseWrite, writeBlock, readBlocked, sentence, notify } from "../shared/ui.js";
+import { location, peeking, watchSettled, uiGlyph, iconButton, darkLook, skeleton, broadcast, openCommitPanel, openMenu, takeWrite, releaseWrite, writeBlock, readBlocked, sentence, notify } from "../shared/ui.js";
 import { writeTarget } from "../../out/lock.js";
 import { openPush, servePush } from "../dialogs/view-push.js";
 import { openBranchNew, openBranchDelete, serveBranch } from "../dialogs/view-branch-new.js";
@@ -115,8 +117,9 @@ export class VcsWidget {
     // Once Herdr is done without a folder, that is the answer, drawn now: the folder never
     // came, so the context is unchanged and nothing else redraws the waiting bar.
     if (!folder) { if (!this.pending && !this.read) { this.read = true; cx.notify(); } return; }
-    // A folder moved to is read once it has stayed DWELL ms: one passed through is never read.
-    if (this.stay.hold(cx, (cx) => this.refresh(cx))) return;
+    // Under a peek nothing is read (holdRead). A folder moved to is read once it has stayed
+    // DWELL ms: one passed through is never read.
+    if (this.host.holdRead?.(cx) || this.stay.hold(cx, (cx) => this.refresh(cx))) return;
     // A write running there would be seen half done: read once it ends (catchUp).
     if (this.repo && readBlocked(this.host, this.repo)) { this.waiting = true; return; }
     this.waiting = false;
@@ -431,6 +434,7 @@ export default class VcsWidgetBlock {
   init(_p, cx) {
     this.busy = null; // the work of this copy's git write (ui.js takeWrite)
     this.held = null;
+    this.peek = peekHold(peeking); // the widget's read under a peek waits for it to close (holdRead)
     this.widget = new VcsWidget();
     this.widget.init(this, { who: "vcs.widget" });
     // From a timer, not from init: see VcsWidget.firstLook. The widget's catchUp (render) sets
@@ -443,6 +447,7 @@ export default class VcsWidgetBlock {
 
   get repo() { return this.widget?.repo ?? null; }
   where() { return location(); }
+  holdRead(cx) { return this.peek.hold(cx, (cx) => this.widget.refresh(cx)); }
 
   // The block is the window's top right corner, so its popup keeps inside the block's right
   // edge and a branch's menu opens on the popup's left. origin: the widget's top left,

@@ -1,6 +1,6 @@
 // node graph.test.mjs: where the commit graph puts dots and lines (pure, no git).
 import assert from "node:assert/strict";
-import { layoutGraph, collapseLinear, reachableFrom, longEdges, graphWindow, indexSegments, segmentsIn, fitLabels } from "./graph.js";
+import { layoutGraph, collapseLinear, reachableFrom, longEdges, graphWindow, lineReach, linesIn, fitLabels } from "./graph.js";
 
 // Commits as git-log.js gives them, newest first: [hash, ...parents].
 const commits = (...list) => list.map(([hash, ...parents]) => ({ hash, parents }));
@@ -197,20 +197,72 @@ assert.deepEqual(layoutGraph([]), { rows: [], carry: { lanes: [], next: 0 } });
 }
 
 // A row's lines in a sideways window: only the ones that cross it, whichever way round
-// their ends are, and a long merge line whose both ends are outside it.
+// their ends are, a long merge line whose both ends are outside it, none a long edge cut
+// hides; in the order they are drawn, by their left end.
 {
-  const seg = (name, x1, x2) => ({ name, x1, y1: 0, x2, y2: 24 });
-  const lines = [
-    seg("far right", 410, 410), seg("pass 0", 12, 12), seg("into window", 90, 104),
-    seg("back out", 320, 290), seg("across", 12, 400), seg("left edge", 100, 100),
-    seg("right edge", 300, 300), seg("just left", 99, 99), seg("just right", 301, 301),
-  ];
-  const index = indexSegments(lines);
-  const names = (from, to) => segmentsIn(index, from, to).map((s) => s.name).sort();
-  assert.deepEqual(names(100, 300), ["across", "back out", "into window", "left edge", "right edge"].sort());
-  assert.deepEqual(names(0, 50), ["across", "pass 0"].sort());
-  assert.deepEqual(names(500, 600), []);
-  assert.deepEqual(indexSegments([]).list, []);
+  const x = (lane) => 12 + lane * 20; // lanes 0..20 at 12, 32, … 412
+  // Lane 5's dot: lines from lanes 0..20 first (passing, or into the dot), then the dot's own.
+  const row = {
+    lane: 5, color: 0, cols: 21,
+    lines: [
+      { from: 0, to: 0, color: 0 }, // 0: pass 0, at 12
+      { from: 4, to: 4, color: 0 }, // 1: just left, at 92
+      { from: 8, to: null, color: 0 }, // 2: into the dot, 172 → 112
+      { from: 9, to: 9, color: 0 }, // 3: inside, at 192
+      { from: 14, to: 14, color: 0 }, // 4: right edge, at 292
+      { from: 15, to: 15, color: 0 }, // 5: just right, at 312
+      { from: 20, to: 20, color: 0 }, // 6: far right, at 412
+      { from: null, to: 5, color: 0 }, // 7: to the first parent, at 112
+      { from: null, to: 0, color: 0 }, // 8: across to lane 0, 112 → 12
+      { from: null, to: 19, color: 0 }, // 9: across to lane 19, 112 → 392
+    ],
+  };
+  const reach = lineReach(row, x);
+  assert.equal(reach, 280, "the widest line spans lanes 5 to 19");
+  const pick = (from, to, hide) => linesIn(row, from, to, { x, reach, hide });
+  assert.deepEqual(pick(100, 300), [8, 2, 7, 9, 3, 4], "by left end: 12 (8), the three at 112 as listed (2, 7, 9), 192, 292");
+  assert.deepEqual(pick(0, 50), [0, 8]);
+  assert.deepEqual(pick(500, 600), []);
+  assert.deepEqual(pick(100, 300, [3, 8]), [2, 7, 9, 4], "a cut's hidden lines are left out");
+  assert.deepEqual(linesIn({ lane: 0, lines: [] }, 0, 100, { x, reach: 0 }), []);
+  // Lines into the dot from lanes outside the window on either side still cross it.
+  const far = { lane: 10, color: 0, cols: 21, lines: [
+    { from: 0, to: null, color: 0 }, { from: 3, to: 3, color: 0 }, { from: 20, to: null, color: 0 }, { from: null, to: 10, color: 0 },
+  ] };
+  assert.deepEqual(linesIn(far, 150, 250, { x, reach: lineReach(far, x) }), [0, 2, 3], "12 → 212, 212 → 412 and the dot's own at 212");
+}
+
+// The same over layoutGraph's own rows, against every line checked one by one: histories
+// with merges and branches that fork and end at random, long edges cut, windows anywhere.
+{
+  let seed = 7;
+  const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  const x = (lane) => 5 + lane * 14 + 7;
+  for (let round = 0; round < 40; round++) {
+    // Newest first, children before parents: commit i's parents are among i+1..
+    const n = 60 + rnd(60), commits = [];
+    for (let i = 0; i < n; i++) {
+      const parents = [];
+      if (i < n - 1 && rnd(6)) parents.push(`c${i + 1 + rnd(Math.min(4, n - i - 1))}`);
+      if (i < n - 3 && !rnd(4)) parents.push(`c${i + 2 + rnd(n - i - 2)}`);
+      commits.push({ hash: `c${i}`, parents, refs: [] });
+    }
+    const { rows } = layoutGraph(commits);
+    const cuts = longEdges(rows, { long: 6, part: 1 });
+    rows.forEach((row, r) => {
+      const hide = cuts.get(r)?.hide ?? [];
+      const reach = lineReach(row, x);
+      for (let w = 0; w < 4; w++) {
+        const from = rnd(row.cols * 14 + 40) - 20, to = from + rnd(120);
+        const want = row.lines
+          .map((l, i) => { const a = x(l.from ?? row.lane), b = x(l.to ?? row.lane); return { i, lo: Math.min(a, b), hi: Math.max(a, b) }; })
+          .filter((e) => e.lo <= to && e.hi >= from && !hide.includes(e.i))
+          .sort((a, b) => a.lo - b.lo || a.i - b.i)
+          .map((e) => e.i);
+        assert.deepEqual(linesIn(row, from, to, { x, reach, hide }), want, `round ${round} row ${r} window ${from}..${to}`);
+      }
+    });
+  }
 }
 
 // Ref labels in the room a row leaves them: whole labels only, the rest counted as +N.

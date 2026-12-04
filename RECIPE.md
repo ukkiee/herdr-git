@@ -2420,10 +2420,10 @@ repositories):
 | `file-edit.js` | `EDIT_CHARS` (400000: the longest text the File tab edits), `SHOW_LINES` (20000), `SHOW_CHARS` (400000: what the File popup's rows show at most), `joinPath(root, path)` (in the root's own separator), `touchesFile(changed, root, path, { repo })` (whether a watch batch can change the file, or with `repo` its git mark), `NOTES` (the message keys said in place of the text), `readOf(text)` → `{ kind: "gone" \| "binary" \| "text", lock: null \| "notUtf8" \| "tooLong" }`, `readRefusal(error)` → `"tooLarge"` or `"unreadable"`, `readStep(state, answer)` → `"same"`, `"text"`, `{ note }` or `{ unread }` (what a read changes on screen), `headerMarks(marks)` → the File tab header's marks in order, `keyboardOf({ first, fresh, had })` (whether a new body takes the keyboard), `saveKey(platform)` → `{ keystroke, label }` (Cmd+S on macOS, Ctrl+S elsewhere), `codeLines(text, { lines, chars })` → `{ lines, cut }` (no line ends, a CRLF one included), `lineEnds(text)` → `"crlf"`, `"lf"`, `"mixed"` or `"none"`, `keepLineEnds(original, edited)` (the edited text with the file's own line ends), `lineStart(text, line)` (never past the end), `reloadEdit(old, next, cursor)` → `{ start, end, text, cursor }` or null (a new text as one stretch replaced, the cursor following its line), the File tab's doc: `opened(text)`, `dirty(doc, value)`, `diskRead(doc, disk, value)` → `{ doc, load }`, `saveOf(doc, value)` → `{ text, expected, value }` or null (no edits, or a conflict), `overwriteOf(doc, value)`, `discard(doc)` → `{ doc, load }` or null, `savedAs(doc, save, outcome)` |
 | `file-write.js` | `SAVES` (`<APP_FOLDER>/remote-saves`: the copies a save on another machine hands `hc`), `refusalOf(message)` → `"large"`, `"permission"`, `"machine"`, `"unreachable"` or `"other"`, `writeFile(host, path, text, expected, { on })` → `{ saved: true }`, `{ saved: false, disk }` (the disk didn't hold `expected`: its text now, null when gone) or `{ saved: false, failure: { reason, detail } }` (`host`: `exec`, `readTextFile`, `writeTextFile`, `appHome`), `saveLock(host, { on, platform })` → null, `"window"` (another machine from a Windows window) or `"machine"` (no `sh` there) |
 | `editor-language.js` | `editorLanguage(name)` (the extension the File tab hands the editor: the file's own, or a close syntax's for a language the editor lacks) |
-| `icon-theme.js` | `THEME_ROOT` (`"mods/git-tools/icons/theme"`), `DEFAULT_FILE_ICON` (`"file"`), `DEFAULT_FOLDER_ICON` (`"folder"`), `DEFAULT_DISABLED_PACKS` (`["ANGULAR"]`), `DEFAULT_EXCLUDE` (`["Zeit Now Ignore"]`), `makeIconTheme({ fileRules, folderRules, disabledPacks, exclude, root })` → `{ fileIcon, folderIcon, warm, stats }`, and the shared `fileIcon(path, { dark })`, `folderIcon(name, { open })` → the icon's path, `fileIconPath(icon, { dark, root })` (an icon name's file, its `_dark` variant on a dark background when it has one), `warmIcons()` (compiles the shared rules; `main.js` init) |
+| `icon-theme.js` | `THEME_ROOT` (`"mods/git-tools/icons/theme"`), `DEFAULT_FILE_ICON` (`"file"`), `DEFAULT_FOLDER_ICON` (`"folder"`), `DEFAULT_DISABLED_PACKS` (`["ANGULAR"]`), `DEFAULT_EXCLUDE` (`["Zeit Now Ignore"]`), `ICON_MEMO_MAX` (`2048`, the paths and folder names a theme remembers, the least recently looked up going first), `makeIconTheme({ fileRules, folderRules, disabledPacks, exclude, root, memoMax })` → `{ fileIcon, folderIcon, warm, stats }`, and the shared `fileIcon(path, { dark })`, `folderIcon(name, { open })` → the icon's path, `fileIconPath(icon, { dark, root })` (an icon name's file, its `_dark` variant on a dark background when it has one), `warmIcons()` (compiles the shared rules; `main.js` init) |
 | `icon-theme-data.js` | generated: `SOURCE`, `FILE_RULES`, `FOLDER_RULES` (`{ name, pattern, priority, icon, pack? }`, in source order), `DARK_FILE_ICONS`, `CLOSED_ONLY_FOLDER_ICONS`, `SKIPPED_RULES` |
 | `git-show.js` | `readCommit`, `readLastCommit(git, root, { known })` → `{ ok, err, hash, subject, files, same }` (`hash` null without a commit; `same`: HEAD is still `known`, nothing else read), `readContaining` |
-| `graph.js` | `layoutGraph(commits, carry)`, `graphWindow({ widest, listWidth, others, left })` → `{ room, left, max }`, `indexSegments(segments)`, `segmentsIn(index, from, to)`, `fitLabels(labels, room, { char, pad, gap, most })` → `{ shown, rest }` (`rest` 0 when not even `+N` fits), `reachableFrom(commits, start, { firstParent, through })` → Set (the hashes `start` reaches by the lines the graph draws), `collapseLinear(commits, { firstParent, through })` (the commits shown with linear branches folded: one parent, one child and no Ref label is left out), `longEdges(rows, { long, part })` → Map (with long edges off, where a line of `long` rows or more is cut and an arrow marks each cut) |
+| `graph.js` | `layoutGraph(commits, carry)`, `graphWindow({ widest, listWidth, others, left })` → `{ room, left, max }`, `lineReach(row, x)` → px (the most one of a row's lines spans sideways), `linesIn(row, from, to, { x, reach, hide })` → line indexes (a row's lines that touch the px range, by their left end, less the hidden ones), `fitLabels(labels, room, { char, pad, gap, most })` → `{ shown, rest }` (`rest` 0 when not even `+N` fits), `reachableFrom(commits, start, { firstParent, through })` → Set (the hashes `start` reaches by the lines the graph draws), `collapseLinear(commits, { firstParent, through })` (the commits shown with linear branches folded: one parent, one child and no Ref label is left out), `longEdges(rows, { long, part })` → Map (with long edges off, where a line of `long` rows or more is cut and an arrow marks each cut) |
 | `tree.js` | `buildRows(items, { grouped, collapsed, compact })`, `folderKeys`, `parentIndex`, `checkState`, `toggleIncluded`, `keepIncluded` |
 | `bus.js` | `KEEP`, `latest`, `era`, `append`, `take`, `post`, `makeCopy` |
 | `lock.js` | `BEAT`, `STALE`, `lockKey`, `sameRepo(a, b)` (same machine and root; false when either has no root), `writeTarget(screen, shown)` (where a write asked on `shown` goes: the screen's `writeRepo()`, the repository it has found for the folder the focus is on, when that is `shown`; else null), `repoName(root)` (the root's last folder name), `makeLocks` |
@@ -2457,10 +2457,10 @@ repositories):
 
 Each of these files' header says what it exports and why.
 
-`log-list.js` works out each row's graph once when its commits arrive (`indexSegments`
-of its lines, its width `5 + 5 + 14 × cols` px). On each render it takes the widest row in
+`log-list.js` works out each row's graph once when its commits arrive (its lines, their
+`lineReach` and its width `5 + 5 + 14 × cols` px). On each render it takes the widest row in
 view for `graphWindow` (the graph part's room, at most half the list and no more than the
-row's padding, gaps and columns leave, and how far it may scroll), draws only the lines `segmentsIn` the visible range, and fits each row's labels
+row's padding, gaps and columns leave, and how far it may scroll), draws only the lines `linesIn` the visible range, and fits each row's labels
 with `fitLabels` (kept until the room changes). Commit details draws the message with
 `gpui-kit`'s `list` (one item per line, only the items in view) and a
 `Scrollbar.vertical` over it.
@@ -2756,8 +2756,9 @@ with neither (80 file rules, 3 folder rules, and any rule written by hand) is tr
 every name, after the needles check. A lookup tries, in rank order, only the rules filed
 under the name and its last extension plus those, each with its own `^(?:pattern)$`, made
 the first time it is needed. Over the source's example names a first lookup runs 0.9 regular expressions on
-average, 7 at most. Every path (file) and name (folder) is remembered, so only the first
-draw of a name runs the rules. `dark` and `open` pick from the remembered
+average, 7 at most. The last 2,048 paths (file) and names (folder) looked up are remembered
+(`ICON_MEMO_MAX`, the least recently looked up going first: the memo lives as long as the
+mod), so a redraw runs the rules only for a name not drawn lately. `dark` and `open` pick from the remembered
 icon: `<icon>_dark.svg` where the theme has one, `foldersOpen/<icon>.svg` (closed for
 `plastic`, which has no open one). `makeIconTheme({ exclude })` makes a copy without the
 named rules, the place for an icon that draws wrong; left out, it is `DEFAULT_EXCLUDE`,
@@ -3534,7 +3535,11 @@ in English.
   timer or a task (a move to take up, `loading`, a write lock, the bus's pump) goes back when
   Herdr refuses it, so the next render tries again instead of the screen staying stuck.
 - A closed screen stays as well (it and its handlers point at each other), so a closing
-  copy empties it: `main.js` `close` calls `letGo(screen)` after the screen's own `close`.
+  copy empties it: `main.js` `close` calls `letGo(screen)` after the screen's own `close`,
+  then drops its props. `letGo` empties a plain object one level deep and keeps objects of a
+  class, so a screen that holds big values deeper lets them go in its own `close` and keeps
+  nothing a read brings after it: the VCS popup its `made.heads`, Merge Revisions its
+  `file.state`, Create Patch and Apply Patch their `CheckedFiles`.
   Closing a Log tab on a big repository gives back about 7 of its 11 MB. node frees
   cycles, so neither rule shows in a node test: measure in QuickJS.
 - `herdr-app status` lists overlays by mod name only.
@@ -3970,7 +3975,7 @@ Each line is one check: do what it says, see what follows.
 **Offline**
 
 1. Run `bun layout.test.mjs` and `bun install.test.mjs` at the root, `bun <file>` for
-   every `*.test.mjs` in `mods/git-tools` (91 files), `bun tools/gen-icon-theme.test.mjs`
+   every `*.test.mjs` in `mods/git-tools` (93 files), `bun tools/gen-icon-theme.test.mjs`
    and `bun tools/docs.test.mjs`: each exits 0 and prints `ok` (`docs: pass` for the last; the
    icon theme's after `skip: …` unless `ICON_THEME_SOURCE` is set). `node layout.test.mjs`
    and `node install.test.mjs` pass too: the install runs on node.

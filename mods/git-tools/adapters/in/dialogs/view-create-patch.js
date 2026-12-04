@@ -198,6 +198,7 @@ export default class CreatePatchView {
     this.handle.focus();
     cx.spawn(async (cx) => {
       const r = this.root ? await readStatus(makeGit(exec, this.on, { wait: this.wait }), this.root) : { ok: false, err: "" };
+      if (this.closed) return;
       if (r.ok) this.tree.set([...r.changes, ...r.unversioned], this.checked);
       else this.error = failureOf(this.t, r, "ui.gitFailed");
       this.read = true;
@@ -227,6 +228,13 @@ export default class CreatePatchView {
   }
 
   shut() { if (!this.running) close(this.overlay); }
+
+  // A closed dialog's husk stays for good, and letGo keeps an object of a class as it is
+  // (let-go.js): the tree's files and rows go here, and a read still running keeps nothing.
+  close() {
+    this.closed = true;
+    this.tree.set([]);
+  }
 
   render() {
     const t = theme(), writing = this.writing(), chosen = this.tree.chosen();

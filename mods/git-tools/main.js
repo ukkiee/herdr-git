@@ -301,6 +301,10 @@ export default class GitTools extends View {
     // The screen's own close first (it answers a menu, releases an editor), then what the
     // screen held: closed, it is never freed, so its data goes now (let-go.js).
     try { await this.say(() => this.screen.close?.(cx)); }
-    finally { letGo(this.screen); }
+    finally {
+      letGo(this.screen);
+      // The props too: a dialog's are what its opener passed (the files, the commits).
+      this.props = null;
+    }
   }
 }

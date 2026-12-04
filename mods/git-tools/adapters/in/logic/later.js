@@ -70,31 +70,37 @@ function hold(state, cx, fn) {
 // nothing while it is open, and the first look after it closes reads once.
 export const PEEK_LOOK = 1000;
 
-// peekHold(peeking) → {
-//   hold(cx, read) → bool  true while peeking(): the read is put off, not made, and one timer
-//                          looks every PEEK_LOOK ms; once the peek is over it calls the read
-//                          put off last, once. False with no peek open: read now. A read put
-//                          off before is dropped then and its timer stopped: the read made
-//                          now stands for it
+// peekHold(peeking, resume) → {
+//   hold(cx, ask?) → bool  asked where a read would start. True while peeking(): the read is
+//                          put off, `ask` (if given) kept with it, and one timer looks every
+//                          PEEK_LOOK ms; once the peek is over it calls resume(cx, asks) once,
+//                          `asks` the Set of what was kept. Once the peek is over and before
+//                          that timer rings, the next hold calls it at once, its own ask
+//                          kept too, and is true as well: the read asked for then goes with
+//                          the reads put off, not beside them. False with no peek open and
+//                          nothing put off: read now
 // }
-// A timer the host refuses keeps the read put off: the next hold under the peek sets one
-// again, and one after it reads at once.
-export function peekHold(peeking) {
-  const state = { read: null, timer: null };
-  const stop = () => { state.timer?.cancel(); state.timer = null; };
+// resume's own reads find nothing put off, so their holds are false. A timer the host
+// refuses keeps the reads put off: the next hold under the peek sets one again, and the
+// first one after the peek makes them.
+export function peekHold(peeking, resume) {
+  let asks = null, timer = null;
+  const stop = () => { timer?.cancel(); timer = null; };
+  const take = (cx) => {
+    const put = asks;
+    asks = null; stop();
+    each(() => resume(cx, put));
+  };
   return {
-    hold: (cx, read) => {
-      if (!peeking()) { state.read = null; stop(); return false; }
-      state.read = read;
-      if (state.timer) return true;
-      try {
-        state.timer = cx.timer.every(PEEK_LOOK, (cx) => {
-          if (peeking()) return;
-          const put = state.read;
-          state.read = null; stop();
-          if (put) each(() => put(cx));
-        });
-      } catch { state.timer = null; }
+    hold: (cx, ask) => {
+      const open = peeking();
+      if (!open && !asks) return false;
+      if (!asks) asks = new Set();
+      if (ask) asks.add(ask);
+      if (!open) { take(cx); return true; }
+      if (timer) return true;
+      try { timer = cx.timer.every(PEEK_LOOK, (cx) => { if (!peeking()) take(cx); }); }
+      catch { timer = null; }
       return true;
     },
   };

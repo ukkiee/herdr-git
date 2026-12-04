@@ -133,7 +133,7 @@ git update-ref -d refs/git-tools/deleted-branches
   숨기기. 뒤에 있는 탭은 보던 자리 그대로이고, 콘솔이 앞에 있는 동안 로그 탭은 패널을 숨겼을
   때처럼 주기 확인을 멈춥니다.
 - **peek 동안**(사이드바에서 하위 에이전트를 누르면 창 위에 열립니다): Commit panel, Files panel,
-  Log panel, VCS 위젯은 보던 저장소를 그대로 두고 닫힐 때까지 읽지 않으며, 닫히면 1초 안에
+  Log panel, VCS 위젯은 보던 저장소를 그대로 두고 닫힐 때까지 새로 읽지 않으며, 닫히면 1초 안에
   따라잡습니다.
 - **Log panel**(Git panel의 로그 탭)
   - Branch tree: 현재 브랜치, 즐겨찾기, 이름순으로 놓습니다. 체크아웃, 새 브랜치, 병합,

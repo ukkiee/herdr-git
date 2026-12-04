@@ -140,7 +140,7 @@ git update-ref -d refs/git-tools/deleted-branches
   is in front the Log tab stops its checks, as when the panel is hidden.
 - **Under a peek** (a sub-agent clicked in the sidebar opens it over the window): the
   Commit panel, the Files panel, the Log panel and the VCS widget keep the repository they
-  showed and read nothing until it closes, then catch up within 1 s.
+  showed and start no read until it closes, then catch up within 1 s.
 - **Log panel** (the Git panel's Log tab)
   - Branch tree: current branch, then favorites, then by name. Checkout, new branch,
     merge, rebase, update, rename, compare, delete, deleted branches, fetch, favorites,

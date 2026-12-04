@@ -159,7 +159,7 @@ export default class CommitView {
     this.moving = oneTimer(); // what render leaves to a timer, one at a time
     this.parted = false; // a move was taken up and no refresh ran since (see move)
     this.stay = dwell(); // a folder moved to is read once it has stayed DWELL ms (refresh)
-    this.peek = peekHold(peeking); // a read under a peek waits for it to close (holdRead)
+    this.peek = peekHold(peeking, (cx) => this.refresh(cx)); // a read under a peek waits for it to close (holdRead)
     this.watching = null; // the watches of the shown root: { root, stops } (watch)
     this.list = new WindowedList("commit-files");
     this.handle = cx.focus_handle();
@@ -395,10 +395,10 @@ export default class CommitView {
     });
   }
 
-  // Under a peek nothing is read: one refresh is made once it closes (later.js peekHold).
-  // The Stash tab asks too before it reads on another worktree's change, and that refresh
-  // reads its list as well.
-  holdRead(cx) { return this.peek.hold(cx, (cx) => this.refresh(cx)); }
+  // Under a peek no read starts: one refresh is made once it closes (later.js peekHold). The
+  // Stash tab asks too before it reads its list alone (commit-stash-tab.js), and that
+  // refresh reads the list as well.
+  holdRead(cx) { return this.peek.hold(cx); }
 
   // Taking up another folder: the folder left is remembered, and the panel shows the one
   // moved to as it was left there (recall), or its skeleton. render calls it before it

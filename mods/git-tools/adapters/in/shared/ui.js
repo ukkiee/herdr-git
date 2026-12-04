@@ -113,11 +113,15 @@ let beforePeek = null;
 // and the machine to run git on (null: this computer). A tab this mod opened stands for
 // the repository it was opened on (focus-repo.js). `loading`: no folder yet, because Herdr
 // is still reading the layout one would come from (focus-repo.js layoutLoading): no folder
-// is not an answer then. While a peek is open over the same space (peeking), the place
-// the focus was at before it: the terminal peeked at moves no screen to its folder.
+// is not an answer then. While a peek is open (peeking), the place the focus was at before
+// it in the same space, else (a copy started under it, another space) no folder yet, as
+// while Herdr reads the layout: the terminal peeked at moves no screen to its folder.
 export function location() {
   const space = spaces().find((s) => s.active), f = focused();
-  if (beforePeek && beforePeek.space === (space?.id ?? null) && peekOpen({ focused: f, layout })) return { ...beforePeek };
+  if (peekOpen({ focused: f, layout })) {
+    const id = space?.id ?? null;
+    return beforePeek?.space === id ? { ...beforePeek } : { folder: null, on: null, space: id, loading: true };
+  }
   const at = whereFocused({ space, focused: f, panes: panes(), tabs: shared(TABS) ?? {} });
   beforePeek = { ...at, loading: !at.folder && layoutLoading({ space, machines: machines() }) };
   return { ...beforePeek };

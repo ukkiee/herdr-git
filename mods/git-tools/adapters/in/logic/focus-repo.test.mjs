@@ -62,6 +62,27 @@ const tab = (pane) => ({ pane, terminal: null, mod: "git-tools", tab: `tab-${pan
   assert.equal(read, 3, "the layout is read only for a terminal with no pane");
 }
 
+// Only shown blocks are the layout's: a terminal a hidden node holds, or a stack child not
+// shown, is peeked at when focused() names it. A stack shows its active child, else its
+// first one not hidden.
+{
+  const t = (id, terminal, extra = {}) => ({ id, type: "block", content: { terminal }, ...extra });
+  const tree = { id: "root", type: "row", children: [
+    t("gone", "h1", { hidden: true }),
+    { id: "side", type: "column", hidden: true, children: [t("in", "h2")], floating: [{ id: "f", content: { terminal: "h3" } }] },
+    { id: "s", type: "stack", active: "b", children: [t("a", "s1"), t("b", "s2")] },
+    { id: "s2", type: "stack", children: [t("c", "s3", { hidden: true }), t("d", "s4"), t("e", "s5")] },
+    { id: "s3", type: "stack", active: "f2", children: [t("f2", "s6", { hidden: true }), t("g", "s7")] },
+    t("main", "m1", { floating: [{ id: "f3", hidden: true, content: { terminal: "h4" } }, { id: "f4", content: { terminal: "m2" } }] }),
+  ] };
+  const peekAt = (terminal) => peekOpen({ focused: { pane: null, terminal }, layout: () => tree });
+  assert.deepEqual(["h1", "h2", "h3", "h4"].map(peekAt), [true, true, true, true], "hidden nodes hold no shown block");
+  assert.deepEqual(["m1", "m2"].map(peekAt), [false, false], "a shown block and one floating over it");
+  assert.deepEqual(["s1", "s2"].map(peekAt), [true, false], "a stack shows its active child");
+  assert.deepEqual(["s3", "s4", "s5"].map(peekAt), [true, false, true], "no active: its first child not hidden");
+  assert.deepEqual(["s6", "s7"].map(peekAt), [true, false], "an active child hidden: the first one not hidden");
+}
+
 // When the app starts, spaces() is empty until this computer's layout is read: no folder
 // then is Herdr still loading, not a place without one.
 {

@@ -62,7 +62,9 @@ export default class StashTab {
   // showing(): the Stash tab is the one shown, in place of the commit list and form.
   showing() { return this.tab === "stash" && this.any(); }
 
-  // Reads the list of the panel's repository (after each panel read, and on "changed").
+  // Reads the list of the panel's repository (after each panel read, and on "changed"). Under
+  // a peek it reads nothing: the panel's refresh once it closes reads the list (view-commit.js
+  // holdRead).
   refresh(cx) {
     const repo = this.host.repo;
     if (!sameRepo(repo, this.repo)) {
@@ -70,7 +72,7 @@ export default class StashTab {
       this.stashList.top = 0; this.fileList.top = 0;
       this.reads.drop(); this.again = false;
     }
-    if (!repo) return;
+    if (!repo || this.host.holdRead(cx)) return;
     // One read at a time, but never behind one whose answer never came (read-turns.js).
     if (this.reads.busy()) { this.again = true; return; }
     const turn = this.reads.start();
@@ -92,9 +94,8 @@ export default class StashTab {
   }
 
   // A write on the panel's own repository already reads the list again with the panel's
-  // read; one on another worktree (or any unseen ones, no root) changes it too. Under a
-  // peek the panel's refresh once it closes reads it (view-commit.js holdRead).
-  event(e, cx) { if (e.type === "changed" && (!e.root || e.root !== this.repo?.root) && !this.host.holdRead(cx)) this.refresh(cx); }
+  // read; one on another worktree (or any unseen ones, no root) changes it too.
+  event(e, cx) { if (e.type === "changed" && (!e.root || e.root !== this.repo?.root)) this.refresh(cx); }
 
   // Commands the panel passes on: true when taken.
   //   commit-stash: the Stash dialog. commit-unstash: the Stash tab, when there is a stash.

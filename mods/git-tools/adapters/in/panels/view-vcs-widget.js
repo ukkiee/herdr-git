@@ -16,8 +16,9 @@
 //   popupRight(origin)?           the rightmost window px the popup may reach (origin: the
 //                                 widget's top left), or undefined
 //   popupSide()?                  where a branch's menu opens beside the popup: "right" (default) or "left"
-//   holdRead(cx)? → bool          true under a peek: the widget reads nothing, and the host
-//                                 reads once it closes, the widget included (later.js peekHold)
+//   holdRead(cx)? → bool          true when the widget is not to read now: under a peek, or
+//                                 once it closed with reads put off; the host reads then,
+//                                 the widget included (later.js peekHold)
 // and the host's copy serves the dialogs the widget opens with it as owner: New Branch,
 // Delete Branch (view-branch-new.js serveBranch) and Push (view-push.js servePush).
 //
@@ -434,7 +435,7 @@ export default class VcsWidgetBlock {
   init(_p, cx) {
     this.busy = null; // the work of this copy's git write (ui.js takeWrite)
     this.held = null;
-    this.peek = peekHold(peeking); // the widget's read under a peek waits for it to close (holdRead)
+    this.peek = peekHold(peeking, (cx) => this.widget.refresh(cx)); // the widget's read under a peek waits for it to close (holdRead)
     this.widget = new VcsWidget();
     this.widget.init(this, { who: "vcs.widget" });
     // From a timer, not from init: see VcsWidget.firstLook. The widget's catchUp (render) sets
@@ -447,7 +448,7 @@ export default class VcsWidgetBlock {
 
   get repo() { return this.widget?.repo ?? null; }
   where() { return location(); }
-  holdRead(cx) { return this.peek.hold(cx, (cx) => this.widget.refresh(cx)); }
+  holdRead(cx) { return this.peek.hold(cx); }
 
   // The block is the window's top right corner, so its popup keeps inside the block's right
   // edge and a branch's menu opens on the popup's left. origin: the widget's top left,

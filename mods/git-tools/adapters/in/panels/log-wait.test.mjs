@@ -846,6 +846,54 @@ for (const [name, kept] of [["main", 4], ["feature/a-branch-name-much-wider-than
     assert.ok(spawned > 0, `${what}: and reads at once`);
     assert.equal(at(), before, `${what}: on the folder it showed`);
   }
+  const looks = () => everies.filter(([ms]) => ms === 1000);
+  const fresh = () => { afters = []; everies = []; spawned = 0; };
+  // The Commit panel's read put off, the peek closed, and a "changed" on another worktree
+  // before the look: the Stash tab's read of its list alone makes the panel's refresh, which
+  // reads the list too. Its list read asked apart under a peek (one that waited for another
+  // to end) reads nothing.
+  {
+    const c = screens[1][1]().s;
+    FOCUSED = PEEK; fresh();
+    c.refresh(spy);
+    c.stashTab.refresh(spy);
+    assert.deepEqual([spawned, looks().length], [0, 1], "the Stash tab's own read waits too");
+    FOCUSED = null;
+    c.event({ type: "changed", root: "/b-worktree" }, spy);
+    assert.equal(c.reads.busy(), true, "the panel's refresh runs, not the list alone");
+    assert.deepEqual([spawned, looks().length], [1, 0]);
+  }
+  // A Log panel still looking for its repository: a "changed" (a write anywhere) under the
+  // peek starts no search; the look makes it once the peek is over.
+  {
+    const log = panel({ view: "log" });
+    FOCUSED = PEEK; fresh();
+    log.event({ type: "changed" }, spy);
+    assert.deepEqual([spawned, looks().length], [0, 1], "no search under the peek");
+    FOCUSED = null;
+    looks()[0][1](spy);
+    assert.equal(log.finding.busy(), true, "the search once it closes");
+  }
+  // A Log tab on a folder outside a repository has nothing to poll: no look under the peek.
+  {
+    const log = panel({ view: "log", folder: "/plain" });
+    log.context = log.contextKey(); log.read = true; log.notRepo = true;
+    FOCUSED = PEEK; fresh();
+    log.poll(spy);
+    assert.deepEqual([spawned, looks().length], [0, 0], "nothing to read: no look");
+  }
+  // A screen started under a peek in a space with no place kept for it (another space, a
+  // copy started after a reload) waits with no folder rather than take the peek's.
+  {
+    SPACES = [{ id: "s2", active: true, folder: "/c", machine: null }];
+    FOCUSED = { ...PEEK, space: "s2" }; fresh();
+    const f = screen(Files);
+    f.refresh(spy);
+    assert.deepEqual([f.root, spawned], [null, 0], "no folder under the peek");
+    FOCUSED = null;
+    f.refresh(spy);
+    assert.equal(f.root, "/c", "the space's folder once it closes");
+  }
   SPACES = []; FOCUSED = null; afters = []; everies = [];
 }
 

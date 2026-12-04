@@ -249,7 +249,7 @@ export default class LogView {
     this.polls = readTurns(); // the poll's look at the refs
     this.catching = oneTimer(); // render's catchUp, one timer at a time
     this.stay = dwell(); // a folder moved to is read once it has stayed DWELL ms (refresh)
-    this.peek = peekHold(peeking); // a poll under a peek waits for it to close (holdRead)
+    this.peek = peekHold(peeking, (cx, asks) => this.afterPeek(cx, asks)); // reads asked under a peek (afterPeek)
     this.checkOnly = false; // a move kept what was shown: the search after it only checks (refresh)
     this.confirmed = false; // the search has found the repository shown for the folder followed now (writeRepo)
     this.watching = null; this.watcher = null; // the git folder's watch: its record and handle (watch)
@@ -290,7 +290,7 @@ export default class LogView {
   firstLook(cx) {
     if (!this.shown() || this.readBlocked()) return;
     if (!this.read) this.refresh(cx);
-    else if (this.repo && (!this.list.read || !this.branches.read)) this.reload(cx);
+    else if (this.repo && (!this.list.read || !this.branches.read) && !this.peek.hold(cx, "refresh")) this.reload(cx);
   }
 
   // A read that ends the loading skeleton (the repository, the Branch tree, the Commit
@@ -669,7 +669,7 @@ export default class LogView {
       if (left !== undefined) this.stay.moved();
     }
     if (asked) this.checkOnly = false;
-    if (!folder || this.stay.hold(cx, (cx) => this.refresh(cx))) return;
+    if (!folder || this.peek.hold(cx, "refresh") || this.stay.hold(cx, (cx) => this.refresh(cx))) return;
     const turn = this.finding.start(), check = this.checkOnly;
     this.checkOnly = false;
     let used = false;
@@ -818,10 +818,27 @@ export default class LogView {
     this.watcher = null;
   }
 
-  // Under a peek nothing is read: one poll is made once it closes (later.js peekHold). The
-  // toolbar's VCS widget asks too before it reads (view-vcs-widget.js), and that poll reads
-  // the widget as well.
-  holdRead(cx) { return this.peek.hold(cx, (cx) => this.poll(cx)); }
+  // Under a peek no read starts: the search for the repository (refresh, also for a first
+  // look's list read), the poll and the toolbar VCS widget's read (view-vcs-widget.js asks
+  // holdRead) each say so, and afterPeek makes what they asked once the peek is over. A
+  // read already under way goes on, what its answer leads to (the list read after a poll)
+  // included.
+  holdRead(cx) { return this.peek.hold(cx, "widget"); }
+
+  // What was asked under the peek (later.js peekHold): a search reads the rest after it, and
+  // a poll reads the widget too.
+  afterPeek(cx, asks) {
+    if (asks.has("refresh")) this.refresh(cx);
+    else if (asks.has("poll")) { this.poll(cx); return; }
+    if (asks.has("widget")) each(() => this.widget.refresh(cx));
+  }
+
+  // Whether a poll now would read anything (poll, below): the widget it draws, a move whose
+  // timer the host refused, or the repository shown, or one lost, while the panel is shown.
+  // One that reads nothing sets no look under a peek.
+  pollReads() {
+    return (this.drawsWidget() && this.shown()) || this.stay.late() || (this.shown() && Boolean(this.repo || this.lost || this.finding.stuck()));
+  }
 
   // Remembers the refs' state without reading the list (a reload just did).
   note(cx) {
@@ -841,7 +858,7 @@ export default class LogView {
   // one gone from under the panel (a worktree removed) shows its notice (refresh), not the
   // failed read's words, which for a folder that isn't there only say git "cannot run".
   poll(cx) {
-    if (this.holdRead(cx)) return;
+    if (this.pollReads() && this.peek.hold(cx, "poll")) return;
     // The widget's read is its own: one the host refuses costs this poll nothing.
     if (this.drawsWidget() && this.shown()) each(() => this.widget.refresh(cx));
     // A folder moved to is read once it has stayed DWELL ms (refresh): nothing of it before

@@ -2369,44 +2369,22 @@ console.log(JSON.stringify(out));
       assert.deepEqual(asks, [[1000, 1000], [2000, 1000], [3000, 1000], [0, 3000], [3000, 1000]], "refs moved during Go to Hash: read again as deep as it read, then on from there");
       assert.equal(git(repo, "update-ref", "-d", "refs/heads/deep").status, 0, "the old commits' branch deleted");
     }
-    // A next batch read after a commit landed on top, before the refs were looked at again:
-    // --skip counts rows of the history before, so the batch starts inside the rows held. The
-    // list then reads from the top as deep as the batch would have taken it, so each commit is
-    // a row once and the new one is on top. A Go to Hash search that meets it reads on from there.
+    // Whether an answer lacks a row drawn or a pick is told by striking them off as it is
+    // walked: kept among git's first commits, the walk ends there.
     {
-      const l = await reloadedThree();
-      onTop();
-      l.reload(runs);
-      await settle();
-      assert.deepEqual([l.rows.length, l.list.top], [1000, 0], "read again at the top: one batch");
-      onTop();
-      const asked = asking(l);
-      l.loadMore(runs);
-      await settle();
-      const hashes = l.rows.map((m) => m.commit.hash);
-      assert.equal(new Set(hashes).size, hashes.length, `the next batch after a commit on top: each commit once (${new Set(hashes).size} hashes in ${hashes.length} rows)`);
-      assert.equal(hashes[0], at("main"), "the next batch after a commit on top: the new commit on top");
-      assert.deepEqual(hashes, order(2000), "the next batch after a commit on top: git's first 2,000 commits, in git's order");
-      assert.deepEqual(asked, [1000, 2000], "the next batch, then from the top as deep as it would have read");
-      l.host.repo = repoOf;
-      await same(l, "the next batch after a commit on top");
-
-      onTop();
-      l.reload(runs);
-      await settle();
-      assert.equal(l.rows.length, 1000, "read again at the top once more: one batch");
-      onTop();
-      const target = order(2501)[2500];
-      let selected = null;
-      l.host.select = (hash) => { selected = hash; };
-      const asks = asking(l);
-      assert.equal(await l.goTo(target, runs), true, "Go to Hash after a commit on top: the commit is found");
-      assert.equal(selected, target, "Go to Hash after a commit on top: the commit is selected");
-      const seen = l.rows.map((m) => m.commit.hash);
-      assert.equal(new Set(seen).size, seen.length, "Go to Hash after a commit on top: each commit once");
-      assert.deepEqual(seen, order(seen.length), "Go to Hash after a commit on top: git's commits, in git's order");
-      assert.deepEqual(asks, [1000, 2000, 1000], "Go to Hash after a commit on top: the next batch, from the top to 2,000, then on");
-      l.host.repo = repoOf;
+      const l = await threeBatches();
+      l.list.fit = 30;
+      pick(l, l.rows[5].commit.hash);
+      let reads = 0;
+      const answer = new Proxy(l.commits.slice(0, 1000), {
+        get(t, k, self) {
+          if (typeof k === "string" && /^\d+$/.test(k)) reads++;
+          return Reflect.get(t, k, self);
+        },
+      });
+      assert.equal(l.misses({ commits: answer }), false, "every row drawn and the pick in the answer: nothing missed");
+      assert.ok(reads <= 31, `31 rows drawn at the top: the answer walked no further, ${reads} commits read`);
+      assert.equal(l.misses({ commits: l.commits.slice(1, 1000) }), true, "the top row not in the answer: missed");
     }
     // The Shift range starts at the anchor, picked or not: a Cmd-click that takes the anchor
     // out leaves it where the next Shift-click starts. Read again, the same Shift-click picks

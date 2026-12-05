@@ -2016,7 +2016,7 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
 // whether its first answer was still held when git was asked for the second try.
 const HELD = `
 import { execFile, spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 const [MOD, repo] = process.argv.slice(2);
 const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
@@ -2029,14 +2029,15 @@ for (const path of readdirSync(MOD, { recursive: true }).filter((p) => p.endsWit
 }
 const answers = [];
 globalThis.heldAnswers = answers;
+// git-log.js as every other module imports it: the module itself, its readLog keeping a
+// WeakRef to each answer. Only this stand-in's own import reaches the module.
+const realLog = join(MOD, "core/app/git-log.js"), heldLog = join(import.meta.dir, "held-git-log.mjs");
+writeFileSync(heldLog, "export * from " + JSON.stringify(realLog) + ";\\nimport { readLog as answer } from " + JSON.stringify(realLog) + ";\\n"
+  + "export async function readLog(...a) { const r = await answer(...a); globalThis.heldAnswers.push(new WeakRef(r)); return r; }\\n");
 Bun.plugin({
   setup(build) {
     for (const [spec, names] of Object.entries(imported)) build.module(spec, () => ({ loader: "object", exports: Object.fromEntries([...names].map((n) => [n, ANY])) }));
-    build.onLoad({ filter: /core\\/app\\/git-log\\.js$/ }, ({ path }) => ({
-      loader: "js",
-      contents: readFileSync(path, "utf8").replace("export async function readLog(", "async function readLogAnswer(")
-        + "\\nexport async function readLog(...a) { const r = await readLogAnswer(...a); globalThis.heldAnswers.push(new WeakRef(r)); return r; }\\n",
-    }));
+    build.onResolve({ filter: /(^|\\/)git-log\\.js$/ }, (args) => (args.importer === heldLog ? undefined : { path: heldLog }));
   },
 });
 const { default: LogList } = await import(join(MOD, "adapters/in/panels/log-list.js"));
@@ -2274,11 +2275,23 @@ console.log(JSON.stringify(out));
       return asked;
     };
     const pick = (l, hash) => { l.host.picks = { picked: new Set([hash]), anchor: hash, lead: hash }; };
+    // Three batches read under the view a first reload set, at the top: the next reload, after
+    // refs moved, reads the same view again.
+    const reloadedThree = async () => {
+      const l = make();
+      drawable(l);
+      l.reload(runs);
+      await settle();
+      while (l.more && l.rows.length < 3000) await l.fetch(false);
+      assert.deepEqual([l.rows.length, l.list.top], [3000, 0], "reloaded once, then three batches read, at the top");
+      return l;
+    };
     {
-      const l = await threeBatches();
+      const l = await reloadedThree();
       onTop();
       const asked = asking(l);
-      await l.fetch(true);
+      l.reload(runs);
+      await settle();
       assert.deepEqual(asked, [1000], "the top in view: one git log of one batch");
       assert.deepEqual([l.rows.length, l.seen, l.more], [1000, 1000, true], "the top in view: one batch read again, the two below it let go, more to read");
       l.host.repo = repoOf;
@@ -2298,6 +2311,77 @@ console.log(JSON.stringify(out));
       assert.ok(l.index.has(deep), "the commit picked is still a row");
       l.host.repo = repoOf;
       await same(l, "a commit picked in the second batch");
+    }
+    // Read again twice, a commit landing on top each time: the commit picked at row 999 sits
+    // at 1,000 after the first (one batch holds it) and at 1,001 after the second, where it is
+    // looked for as deep as the list was ever read in this view, three batches.
+    {
+      const l = await reloadedThree();
+      const picked = l.rows[998].commit.hash;
+      pick(l, picked);
+      const asked = asking(l);
+      onTop();
+      l.reload(runs);
+      await settle();
+      assert.ok(l.index.has(picked), "one commit on top: the commit picked is still a row");
+      onTop();
+      l.reload(runs);
+      await settle();
+      assert.equal(order(1001)[1000], picked, "two commits on top: git puts the commit picked at 1,001");
+      assert.deepEqual(asked, [1000, 1000, 3000], "two commits on top: one batch, then as deep as the list was read in this view");
+      assert.ok(l.index.has(picked), "two commits on top: the commit picked is still a row");
+      l.host.repo = repoOf;
+      await same(l, "a commit picked pushed past a batch over two reads again");
+    }
+    // Go to Hash reads on without scrolling until the commit is a row. Refs moved while it
+    // reads (a reload on every third next batch, as a terminal's commit would) keep the
+    // batches it read: the commit, past the third batch, is found by the fourth.
+    {
+      const l = make();
+      drawable(l);
+      l.reload(runs);
+      await settle();
+      assert.deepEqual([l.rows.length, l.list.top], [1000, 0], "one batch at the top before the search");
+      // Older than every other commit, so it goes under them in git's order.
+      fast(Array.from({ length: 1200 }, (_, k) => ({ ref: "refs/heads/deep", msg: `d${k}`, at: T - (1200 - k) * 60, from: k ? `:${k}` : null })));
+      const target = order(3101)[3100];
+      assert.ok(target, "a commit 3,101st in git's order");
+      const asks = [];
+      let batches = 0, moves = 0, selected = null;
+      l.host.select = (hash) => { selected = hash; };
+      const { git: was } = l.host.repo;
+      l.host.repo = { ...l.host.repo, git: { ...was, read: async (root, args) => {
+        if (args[0] !== "log") return was.read(root, args);
+        const arg = (name) => Number(args.find((a) => a.startsWith(name)).slice(name.length));
+        const skip = arg("--skip="), count = arg("--max-count=");
+        asks.push([skip, count]);
+        const answer = await was.read(root, args);
+        if (skip > 0 && ++batches % 3 === 0 && moves < 3) { moves++; onTop(); l.reload(runs); }
+        return answer;
+      } } };
+      const found = await l.goTo(target, runs);
+      await settle();
+      assert.equal(found, true, "refs moved during Go to Hash: the commit is found");
+      assert.equal(selected, target, "refs moved during Go to Hash: the commit is selected");
+      assert.deepEqual(asks, [[1000, 1000], [2000, 1000], [3000, 1000], [0, 3000], [3000, 1000]], "refs moved during Go to Hash: read again as deep as it read, then on from there");
+      assert.equal(git(repo, "update-ref", "-d", "refs/heads/deep").status, 0, "the old commits' branch deleted");
+    }
+    // Whether an answer lacks a row drawn or a pick is told by striking them off as it is
+    // walked: kept among git's first commits, the walk ends there.
+    {
+      const l = await threeBatches();
+      l.list.fit = 30;
+      pick(l, l.rows[5].commit.hash);
+      let reads = 0;
+      const answer = new Proxy(l.commits.slice(0, 1000), {
+        get(t, k, self) {
+          if (typeof k === "string" && /^\d+$/.test(k)) reads++;
+          return Reflect.get(t, k, self);
+        },
+      });
+      assert.equal(l.misses({ commits: answer }), false, "every row drawn and the pick in the answer: nothing missed");
+      assert.ok(reads <= 31, `31 rows drawn at the top: the answer walked no further, ${reads} commits read`);
+      assert.equal(l.misses({ commits: l.commits.slice(1, 1000) }), true, "the top row not in the answer: missed");
     }
     // The Shift range starts at the anchor, picked or not: a Cmd-click that takes the anchor
     // out leaves it where the next Shift-click starts. Read again, the same Shift-click picks

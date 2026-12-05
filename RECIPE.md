@@ -1415,7 +1415,11 @@ layout is told the same as a peek, so the screens hold then too.
     lacks a commit picked, the anchor or a row drawn (commits added on top pushed it down,
     or it is gone from history), or the person scrolled or picked further down while git
     answered, the list lets that answer go and reads once more from the top as far as it
-    was read; a commit picked still not there is no longer picked. Both reads use the
+    was ever read in this view (a read again that kept fewer rows doesn't lower that: a
+    commit picked at row 999 is still a row after two reads again with a commit on top
+    each); a commit picked still not there is no longer picked. While Go to Hash reads on
+    looking for its commit, a read again reads as far as the list was read: the batches it
+    looked through stay, and it goes on below them. Both reads use the
     branch limit, filter and graph options the read began with. Under No Merges or Collapse
     Linear Branches, and for another branch limit, filter or graph option, a read again
     reads as far as the list was read.

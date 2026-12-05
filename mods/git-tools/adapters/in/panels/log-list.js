@@ -157,6 +157,9 @@ export default class LogList {
     this.commits = [];
     this.loaded = new Set();
     this.seen = 0;
+    // The most commits git gave the list in this view since it was read for it: a read again
+    // that keeps fewer (reread.js) still tries this deep when it misses a row or a pick.
+    this.deepest = 0;
     this.through = [];
     this.graphRows = []; // layoutGraph's row for each row in this.rows
     this.cuts = new Map(); // graph.js longEdges' answer the rows are drawn with
@@ -177,6 +180,7 @@ export default class LogList {
     // The view the rows held were read for: this.view is the one last asked for, whose rows
     // may not have landed yet. A read again cuts the list short only over rows of its view.
     this.rowsView = null;
+    this.seeking = 0; // Go to Hash searches reading on (goTo): a read again keeps their depth
     this.awaited = null; // the turn whose full read a preview may still stand in for
     // How far the graph part is scrolled sideways, px. One for the whole list, so lanes
     // stay joined from row to row. Kept as asked; each frame shows it clamped to what
@@ -201,6 +205,7 @@ export default class LogList {
     this.commits.push(...r.commits);
     for (const c of r.commits) this.loaded.add(c.hash);
     this.seen += r.read ?? r.commits.length;
+    this.deepest = Math.max(this.deepest, this.seen);
     if (r.through?.length) this.through.push(...r.through);
     if (this.collapsed && this.graphed()) this.relayout();
     else this.place(r.commits);
@@ -315,25 +320,29 @@ export default class LogList {
     // read) is no sign of this answer's.
     const keep = new Set([...picks.picked, picks.anchor].filter((hash) => hash != null && this.index.has(hash)));
     for (let i = top; i < top + this.list.drawn(this.rows.length); i++) keep.add(this.rows[i].commit.hash);
-    const got = new Set(r.commits.map((c) => c.hash));
-    for (const hash of keep) if (!got.has(hash)) return true;
-    return false;
+    // Struck off as the answer is walked, so no set as big as the answer sits in the heap
+    // beside the rows and the answer; the walk ends once all are found.
+    if (!keep.size) return false;
+    for (const c of r.commits) if (keep.delete(c.hash) && !keep.size) return false;
+    return true;
   }
 
   // One read. `fresh`: from the top again; else the next batch. Resolves when the rows are
   // in place. A newer reload makes an older read's answer void.
-  // A read again reads as far as the list was read (`all`), but over rows of the same view
-  // (`moved` false) where each row is one commit git gave (No Merges and Collapse Linear
-  // Branches off), only as far as depth() (reread.js); the rows past it are let go.
+  // A read again reads as far as the list was read (`all`: the deepest in this view), but
+  // over rows of the same view (`moved` false) where each row is one commit git gave (No
+  // Merges and Collapse Linear Branches off) and no Go to Hash search reads on (its batches
+  // are where it looks, not where the person is), only as far as depth() (reread.js); the
+  // rows past it are let go.
   fetch(fresh, moved = false) {
     const { host } = this, repo = host.repo, turn = fresh ? ++this.turn : this.turn, view = this.view;
     // Fixed here for every git log of this read: an option changed while it runs (a peek
     // takes new options at once and reads them at its next reload) waits for the next read.
     const args = { skip: fresh ? 0 : this.seen, branch: host.branch, extra: host.filterArgs, ...readArgs(host.options) };
     const read = (count) => readLog(repo.git, repo.root, { ...args, count });
-    const seen = this.seen, all = rereadCount(Infinity, 0, seen, BATCH);
+    const seen = this.seen, all = rereadCount(Infinity, 0, Math.max(seen, this.deepest), BATCH);
     const short = fresh && !moved && this.rowsView === view && !args.noMerges;
-    const need = () => (short && !this.collapsed ? rereadCount(this.depth(), this.rows.length, seen, BATCH) : all);
+    const need = () => (short && !this.collapsed && !this.seeking ? rereadCount(this.depth(), this.rows.length, seen, BATCH) : all);
     let count = fresh ? need() : BATCH;
     this.loading = true;
     const work = (async () => {
@@ -415,8 +424,8 @@ export default class LogList {
     const moved = view !== this.view;
     this.view = view;
     // Rows still on screen from the view before are not a preview of this one: where they
-    // were scrolled to says nothing about the new list.
-    if (moved) this.previewed = false;
+    // were scrolled to says nothing about the new list, nor how deep it was read.
+    if (moved) { this.previewed = false; this.deepest = 0; }
     const stalled = this.stalled;
     // Rows of this view already on screen are left as they are until the full read lands.
     const first = moved || !this.rows.length;
@@ -474,6 +483,7 @@ export default class LogList {
     if (was.view !== view) return;
     this.key = was.key; this.view = view; this.rowsView = view;
     this.collapsed = was.collapsed;
+    this.deepest = 0;
     this.add({ commits: was.commits, read: was.seen, through: was.through }, true);
     this.more = was.more;
     this.read = true;
@@ -484,7 +494,7 @@ export default class LogList {
   // Nothing read is kept: another repository, or none.
   forget() {
     this.clearRows();
-    this.commits = []; this.loaded = new Set(); this.seen = 0; this.through = []; this.current = new Set(); this.notPicked = null;
+    this.commits = []; this.loaded = new Set(); this.seen = 0; this.deepest = 0; this.through = []; this.current = new Set(); this.notPicked = null;
     this.rowsView = null;
   }
 
@@ -527,6 +537,11 @@ export default class LogList {
   // middle. False when the list ends without it (filtered out, or another branch); null
   // as soon as live() says something newer took over (the selection is left alone).
   async goTo(hash, cx, live = () => true) {
+    this.seeking++;
+    try { return await this.seek(hash, cx, live); } finally { this.seeking--; }
+  }
+
+  async seek(hash, cx, live) {
     for (let reads = 0; reads < 500; reads++) {
       if (!live()) return null;
       // Read but folded away: linear branches are expanded to show it.

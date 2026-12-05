@@ -1579,7 +1579,9 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
 
 - 커밋은 1,000개씩 읽고 끝에 가까워지면 다음 1,000개를 읽는다. 그래프는 앞 묶음의 레인 상태를
   이어받고, 그래프 부분은 Commit list 폭의 절반까지 넓어진 뒤 가로로 스크롤된다.
-- **같은 보기의 다시 읽기는 보이는 곳까지만 읽는다**(`reread.js` `rereadCount`, `log-list.js` `depth`).
+- **같은 보기의 다시 읽기는 보이는 곳까지만 읽는다**(`reread.js` `readsShort`·`rereadCount`, `log-list.js` `depth`).
+  짧게 읽어도 되는지는 순수 함수 `readsShort`가 가르고, 화면(`LogList.fetch`)은 보기·옵션을 읽기를 시작할 때,
+  Collapse와 살아 있는 Go to Hash 검색은 판정할 때마다 읽어 넘기고 git을 부르기만 한다.
   refs가 바뀌어 같은 보기를 다시 읽을 때, No Merges와 Collapse Linear Branches가 꺼져 있으면(git이 준 수가
   곧 행 수다) 처음부터 읽되 그리는 행(맞는 행과 아래에 일부만 보이는 행 하나)과 그 아래 60행(다음 묶음을
   읽기 시작하는 거리), 고른 커밋, Shift 범위의 기준점(anchor, 고름에서 빠졌어도)까지를 1,000개 단위로

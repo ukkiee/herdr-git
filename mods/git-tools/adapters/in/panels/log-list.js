@@ -77,7 +77,7 @@ import { openCommitMenu } from "./log-details.js";
 import { tip, ROW, row, notice, skeleton, skeletonSize, strokePath, WindowedList, openMenu, uiGlyph, peeking } from "../shared/ui.js";
 import { relatives } from "../../../core/app/git-revision.js";
 import { firstBatch } from "../logic/recent.js";
-import { rereadCount } from "../logic/reread.js";
+import { readsShort, rereadCount } from "../logic/reread.js";
 import { oneTimer, each } from "../logic/later.js";
 
 const BATCH = 1000;
@@ -337,7 +337,7 @@ export default class LogList {
   // the first read of another view), but over rows of the same view (`moved` false) where
   // each row is one commit git gave (No Merges and Collapse Linear Branches off) and no live
   // Go to Hash search reads on (its batches are where it looks, not where the person is),
-  // only as far as depth() (reread.js), within `deepest`; the rows past it are let go.
+  // only as far as depth() (reread.js readsShort), within `deepest`; the rows past it are let go.
   fetch(fresh, moved = false) {
     const { host } = this, repo = host.repo, turn = fresh ? ++this.turn : this.turn, view = this.view;
     // Fixed here for every git log of this read: an option changed while it runs (a peek
@@ -345,8 +345,10 @@ export default class LogList {
     const args = { skip: fresh ? 0 : this.seen, branch: host.branch, extra: host.filterArgs, ...readArgs(host.options) };
     const read = (count) => readLog(repo.git, repo.root, { ...args, count });
     const deepest = Math.max(this.seen, this.deepest), all = rereadCount(Infinity, deepest, BATCH);
-    const short = fresh && !moved && this.rowsView === view && !args.noMerges;
-    const need = () => (short && !this.collapsed && !this.searching() ? rereadCount(this.depth(), deepest, BATCH) : all);
+    // The view and options are this read's from its start; Collapse and a live search are
+    // looked at again for the second try (one turned on while git answered reads deeper).
+    const fixed = { fresh, moved, rowsView: this.rowsView, view, noMerges: args.noMerges };
+    const need = () => (readsShort({ ...fixed, collapsed: this.collapsed, searching: this.searching() }) ? rereadCount(this.depth(), deepest, BATCH) : all);
     let count = fresh ? need() : BATCH;
     this.loading = true;
     const work = (async () => {

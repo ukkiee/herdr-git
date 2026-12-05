@@ -1,6 +1,6 @@
 // bun reread.test.mjs: how far the Commit list reads when read again over itself.
 import assert from "node:assert/strict";
-import { rereadCount } from "./reread.js";
+import { readsShort, rereadCount } from "./reread.js";
 
 const B = 1000;
 
@@ -17,5 +17,18 @@ assert.equal(rereadCount(1200, 1400, B), 2 * B, "short of the end: never past wh
 // below is 1,041 rows, two batches, within the three read before.
 assert.equal(rereadCount(1041, 3000, B), 2 * B, "past the rows held, within the deepest read: to depth, not to the deepest");
 assert.equal(rereadCount(1041, 1000, B), B, "past every row git ever gave: no further than that");
+
+// A read again over rows of the same view, each row one commit git gave, no search reading
+// on: the one case that may stop short. Each condition turned alone makes it read as far as
+// the list was read.
+const SHORT = { fresh: true, moved: false, rowsView: "main", view: "main", noMerges: false, collapsed: false, searching: false };
+assert.equal(readsShort(SHORT), true, "refs moved under the same view: short");
+assert.equal(readsShort({ ...SHORT, fresh: false }), false, "the next batch: not a read again");
+assert.equal(readsShort({ ...SHORT, moved: true }), false, "the first read of another view: as far as the list was read");
+assert.equal(readsShort({ ...SHORT, rowsView: "dev" }), false, "rows held of another view than the one read: as far as the list was read");
+assert.equal(readsShort({ ...SHORT, rowsView: null }), false, "no rows of any view held yet: as far as the list was read");
+assert.equal(readsShort({ ...SHORT, noMerges: true }), false, "No Merges: git skips merges a row number does not count");
+assert.equal(readsShort({ ...SHORT, collapsed: true }), false, "Collapse Linear Branches: a row stands for more than one commit");
+assert.equal(readsShort({ ...SHORT, searching: true }), false, "a live Go to Hash search: its batches are where it looks");
 
 console.log("reread: ok");

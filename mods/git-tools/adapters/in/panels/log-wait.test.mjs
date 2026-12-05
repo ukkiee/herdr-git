@@ -2012,9 +2012,9 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
 
 // The program the held-answer check runs (bun held.mjs <mod> <repo>): the Commit list on a
 // repository of 3,100 commits on main, with git-log.js readLog keeping a WeakRef to each
-// answer and to its commits. Prints, for each case, the --max-count of each git log of the
-// read again and whether its first answer, or its commits alone, were still held when git
-// was asked for the second try.
+// answer, to its commits array and to its first commit. Prints, for each case, the
+// --max-count of each git log of the read again and whether its first answer, its commits
+// array or its commits alone were still held when git was asked for the second try.
 const HELD = `
 import { execFile, spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -2031,11 +2031,12 @@ for (const path of readdirSync(MOD, { recursive: true }).filter((p) => p.endsWit
 const answers = [];
 globalThis.heldAnswers = answers;
 // git-log.js as every other module imports it: the module itself, its readLog keeping a
-// WeakRef to each answer and to its commits (a copy of the answer may hold the array
-// alone). Only this stand-in's own import reaches the module.
+// WeakRef to each answer, to its commits (a copy of the answer may hold the array alone)
+// and to its first commit (a copy of the array holds the commits alone, most of the
+// answer's bytes). Only this stand-in's own import reaches the module.
 const realLog = join(MOD, "core/app/git-log.js"), heldLog = join(import.meta.dir, "held-git-log.mjs");
 writeFileSync(heldLog, "export * from " + JSON.stringify(realLog) + ";\\nimport { readLog as answer } from " + JSON.stringify(realLog) + ";\\n"
-  + "export async function readLog(...a) { const r = await answer(...a); globalThis.heldAnswers.push([r, r.commits].filter(Boolean).map((o) => new WeakRef(o))); return r; }\\n");
+  + "export async function readLog(...a) { const r = await answer(...a); globalThis.heldAnswers.push([r, r.commits, r.commits?.[0]].filter(Boolean).map((o) => new WeakRef(o))); return r; }\\n");
 Bun.plugin({
   setup(build) {
     for (const [spec, names] of Object.entries(imported)) build.module(spec, () => ({ loader: "object", exports: Object.fromEntries([...names].map((n) => [n, ANY])) }));
@@ -2731,28 +2732,38 @@ console.log(JSON.stringify(out));
     // Each try past the first lets go of the answer before it ahead of asking git: the read
     // again of a list three batches deep, with a commit picked pushed down (the second try
     // looks for it) and scrolled down while git answered (the second try reads that far).
-    // Whether the answer, or its commits alone, are still held is seen in a program of its
-    // own, whose git-log.js readLog keeps a WeakRef to each answer and to its commits, under
-    // a full garbage collection when git is asked for the second try.
+    // Whether the answer, its commits array or its commits alone are still held is seen in a
+    // program of its own, whose git-log.js readLog keeps a WeakRef to each answer, to its
+    // commits and to its first commit, under a full garbage collection when git is asked for
+    // the second try.
     // bun's collector scans the stack conservatively, so an answer let go may still be seen
     // held now and then: up to three runs, each on a repository of its own (the program adds
-    // commits). An answer the read still holds is held in every run.
+    // commits). The two cases are separate lists and reads, so each passes on the first run
+    // that sees its answer let go; an answer the read still holds is held in every run. The
+    // git logs each case asks for are checked in every run.
     {
       const probe = join(base, "held.mjs");
       writeFileSync(probe, HELD);
-      let out;
-      for (let run = 0; run < 3; run++) {
+      const cases = {
+        pushed: "a commit picked pushed down: the first answer and its commits let go before the second try",
+        scrolled: "scrolled down while git answered: the first answer and its commits let go before the second try",
+      };
+      const letGo = new Set();
+      for (let run = 0; run < 3 && letGo.size < Object.keys(cases).length; run++) {
         const dir = join(base, `held${run}`);
         git(base, "init", "-q", "-b", "main", dir);
         fastAt(dir, Array.from({ length: 3100 }, (_, i) => ({ ref: "refs/heads/main", msg: `h${i}`, at: T + i * 60, from: i ? `:${i}` : null })));
         git(dir, "symbolic-ref", "HEAD", "refs/heads/main");
         const child = spawnSync(process.execPath, [probe, MOD, dir], { env: gitEnv, encoding: "utf8" });
         assert.equal(child.status, 0, child.stderr);
-        out = JSON.parse(child.stdout);
-        if (!out.pushed.held && !out.scrolled.held) break;
+        const out = JSON.parse(child.stdout);
+        for (const [name, what] of Object.entries(cases)) {
+          assert.deepEqual(out[name].asked, [1000, 3000], `${what} (run ${run + 1}: the git logs asked)`);
+          assert.equal(typeof out[name].held, "boolean", `${what} (run ${run + 1}: looked at when git was asked again)`);
+          if (!out[name].held) letGo.add(name);
+        }
       }
-      assert.deepEqual(out.pushed, { asked: [1000, 3000], held: false }, "a commit picked pushed down: the first answer and its commits let go before the second try");
-      assert.deepEqual(out.scrolled, { asked: [1000, 3000], held: false }, "scrolled down while git answered: the first answer and its commits let go before the second try");
+      for (const [name, what] of Object.entries(cases)) assert.ok(letGo.has(name), `${what} (held in each of three runs)`);
     }
   } finally {
     rmSync(base, { recursive: true, force: true });

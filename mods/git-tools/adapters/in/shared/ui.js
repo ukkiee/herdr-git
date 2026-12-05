@@ -1167,31 +1167,22 @@ export class WindowedList {
     return false;
   }
 
-  // Rows drawn from top: the whole ones that fit and one more, which fills the part-row gap
-  // at the bottom (the box clips it).
-  shown(count) { return Math.max(0, Math.min(count - this.top, this.fit + 1)); }
+  // Rows drawn from top, of `count` rows: the whole ones that fit and one more, which fills
+  // the part-row gap at the bottom (the box clips it).
+  drawn(count) { return Math.max(0, Math.min(count - this.top, this.fit + 1)); }
 
-  // Rows in view from top, however many rows there are: the whole ones that fit, and the one
-  // drawn in part below them when the height leaves part of a row (shown draws it either
-  // way, clipped to nothing when the rows fit exactly). visible and want both count by it.
-  inView() { return this.fit + (this.height > this.fit * this.rowHeight ? 1 : 0); }
+  // Rows from the first the list wants held: those drawn and `margin` below them. An owner
+  // that reads its rows again to this many lands where nearEnd is still false.
+  want(margin) { return this.top + this.fit + 1 + margin; }
 
-  // Rows in view from top, of `count` rows.
-  visible(count) { return Math.max(0, Math.min(count - this.top, this.inView())); }
-
-  // Rows from the first the list wants held: those in view (the one in part too) and `margin`
-  // below them. An owner that reads its rows again to this many lands where nearEnd is still
-  // false.
-  want(margin) { return this.top + this.inView() + margin; }
-
-  // True when fewer rows are held than want(margin): the last rows are near, time to read the
-  // next batch.
+  // True when fewer rows are held than want(margin): the last rows are near, time to read
+  // the next batch.
   nearEnd(count, margin = 50) { return count < this.want(margin); }
 
   render(count, renderRow, t) {
     const h = this.rowHeight;
     this.top = Math.max(0, Math.min(this.top, this.limit(count)));
-    const shown = this.shown(count);
+    const shown = this.drawn(count);
     const rows = [];
     for (let i = 0; i < shown; i++) rows.push(renderRow(this.top + i));
     const scrolls = count > this.fit && this.height > 0;

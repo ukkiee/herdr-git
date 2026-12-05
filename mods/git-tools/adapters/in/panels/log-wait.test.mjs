@@ -2224,23 +2224,26 @@ console.log(JSON.stringify(out));
     assert.ok(hashes.indexOf(at("old")) >= 1000, "the old branch's tip lands past the first batch");
     assert.ok(hashes.indexOf(at("lonely")) >= 1000, "the tagged commit lands past the first batch");
 
-    // Read again over itself, the list reads as far as the person can see or has picked,
-    // in whole batches of 1,000 (and 60 rows below the last in view, where the next batch
-    // starts reading), not as far as it was once scrolled: the rows past that are let go
-    // and read again as next batches. Each case first reads three batches, then a commit
-    // lands on top.
+    // Read again over the same view, with No Merges and Collapse Linear Branches off, the
+    // list reads as far as the person can see or has picked, in whole batches of 1,000 (down
+    // to 60 rows below the last one drawn, where the next batch starts reading), not as far
+    // as it was once scrolled: the rows past that are let go and read again as next batches.
+    // Each case first reads three batches, then commits land on top.
+    const { pickCommit, keepPicked } = await import("../logic/log-select.js");
     let tops = 0;
-    // n commits on main, one after the other, through one fast-import.
+    // n commits on main, one after the other, through one fast-import; main's tip checked.
     const onTop = (n = 1) => {
       const list = Array.from({ length: n }, (_, k) => ({ ref: "refs/heads/main", msg: `top${tops + k + 1}`, at: T + (3000 + tops + k + 1) * 60, from: k ? `:${k}` : "refs/heads/main^0" }));
       tops += n;
       fast(list);
+      assert.equal(git(repo, "log", "-1", "--format=%s", "main").stdout.trim(), `top${tops}`, "the commits on top are in main");
     };
     const threeBatches = async () => {
       const l = make();
       await l.fetch(true);
       while (l.more && l.rows.length < 3000) await l.fetch(false);
       assert.equal(l.rows.length, 3000, "three batches read first");
+      l.list.top = 0;
       return l;
     };
     // The rows a list read from scratch has at the same length.
@@ -2256,81 +2259,6 @@ console.log(JSON.stringify(out));
       assert.deepEqual(l.rows.map(look), f.rows.map(look), `${what}: the rows a new list builds`);
       assert.equal(l.more, f.more, `${what}: more to read`);
     };
-    {
-      const l = await threeBatches();
-      l.list.top = 0;
-      onTop();
-      await l.fetch(true);
-      assert.equal(l.rows.length, 1000, "the top in view: one batch read again, the two below it let go");
-      assert.equal(l.seen, 1000, "the top in view: the next batch goes on from the first");
-      assert.equal(l.more, true, "the top in view: more to read below");
-      await same(l, "the top in view");
-      await l.fetch(false);
-      assert.equal(l.rows.length, 2000, "scrolled down after: the next batch read on");
-      await same(l, "scrolled down after");
-    }
-    {
-      const l = await threeBatches();
-      l.list.top = 0;
-      const deep = l.rows[2500].commit.hash;
-      l.host.picks = { picked: new Set([deep]), anchor: deep, lead: deep };
-      onTop();
-      await l.fetch(true);
-      assert.equal(l.rows.length, 3000, "a commit picked in the third batch: three batches read again");
-      assert.ok(l.index.has(deep), "the commit picked is still a row");
-      await same(l, "a commit picked deep");
-    }
-    {
-      const l = await threeBatches();
-      l.list.top = 0;
-      onTop();
-      const work = l.fetch(true);
-      // Scrolled down to row 1,500 while git answered: rows 1,500 to 1,561 are in the second batch.
-      l.list.top = 1500;
-      await work;
-      assert.equal(l.rows.length, 2000, "scrolled to row 1,500 while the read ran: two batches, the rows in view kept");
-      await same(l, "scrolled while the read ran");
-    }
-    // A read again of several batches still marks where each batch ends: back at the top,
-    // the next read again is one batch, not all it read before.
-    for (const noMerges of [false, true]) {
-      const what = noMerges ? "No Merges" : "every commit";
-      const l = make();
-      l.host.options = readOptions({ noMerges });
-      await l.fetch(true);
-      while (l.more && l.rows.length < 2900) await l.fetch(false);
-      l.list.top = l.rows.length - 1;
-      onTop();
-      await l.fetch(true);
-      assert.ok(l.seen >= 3000, `${what}: read again deep, three batches or more in one go`);
-      l.list.top = 0;
-      onTop();
-      await l.fetch(true);
-      assert.equal(l.seen, 1000, `${what}: back at the top after a deep read again, one batch read`);
-    }
-    // Commits added on top push a commit picked, or the rows in view, past what their old
-    // place said the read again needs: it reads on until they are in it.
-    {
-      const l = await threeBatches();
-      l.list.top = 0;
-      const picked = l.rows[999].commit.hash;
-      l.host.picks = { picked: new Set([picked]), anchor: picked, lead: picked };
-      onTop();
-      await l.fetch(true);
-      assert.ok(l.index.has(picked), "the 1,000th commit picked, one commit added on top: still a row");
-      await same(l, "a commit picked pushed past a batch");
-    }
-    {
-      const l = await threeBatches();
-      // 30 rows tall at row 900: with the 60 below, the old places all sit in the first batch.
-      l.list.fit = 30;
-      l.list.top = 900;
-      const inView = l.rows.slice(900, 930).map((m) => m.commit.hash);
-      onTop(200);
-      await l.fetch(true);
-      for (const hash of inView) assert.ok(l.index.has(hash), "200 commits added on top: the rows in view are still rows");
-      await same(l, "rows in view pushed past a batch");
-    }
     // The --max-count of each git log a list asks for, in order; after(n) runs once git's
     // nth answer is in, before the list sees it (to move refs or options between two).
     const asking = (l, after = () => {}) => {
@@ -2345,77 +2273,184 @@ console.log(JSON.stringify(out));
       } } };
       return asked;
     };
-    // The row drawn in part under the whole ones is in view only when the height leaves part
-    // of a row: 70 commits on top push rows 900 to 929 to 970 to 999, row 930 to 1,000.
-    // 30 rows that fit exactly hold all they show in one batch; one more row in part does not.
-    for (const extra of [0, 0.5]) {
-      const what = extra ? "a row in part below 30" : "30 rows that fit exactly";
+    const pick = (l, hash) => { l.host.picks = { picked: new Set([hash]), anchor: hash, lead: hash }; };
+    {
       const l = await threeBatches();
+      onTop();
+      const asked = asking(l);
+      await l.fetch(true);
+      assert.deepEqual(asked, [1000], "the top in view: one git log of one batch");
+      assert.deepEqual([l.rows.length, l.seen, l.more], [1000, 1000, true], "the top in view: one batch read again, the two below it let go, more to read");
+      l.host.repo = repoOf;
+      await same(l, "the top in view");
+      await l.fetch(false);
+      assert.equal(l.rows.length, 2000, "scrolled down after: the next batch read on");
+      await same(l, "scrolled down after");
+    }
+    {
+      const l = await threeBatches();
+      const deep = l.rows[1500].commit.hash;
+      pick(l, deep);
+      onTop();
+      const asked = asking(l);
+      await l.fetch(true);
+      assert.deepEqual(asked, [2000], "a commit picked in the second batch: two batches read again");
+      assert.ok(l.index.has(deep), "the commit picked is still a row");
+      l.host.repo = repoOf;
+      await same(l, "a commit picked in the second batch");
+    }
+    // The Shift range starts at the anchor, picked or not: a Cmd-click that takes the anchor
+    // out leaves it where the next Shift-click starts. Read again, the same Shift-click picks
+    // the same commits.
+    {
+      const l = await threeBatches();
+      const listOf = () => ({ at: (h) => l.index.get(h), hashAt: (i) => l.rows[i].commit.hash });
+      const top = l.rows[0].commit.hash, anchor = l.rows[2490].commit.hash, to = l.rows[5].commit.hash;
+      let sel = pickCommit({ picked: new Set(), anchor: null, lead: null }, top, {}, listOf());
+      sel = pickCommit(sel, anchor, { cmd: true }, listOf());
+      sel = pickCommit(sel, anchor, { cmd: true }, listOf());
+      assert.deepEqual([[...sel.picked], sel.anchor], [[top], anchor], "Cmd-clicked twice: the top picked, the anchor deep and not picked");
+      const before = pickCommit(sel, to, { shift: true }, listOf()).picked;
+      onTop();
+      const want = order(3000);
+      assert.equal(want.indexOf(anchor) - want.indexOf(to) + 1, 2486, "git puts 2,486 commits from the clicked row to the anchor");
+      l.host.picks = sel;
+      const asked = asking(l);
+      await l.fetch(true);
+      assert.deepEqual(asked, [3000], "the anchor in the third batch: three batches read again");
+      sel = keepPicked(sel, (h) => l.index.has(h), (h) => l.index.get(h));
+      assert.equal(sel.anchor, anchor, "the anchor is still a row");
+      const after = pickCommit(sel, to, { shift: true }, listOf()).picked;
+      assert.deepEqual([before.size, after.size], [2486, 2486], "the same Shift-click picks as many commits, read again or not");
+    }
+    // Scrolled further down while git answered: once more, as deep as the list was read.
+    for (const [what, row] of [["row 1,500", 1500], ["the last row", 2999]]) {
+      const l = await threeBatches();
+      onTop();
+      const asked = asking(l);
+      const work = l.fetch(true);
+      l.list.top = row;
+      await work;
+      assert.deepEqual(asked, [1000, 3000], `scrolled to ${what} while git answered: one batch, then as deep as the list was read`);
+      l.host.repo = repoOf;
+      await same(l, `scrolled to ${what} while the read ran`);
+    }
+    // Commits added on top push a commit kept (picked, in view) past what the first answer
+    // holds: once more, as deep as the list was read, from the top again.
+    {
+      const l = await threeBatches();
+      const picked = l.rows[999].commit.hash;
+      pick(l, picked);
+      onTop();
+      const asked = asking(l);
+      await l.fetch(true);
+      assert.deepEqual(asked, [1000, 3000], "the 1,000th commit picked, one commit on top: then as deep as the list was read");
+      assert.ok(l.index.has(picked), "the commit picked is still a row");
+      l.host.repo = repoOf;
+      await same(l, "a commit picked pushed past a batch");
+    }
+    {
+      const l = await threeBatches();
+      // 30 rows at row 900, 31 drawn: with the 60 below, the old places all sit in the first batch.
       l.list.fit = 30;
-      l.list.height = (30 + extra) * l.list.rowHeight;
       l.list.top = 900;
-      const next = l.rows[930].commit.hash;
+      const drawn = l.rows.slice(900, 931).map((m) => m.commit.hash);
       onTop(70);
       const asked = asking(l);
       await l.fetch(true);
-      if (extra) {
-        assert.deepEqual(asked, [1000, 3000], `${what}: one batch, then as deep as the list was read`);
-        assert.ok(l.index.has(next), `${what}: the row in part is still a row`);
-      } else {
-        assert.deepEqual(asked, [1000], `${what}: one batch, the row hidden below not looked for`);
-      }
+      assert.deepEqual(asked, [1000, 3000], "70 commits on top push the row drawn in part to 1,001: then as deep as the list was read");
+      for (const hash of drawn) assert.ok(l.index.has(hash), "70 commits added on top: the rows drawn are still rows");
       l.host.repo = repoOf;
-      await same(l, what);
+      await same(l, "rows drawn pushed past a batch");
+    }
+    {
+      const l = await threeBatches();
+      const first = l.rows[0].commit.hash;
+      onTop(2500);
+      const asked = asking(l);
+      await l.fetch(true);
+      assert.ok(l.index.has(first), "the row on top, 2,500 below the new top: still a row");
+      assert.deepEqual(asked, [1000, 3000], "one batch, then from the top as deep as the list was read");
+      l.host.repo = repoOf;
+      await same(l, "a commit pushed down read from the top again");
     }
     // The read again and render's next batch go by one count (WindowedList want): 30 rows
-    // that fit exactly at row 910 need 910 + 30 + 60 = 1,000 commits, and the list drawn once
-    // they land reads no next batch until it is scrolled one row further.
+    // drawn 31 at row 909 need 909 + 31 + 60 = 1,000 commits, at row 910 one more. The list
+    // drawn once they land reads no next batch until it is scrolled one row further.
+    for (const height of [30, 30.5]) {
+      for (const [row, count] of [[909, 1000], [910, 2000]]) {
+        const what = `row ${row} of ${height} rows`;
+        const l = await threeBatches();
+        drawable(l);
+        l.list.fit = 30;
+        l.list.height = height * l.list.rowHeight;
+        l.list.top = row;
+        onTop();
+        const asked = asking(l);
+        await l.fetch(true);
+        assert.deepEqual(asked, [count], `${what}: read again to ${count}`);
+        afters = [];
+        drawList(l);
+        await ring(l);
+        assert.deepEqual(asked, [count], `${what}, drawn after the read again: no next batch`);
+        l.list.top = count - 90;
+        drawList(l);
+        await ring(l);
+        assert.deepEqual(asked, [count, 1000], `${what}, one row further down: the next batch`);
+        l.host.repo = repoOf;
+        await same(l, `the next batch after a read again, ${what}`);
+      }
+    }
+    // As deep as the list was read, as a list read again always does: under No Merges (git
+    // gives more than it shows), Collapse Linear Branches (a row is no commit of the same
+    // number), another view, and rows on screen of another view still on its way.
     {
-      const l = await threeBatches();
-      drawable(l);
-      l.list.fit = 30;
-      l.list.height = 30 * l.list.rowHeight;
-      l.list.top = 910;
+      const l = make();
+      l.host.options = readOptions({ noMerges: true });
+      await l.fetch(true);
+      while (l.more && l.seen < 3000) await l.fetch(false);
       onTop();
       const asked = asking(l);
       await l.fetch(true);
-      assert.deepEqual(asked, [1000], "row 910 of 30 that fit exactly: one batch read again");
-      afters = [];
-      drawList(l);
-      await ring(l);
-      assert.deepEqual(asked, [1000], "row 910 of 30, drawn after the read again: no next batch yet");
-      l.list.top = 911;
-      drawList(l);
-      await ring(l);
-      assert.deepEqual(asked, [1000, 1000], "one row further down: the next batch");
-      l.host.repo = repoOf;
-      await same(l, "the next batch after a read again");
+      assert.deepEqual(asked, [3000], "No Merges at the top: as deep as the list was read");
     }
-    // Under 30 rows at row 910 with part of a row left, row 940 is in view too: with the 60
-    // below it, 910 + 31 + 60 = 1,001 commits, one past the first batch. The read again and
-    // render's next batch count that row alike.
     {
       const l = await threeBatches();
-      drawable(l);
-      l.list.fit = 30;
-      l.list.height = 30.5 * l.list.rowHeight;
-      l.list.top = 910;
-      onTop();
-      const asked = asking(l);
-      await l.fetch(true);
-      assert.deepEqual(asked, [2000], "row 910 of 30 and a row in part: two batches read again");
-      afters = [];
-      drawList(l);
-      await ring(l);
-      assert.deepEqual(asked, [2000], "row 910 of 30 and a row in part, drawn after the read again: no next batch");
-      l.host.repo = repoOf;
-      await same(l, "a row in part and 60 below it");
-    }
-    // At the top of a list read three batches deep, with every commit kept in the first
-    // answer, the read again does not walk the old list (it may be tens of thousands deep).
-    {
-      const l = await threeBatches();
+      l.setCollapsed(true, cx);
+      assert.ok(l.rows.length < l.commits.length, "Collapse Linear Branches folds rows");
       l.list.top = 0;
+      onTop();
+      const asked = asking(l);
+      await l.fetch(true);
+      assert.deepEqual(asked, [3000], "Collapse Linear Branches at the top: as deep as the list was read");
+    }
+    {
+      const l = await threeBatches();
+      onTop();
+      const asked = asking(l, (n) => { if (n === 1) l.collapsed = true; });
+      await l.fetch(true);
+      assert.deepEqual(asked, [1000, 3000], "Collapse Linear Branches turned on while git answered: once more, as deep as the list was read");
+    }
+    {
+      const l = await threeBatches();
+      drawable(l);
+      l.reload(runs);
+      await settle();
+      while (l.more && l.rows.length < 3000) await l.fetch(false);
+      assert.deepEqual([l.rows.length, l.list.top], [3000, 0], "reloaded once, then three batches read, at the top");
+      onTop();
+      const asked = asking(l);
+      l.host.branch = "main";
+      l.reload(runs);
+      l.reload(runs);
+      await settle();
+      asked.sort((a, b) => a - b);
+      assert.deepEqual(asked, [1000, 3000, 3000], "another view, reloaded again before it landed: its preview of one batch, both full reads as deep as the list was read");
+    }
+    // Everything kept in the first answer: the read again walks neither the old commits
+    // (they may be tens of thousands) nor more than the rows drawn.
+    {
+      const l = await threeBatches();
       onTop();
       let walked = 0;
       const walks = new Set(["map", "forEach", "find", "findIndex", "filter", "reduce", "slice", "indexOf"]);
@@ -2428,55 +2463,6 @@ console.log(JSON.stringify(out));
       await l.fetch(true);
       assert.equal(walked, 0, "everything kept is in the first answer: the old list is not walked");
       await same(l, "the top read again over a deep list");
-    }
-    // Each try reads from the top: 2,500 commits on top push the row on top to 2,500, the
-    // first batch holds none of the old rows, and the second try reads as deep as the list
-    // was read (3,000), not on from where the first stopped.
-    {
-      const l = await threeBatches();
-      l.list.top = 0;
-      const first = l.rows[0].commit.hash;
-      onTop(2500);
-      const asked = asking(l);
-      await l.fetch(true);
-      assert.ok(l.index.has(first), "the row on top, 2,500 below the new top: still a row");
-      assert.deepEqual(asked, [1000, 3000], "one batch, then from the top as deep as the list was read");
-      assert.equal(l.seen, 3000, "the answer is the last try's");
-      l.host.repo = repoOf;
-      await same(l, "a commit pushed down read from the top again");
-    }
-    // Scrolled to the last row while git answered: the second try reads that far (3,000),
-    // already as deep as the list was read, so there is no third; the row pushed past it by
-    // 2,500 commits on top is let go.
-    {
-      const l = await threeBatches();
-      l.list.top = 0;
-      onTop(2500);
-      const asked = asking(l);
-      const work = l.fetch(true);
-      l.list.top = l.rows.length - 1;
-      await work;
-      assert.deepEqual(asked, [1000, 3000], "scrolled down while git answered: two tries, none past 3,000");
-      l.host.repo = repoOf;
-      await same(l, "scrolled down while the read ran");
-    }
-    // Under No Merges a merge added on top counts as git counts it: the 1,000th commit picked
-    // of a list read one batch deep lands at git's 1,001st, past how deep the list was read,
-    // and is let go: one try.
-    {
-      const l = make();
-      l.host.options = readOptions({ noMerges: true, firstParent: true });
-      await l.fetch(true);
-      assert.deepEqual([l.rows.length, l.seen], [1000, 1000], "no merge among the first 1,000 commits git gives");
-      const picked = l.rows[999].commit.hash;
-      l.host.picks = { picked: new Set([picked]), anchor: picked, lead: picked };
-      fast([{ ref: "refs/heads/main", msg: "merge on top", at: T + (3000 + ++tops) * 60, from: "refs/heads/main^0", merge: at("main~5") }]);
-      const asked = asking(l);
-      await l.fetch(true);
-      assert.deepEqual(asked, [1000], "pushed past how deep the list was read: not looked for");
-      assert.ok(!l.index.has(picked), "the 1,000th commit picked, one merge on top: let go");
-      const shown = git(repo, "log", "--date-order", "--first-parent", "--no-merges", "--format=%H", `--max-count=${l.rows.length}`, "--branches", "--remotes", "--tags", "HEAD").stdout.trim().split("\n");
-      assert.deepEqual(l.rows.map((m) => m.commit.hash), shown, "No Merges: git's commits, in git's order");
     }
     // A commit lands on top between two tries (a remote folder's refs change unseen until
     // the next 10 s check): the answer is one state of history, every commit once, the new
@@ -2523,13 +2509,14 @@ console.log(JSON.stringify(out));
     // list was read, then let go: nothing in a one-batch answer tells it from one pushed down.
     {
       const l = await threeBatches();
-      l.list.top = 0;
       const picked = at("main");
       assert.equal(l.rows[0].commit.hash, picked, "main's tip on top");
-      l.host.picks = { picked: new Set([picked]), anchor: picked, lead: picked };
+      pick(l, picked);
       fast([{ ref: "refs/heads/amended", msg: "amended", at: l.rows[0].commit.time, from: `${picked}^` }]);
-      git(repo, "update-ref", "refs/heads/main", at("amended"));
-      git(repo, "update-ref", "-d", "refs/heads/amended");
+      const amended = at("amended");
+      assert.equal(git(repo, "update-ref", "refs/heads/main", amended).status, 0, "main moved to the amended commit");
+      assert.equal(git(repo, "update-ref", "-d", "refs/heads/amended").status, 0, "the amended branch deleted");
+      assert.equal(at("main"), amended, "main is the amended commit");
       const asked = asking(l);
       await l.fetch(true);
       assert.deepEqual(asked, [1000, 3000], "the commit picked amended: one batch, then as deep as the list was read");
@@ -2568,116 +2555,6 @@ console.log(JSON.stringify(out));
       assert.ok(l.index.has(picked), "topological order: the commit picked is still a row");
       assert.deepEqual(l.rows.map((m) => m.commit.hash), topo(l.rows.length), "topological order: git's commits, in git's order");
 
-      // Another branch, reloaded again before its first read lands: the rows on screen are
-      // still the old view's, scrolled to row 2,000, and say nothing about how far to read
-      // the new one: its first batch, shown from its top.
-      l.host.repo = on;
-      l.host.picks = { picked: new Set(), anchor: null, lead: null };
-      while (l.more) await l.fetch(false);
-      assert.ok(l.rows.length > 2000, "read past row 2,000 before the branch changes");
-      l.list.top = 2000;
-      l.host.branch = "b";
-      l.reload(runs);
-      l.reload(runs);
-      await settle();
-      assert.equal(Number(git(dir, "rev-list", "--count", "b").stdout), 1202, "branch b holds more than one batch");
-      assert.deepEqual(l.rows.map((m) => m.commit.hash), topo(1000, "b"), "another branch reloaded twice before it landed: its first 1,000 commits");
-      assert.deepEqual([l.list.top, l.more], [0, true], "another branch reloaded twice before it landed: at its top, more to read");
-
-      // The branch limit set and taken off again before its read lands: the rows on screen
-      // are the whole list's, scrolled to row 2,000, but a read of another view was asked for
-      // since. The whole list's first batch, shown from its top, as for any other view.
-      l.host.branch = null;
-      l.reload(runs);
-      await settle();
-      while (l.more) await l.fetch(false);
-      assert.ok(l.rows.length > 2000, "the whole list read past row 2,000");
-      l.list.top = 2000;
-      l.host.branch = "b";
-      l.reload(runs);
-      l.host.branch = null;
-      l.reload(runs);
-      await settle();
-      assert.deepEqual(l.rows.map((m) => m.commit.hash), topo(1000), "a branch limit taken off before it landed: the first 1,000 commits");
-      assert.deepEqual([l.list.top, l.more], [0, true], "a branch limit taken off before it landed: at the top, more to read");
-    }
-    // First Parent over a run of 1,001 merges, then No Merges: the first batch git gives holds
-    // merges alone. The list waits (its skeleton, not "No commits") and reads on to the two
-    // commits below them: read to the end before, and on a first look.
-    {
-      const dir = join(base, "merges");
-      git(base, "init", "-q", "-b", "main", dir);
-      // Marks: c0 1, c1 2, then side k at 2k + 1 and its merge at 2k + 2.
-      const list = [{ ref: "refs/heads/main", msg: "c0", at: T, from: null }, { ref: "refs/heads/main", msg: "c1", at: T + 60, from: ":1" }];
-      for (let k = 1; k <= 1001; k++) {
-        list.push({ ref: "refs/heads/side", msg: `s${k}`, at: T + 120 + k * 60, from: ":2" });
-        list.push({ ref: "refs/heads/main", msg: `m${k}`, at: T + 120 + k * 60 + 30, from: `:${2 * k}`, merge: `:${2 * k + 1}` });
-      }
-      fastAt(dir, list);
-      git(dir, "update-ref", "-d", "refs/heads/side");
-      git(dir, "symbolic-ref", "HEAD", "refs/heads/main");
-      const on = { git: makeGit(realExec, null), root: dir, on: null, folder: dir };
-      const plain = git(dir, "log", "--first-parent", "--no-merges", "--format=%H", "main").stdout.trim().split("\n");
-      assert.equal(plain.length, 2, "two commits below the merges");
-      const l = make(on);
-      drawable(l);
-      l.host.options = readOptions({ firstParent: true });
-      l.reload(runs);
-      await settle();
-      while (l.more) await l.fetch(false);
-      assert.equal(l.rows.length, 1003, "First Parent: 1,001 merges and the two commits below them");
-      const f = make(on);
-      drawable(f);
-      for (const [what, m] of [["No Merges turned on", l], ["a first look under No Merges", f]]) {
-        m.host.options = readOptions({ firstParent: true, noMerges: true });
-        afters = [];
-        m.reload(runs);
-        await settle();
-        assert.deepEqual([m.rows.length, m.more], [0, true], `${what}: the first batch git gives is merges alone`);
-        assert.ok(drawList(m).has("commit-list-wait"), `${what}: the skeleton while more is read`);
-        await ring(m);
-        assert.deepEqual(m.rows.map((r) => r.commit.hash), plain, `${what}: the two commits below the merges, read on`);
-        assert.equal(m.more, false, `${what}: read to the end`);
-      }
-    }
-    // A filter that leaves one commit shown over 1,001 merges No Merges hides, read to the
-    // end (git gave 1,002): a tag added and the list read again holds what git gave, and its
-    // first draw reads no next batch.
-    {
-      const dir = join(base, "hidden");
-      git(base, "init", "-q", "-b", "main", dir);
-      // Marks: c0 1, then side k at 2k and its merge at 2k + 1, the top 2,004. Only the
-      // merges and the top are by X.
-      const list = [{ ref: "refs/heads/main", msg: "c0", at: T, from: null }];
-      for (let k = 1; k <= 1001; k++) {
-        list.push({ ref: "refs/heads/side", msg: `s${k}`, at: T + k * 60, from: ":1" });
-        list.push({ ref: "refs/heads/main", msg: `m${k}`, at: T + k * 60 + 30, who: "X", from: k === 1 ? ":1" : `:${2 * k - 1}`, merge: `:${2 * k}` });
-      }
-      list.push({ ref: "refs/heads/main", msg: "top", at: T + 1002 * 60, who: "X", from: ":2003" });
-      fastAt(dir, list);
-      git(dir, "update-ref", "-d", "refs/heads/side");
-      git(dir, "symbolic-ref", "HEAD", "refs/heads/main");
-      const given = () => Number(git(dir, "rev-list", "--count", "--author=X", "--branches", "--remotes", "--tags", "HEAD").stdout);
-      const shown = () => git(dir, "log", "--date-order", "--no-merges", "--author=X", "--format=%H", "--branches", "--remotes", "--tags", "HEAD").stdout.trim().split("\n");
-      assert.deepEqual([given(), shown().length], [1002, 1], "git gives 1,002 commits by X, one of them no merge");
-      const on = { git: makeGit(realExec, null), root: dir, on: null, folder: dir };
-      const l = make(on);
-      drawable(l);
-      l.host.options = readOptions({ noMerges: true });
-      l.host.filterArgs = ["--author=X"];
-      l.reload(runs);
-      await settle();
-      while (l.more) await l.fetch(false);
-      assert.deepEqual([l.rows.length, l.seen, l.more], [1, 1002, false], "one row, read to the end");
-      git(dir, "update-ref", "refs/tags/t", at("main"));
-      const asked = asking(l);
-      await l.fetch(true);
-      assert.deepEqual([l.seen, l.more], [given(), false], "a tag added: read again as far as git gave before, to the end");
-      assert.deepEqual(l.rows.map((m) => m.commit.hash), shown(), "a tag added: git's commits");
-      afters = [];
-      drawList(l);
-      await ring(l);
-      assert.deepEqual(asked, [2000], "a tag added: one git log, none after the first draw");
     }
     // Each try past the first lets go of the answer before it ahead of asking git: the read
     // again of a list three batches deep, with a commit picked pushed down (the second try

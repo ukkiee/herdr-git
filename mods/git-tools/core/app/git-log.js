@@ -59,17 +59,14 @@ async function branchRef(git, root, name) {
 //   and the answer has through: [[merge, its first parent]] for graph.js to join the
 //   lines across them, and read: how many commits git gave, which is what `skip` goes
 //   on from (a batch may show fewer than it read).
-//   batch: when given, the answer also has ends: [[shown, read]] after every `batch`
-//   commits git gave and at its last, counted from the answer's start (No Merges shows
-//   fewer than git gave), so a list read in one go knows where each batch ends.
-//   → { ok, err, commits } (with noMerges also { read, through }; with batch also ends)
+//   → { ok, err, commits } (with noMerges also { read, through })
 //   commit: { hash, parents: [hash], subject, author, email, time, authorTime, refs }
 //     time: commit date, authorTime: author date, unix seconds. refs: [{ name, kind,
 //     current? }] with kind "head" | "local" | "remote" | "tag". "head" marks the commit
 //     HEAD is on; the branch HEAD is on has current: true (a detached HEAD has "head"
 //     and no current).
 //   A repository without commits is { ok: true, commits: [] }.
-export async function readLog(git, root, { skip = 0, count = 1000, branch = null, extra = [], tags = true, order = "date", firstParent = false, noMerges = false, batch = 0 } = {}) {
+export async function readLog(git, root, { skip = 0, count = 1000, branch = null, extra = [], tags = true, order = "date", firstParent = false, noMerges = false } = {}) {
   const cut = extra.indexOf("--");
   const options = cut < 0 ? extra : extra.slice(0, cut), paths = cut < 0 ? [] : extra.slice(cut + 1);
   let revs;
@@ -90,21 +87,9 @@ export async function readLog(git, root, { skip = 0, count = 1000, branch = null
     const [hash, parents, author, email, time, authorTime, refs, subject] = parts.slice(i, i + FIELDS.length);
     commits.push({ hash, parents: parents ? parents.split(" ") : [], subject, author, email, time: Number(time), authorTime: Number(authorTime), refs: parseRefs(refs) });
   }
-  const step = batch > 0 ? { ends: batchEnds(commits, batch, noMerges) } : {};
-  if (!noMerges) return { ok: true, err: "", commits, ...step };
+  if (!noMerges) return { ok: true, err: "", commits };
   const through = commits.filter((c) => c.parents.length > 1).map((c) => [c.hash, c.parents[0]]);
-  return { ok: true, err: "", commits: commits.filter((c) => c.parents.length <= 1), read: commits.length, through, ...step };
-}
-
-// [shown, read] after every `batch` commits git gave and after the last one.
-function batchEnds(commits, batch, noMerges) {
-  const ends = [];
-  let shown = 0;
-  commits.forEach((c, i) => {
-    if (!noMerges || c.parents.length <= 1) shown++;
-    if ((i + 1) % batch === 0 || i === commits.length - 1) ends.push([shown, i + 1]);
-  });
-  return ends;
+  return { ok: true, err: "", commits: commits.filter((c) => c.parents.length <= 1), read: commits.length, through };
 }
 
 // readNotPicked(git, root, branch) → { ok, err, notPicked: [hash] }

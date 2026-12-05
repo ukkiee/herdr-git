@@ -1167,14 +1167,22 @@ export class WindowedList {
     return false;
   }
 
-  // True when the last rows are in view: time to read the next batch.
-  nearEnd(count, margin = 50) { return this.top + this.fit + margin >= count; }
+  // Rows drawn from top, of `count` rows: the whole ones that fit and one more, which fills
+  // the part-row gap at the bottom (the box clips it).
+  drawn(count) { return Math.max(0, Math.min(count - this.top, this.fit + 1)); }
+
+  // Rows from the first the list wants held: those drawn and `margin` below them. An owner
+  // that reads its rows again to this many lands where nearEnd is still false.
+  want(margin) { return this.top + this.fit + 1 + margin; }
+
+  // True when fewer rows are held than want(margin): the last rows are near, time to read
+  // the next batch.
+  nearEnd(count, margin = 50) { return count < this.want(margin); }
 
   render(count, renderRow, t) {
     const h = this.rowHeight;
     this.top = Math.max(0, Math.min(this.top, this.limit(count)));
-    // One extra row fills the part-row gap at the bottom; the box clips it.
-    const shown = Math.max(0, Math.min(count - this.top, this.fit + 1));
+    const shown = this.drawn(count);
     const rows = [];
     for (let i = 0; i < shown; i++) rows.push(renderRow(this.top + i));
     const scrolls = count > this.fit && this.height > 0;

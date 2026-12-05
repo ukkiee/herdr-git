@@ -1404,6 +1404,30 @@ layout is told the same as a peek, so the screens hold then too.
 - **Commit list**:
   - All branches, remote branches, tags and HEAD, by commit date. 1,000 commits are read
     at first; scrolling near the end reads the next 1,000, and the graph carries on.
+  - Read again over itself (refs moved: the 10 s check or the folder watch saw another
+    refs' state, or a checkout, fetch or delete here), with No Merges and Collapse Linear
+    Branches off, the list reads from the top as far as the rows drawn (the one in part at
+    the bottom too) and 60 rows below them (where the next batch starts reading, so none
+    starts right after it lands), the lowest commit picked and the Shift range's anchor,
+    in whole batches of 1,000 and never further than the list was ever read in this view
+    (rows drawn past the rows held, within that, are read at once: 950 to 980 drawn of
+    1,000 held after 3,000 were read reads 2,000, so no next batch follows). The rows past
+    that go; scrolling down reads them again as next batches. A list scrolled through 10,000
+    commits and looked at from its top reads 1,000 again. When that answer is full and
+    lacks a commit picked, the anchor or a row drawn (commits added on top pushed it down,
+    or it is gone from history), or the person scrolled or picked further down while git
+    answered, the list lets that answer go and reads once more from the top as far as it
+    was ever read in this view (a read again that kept fewer rows doesn't lower that: a
+    commit picked at row 999 is still a row after two reads again with a commit on top
+    each); a commit picked still not there is no longer picked. While Go to Hash reads on
+    looking for its commit, a read again reads as far as the list was read: the batches it
+    looked through stay, and it goes on below them. A search taken over (another commit
+    clicked, another search) keeps no depth, though its batch is still on its way. Both reads use the
+    branch limit, filter and graph options the read began with. Under No Merges or Collapse
+    Linear Branches, a read again reads as far as the list was read. The first read of
+    another branch limit, filter or graph option reads as far as the view before was ever
+    read: limited to main, read 3,000 deep, read again to 1,000, then the limit cleared, it
+    reads 3,000, so a commit picked that other branches push down stays picked.
   - The first look at a repository, a branch or a filter is read twice at once: without
     tags (no tag labels, no commits that only a tag reaches), which shows as soon as it
     answers, and in full, which replaces it when it lands (a preview that answers
@@ -2295,7 +2319,9 @@ title and body hidden the same way, the omitted line in `tr`), `shownText(text, 
 `takeEscape(el, onEscape)` (answers Herdr's `overlay.close` on `el`, so Esc runs
 `onEscape(cx)` and the overlay stays; only while an inner menu, card or question is open), `textBox`,
 `strokePath`, and `WindowedList` (draws only the rows in view, its own wheel handling
-and a 6px thumb; `render`, `reveal`, `scrollBy`, `scrollTo`, `nearEnd`, and an
+and a 6px thumb; `render`, `reveal`, `scrollBy`, `scrollTo`, `drawn(count)` (the rows
+drawn: those that fit and one more), `want(margin)` (those rows and `margin` below them),
+`nearEnd` (fewer rows held than that), and an
 `onWheel(rows, cx)` hook told of every wheel step, moved or not: the Commit list reads a
 failed next batch again on it).
 
@@ -2472,6 +2498,7 @@ repositories):
 | `commit-shown.js` | `SHOWN` (the Commit panel's fields render, the rows and the commit form draw from), `shownOf(panel)` (those fields as they are, and `reading`: whether a read runs), `sameShown(a, b)` (field by field by content; false when either is missing), `same(a, b)` (content equality: plain objects, arrays, Sets in any order, Maps; functions and class instances only equal themselves): a read that ends with what the last frame drew asks for no redraw |
 | `commit-included.js` | `INCLUDED_FROM` (the Commit panel's fields its Included files and locked rows come from: `changes`, `unversioned`, `picked`, `locked`), `includedCache()` → `{ on(panel), included(panel), isLocked(panel, row) }` (the checked paths, picked and locked together; the checked files of both groups in list order; whether the operation staged every path of a row), each kept until one of those fields holds another object, the row's answer by row: a frame during a merge that staged thousands of files doesn't go over them all again. What it keeps sits in the cache's own fields (lists, sets, a WeakMap, no plain object) and its methods read `this`, so a closed panel's `letGo` empties it too |
 | `recent.js` | `keepRecent(map, key, value, limit)` (the newest last; past `limit` the oldest go: what a panel keeps of the folders it left), `takeRecent(map, key)` (taken out as it is used), `moveRecent(map, from, kept, to, limit)` (a move: the folder come back to is taken out before the one left goes in, so `limit` folders are kept besides the one shown), `newestKept(map, test)` (the newest value kept that `test` takes, left in the map: the Log panel's view of a repository kept on another of its folders), `firstBatch({ commits, seen, through }, batch)` → the Commit list's first `batch` commits, or null under No Merges with merges left out past one batch (where they end in git's order is lost) |
+| `reread.js` | `readsShort({ fresh, moved, rowsView, view, noMerges, collapsed, searching })` → whether a read again may stop short of as far as the list was read: only a read from the top over rows of the same view, with No Merges and Collapse Linear Branches off and no live Go to Hash search; `rereadCount(depth, deepest, batch)` → how many commits the Commit list reads when read again over the same view: whole batches down to the `depth`th row, at least one, never past whole batches of `deepest` (the most git gave the list in this view; a `depth` past the rows held but within it reads to `depth`) |
 | `shared-text.js` | `SHARED_CHARS` (4000), `SHOWN_CHARS` (100000), `shareText(text, mark, max?)` (a failure's text for a shared value: a URL's credentials hidden and the text within `max`; a longer one cut to its two ends first, then hidden, `hideEnds`, and so is one hiding takes over `max`, its gap counted in git's characters), `shareAnswer(err, msg, mark, max?)` → `{ err, msg? }` (a dialog's answer: the msg's key kept, its words hidden and cut with err so all of it fits in `max`; err cut once, as it came), `shownUrl(url, mark)` (a URL given whole, a remote's: as shownText, a quote in it the URL's own), `shownText(text, mark)` and `shownNote(n, mark)` (git's words and a notification as a screen shows them: shareText within `SHOWN_CHARS`; a notification's title or body prepared already goes as its shown words), `prepared(text, inConsole, mark)` → `{ text, shown, inConsole }` (an error strip's failure, made once where it comes in: the words whole, as shown, and whether the Git console has them, exactly as told) |
 | `diff-colors.js` | `DARK_ROW` (0.12: a row's lightness on a dark background), `LIGHT_ROW` (0.92: on a light one), `rowColor(color, dark)` → `#rrggbb` (a Diff tab row: `color`'s hue at full saturation and that lightness; a gray stays gray; null for what isn't `#rgb`, `#rrggbb`, `#rrggbbaa` or `rgb(…)`) |
 | `diff-popup.js` | `POPUP_SIZE` (0.8: the Diff popup's share of the window's width and height), `anchorPane({ focused, panes })` → the focused pane as `panes()` lists it, or null (the pane Keep Beside splits), `popupOverlay(view, props, { anchor, lang })` → the `openOverlay` spec (a dialog, not modal, `POPUP_SIZE` each way, the props with `view`, `anchor` and `lang`), `movedProps(props)` (the props without `overlay`, `anchor`, `lang` and `diff`; a File popup's `view` becomes the File tab's, `compare-file`), `besideSplit(props, panes)` → `{ pane, direction: "right", mod, props }` with `beside` the anchor, or null once the anchor is gone, `fileName(props)` → the file's name (`""` without a path), `newTabOf(props)` → `{ view, props, name }` (`fileName`), `strayPress(press)` (a click's second press or later: a double-click's), `popupExits(host)` → `{ keepBeside, toTab, showDiff, close }`, each given the click and returning whether it did anything (Keep Beside splits, passing `fileName` for the pane's name, then closes, or posts `besideFailed` and stays; Open in New Tab opens the tab then closes; Show Diff, for a host with `openDiff`, opens the Diff popup then closes; `host.props` is read at the press, `host.words` gives a File popup its own words; once one has moved or closed the popup, or for a stray press, none does anything) |
@@ -4001,7 +4028,7 @@ Each line is one check: do what it says, see what follows.
 **Offline**
 
 1. Run `bun layout.test.mjs` and `bun install.test.mjs` at the root, `bun <file>` for
-   every `*.test.mjs` in `mods/git-tools` (94 files), `bun tools/gen-icon-theme.test.mjs`
+   every `*.test.mjs` in `mods/git-tools` (95 files), `bun tools/gen-icon-theme.test.mjs`
    and `bun tools/docs.test.mjs`: each exits 0 and prints `ok` (`docs: pass` for the last; the
    icon theme's after `skip: …` unless `ICON_THEME_SOURCE` is set). `node layout.test.mjs`
    and `node install.test.mjs` pass too: the install runs on node.

@@ -202,7 +202,7 @@ mods/git-tools/
 | `adapters/in/tabs` | `view-diff.js`, `view-console.js`, `view-compare-files.js`, `view-compare-branches.js`, `view-file.js`, `view-revision-tree.js`, `view-history-tab.js`, `view-update-info.js`, `view-icon-sheet.js` | 탭 화면: Diff tab, Git console(Git panel의 탭 블록이기도 하다), 비교 탭, File tab, 리비전의 저장소 보기, 기록, Update Info tab, Icon sheet |
 | `adapters/in/dialogs` | 나머지 `view-*.js`(35개) | 대화상자와 팝업. 팝업은 `view-menu.js`, `view-vcs-popup.js`, `view-vcs-ops.js`, `view-go-to-hash.js`, `view-checkout-ref.js` |
 | `adapters/in/shared` | `ui.js`, `serve-actions.js`, `space-tabs.js`, `code-rows.js` | `code-rows.js`: File popup의 줄(번호와 구문 색, 보이는 줄만)과 Diff 화면이 함께 쓰는 줄 부품. `ui.js`: 저장소 찾기, 행·버튼·체크박스, 보이는 행만 그리는 `WindowedList`, 창과 메뉴 열기, 툴팁(`tip`), Progress bar, 로딩 스켈레톤(`skeleton`), `uiGlyph`·`iconButton`, 쓰기 잠금과 창 요청의 화면 쪽, git-tools 탭의 저장소 기록, 실패 띠의 "콘솔에서 보기". 창이 패널에 요청하는 쓰기의 표(`SERVE_ACTIONS`), 종류마다 하나인 space 탭 |
-| `adapters/in/logic` | `graph.js`, `read-turns.js`, `later.js`, `one-at-a-time.js`, `icon-theme.js`, `icon-theme-data.js`, `files-tree.js`, `file-edit.js`, `editor-language.js`, `conflicts-model.js`, `merge-revisions-model.js`, `log-menus.js`, `log-frame.js`, `log-select.js`, `log-options.js`, `vcs-ops.js`, `ui-icons.js`, `pick-notes.js`, `ui-size.js`, `focus-repo.js`, `let-go.js`, `skeleton.js`, `recent.js`, `popup-press.js`, `hand-over.js`, `diff-colors.js`, `diff-syntax.js`, `facts-cache.js`, `diff-popup.js`, `shared-text.js`, `git-panel.js`, `console-wrap.js`, `commit-shown.js`, `commit-included.js` | 화면 쪽 순수 계산과 데이터: 그래프 배치, 되풀이하는 읽기의 차례, 타이머·작업으로 미룬 일과 머문 폴더 판정, 짧은 기다림, 한 번에 하나만 도는 느린 읽기, 아이콘 고르기와 생성한 아이콘 규칙, Files panel의 줄·표시·찾기 순위·키·누름·메뉴, File popup과 File tab이 글을 보는 법과 저장 판단(자르기, 읽기 전용, 줄 끝, 충돌), File tab의 구문 색, 두 충돌 창이 보일 것과 켜질 것, Log panel의 메뉴·툴바 표, Log panel이 저장소를 찾는 동안 그릴 칸과 옮김이 보이는 저장소 안인지, 여러 커밋 고르기, 그래프·표시 옵션 값, VCS Operations popup의 항목과 Branches…가 쓸 위젯, UI icon 대응, Cherry-Pick·Revert 결과의 알림, 메뉴 너비·팝업 자리·창이 자리를 채우는지·위젯 블록 폭, 패널이 따를 저장소와 탭 기록, 닫히는 화면이 쥔 데이터 비우기, 로딩 스켈레톤의 행과 조각 자리, 떠난 폴더의 기억(최근 N개)과 Commit list의 첫 묶음, 팝업을 닫은 누름과 여는 누름 가르기, 여는 쪽이 읽은 것을 팝업에 넘기기, Diff tab의 행 색과 구문 색, 커밋 메뉴가 읽은 편집 사실의 기억, Diff popup과 File popup의 여는 값과 나가는 길, 공유 값에 싣는 실패 글(자격 증명 가림과 4,000자 자르기)과 화면에 보이는 git 글의 자격 증명 가림, Git panel의 꼴과 앞에 있는 탭·여는 길, 콘솔 소프트 랩의 줄 자르기, Commit panel의 읽기가 그린 것을 바꿨는지와 포함한 파일·잠긴 행(그것이 기대는 필드가 바뀔 때만 다시 셈) |
+| `adapters/in/logic` | `graph.js`, `read-turns.js`, `later.js`, `one-at-a-time.js`, `icon-theme.js`, `icon-theme-data.js`, `files-tree.js`, `file-edit.js`, `editor-language.js`, `conflicts-model.js`, `merge-revisions-model.js`, `log-menus.js`, `log-frame.js`, `log-select.js`, `log-options.js`, `vcs-ops.js`, `ui-icons.js`, `pick-notes.js`, `ui-size.js`, `focus-repo.js`, `let-go.js`, `skeleton.js`, `recent.js`, `reread.js`, `popup-press.js`, `hand-over.js`, `diff-colors.js`, `diff-syntax.js`, `facts-cache.js`, `diff-popup.js`, `shared-text.js`, `git-panel.js`, `console-wrap.js`, `commit-shown.js`, `commit-included.js` | 화면 쪽 순수 계산과 데이터: 그래프 배치, 되풀이하는 읽기의 차례, 타이머·작업으로 미룬 일과 머문 폴더 판정, 짧은 기다림, 한 번에 하나만 도는 느린 읽기, 아이콘 고르기와 생성한 아이콘 규칙, Files panel의 줄·표시·찾기 순위·키·누름·메뉴, File popup과 File tab이 글을 보는 법과 저장 판단(자르기, 읽기 전용, 줄 끝, 충돌), File tab의 구문 색, 두 충돌 창이 보일 것과 켜질 것, Log panel의 메뉴·툴바 표, Log panel이 저장소를 찾는 동안 그릴 칸과 옮김이 보이는 저장소 안인지, 여러 커밋 고르기, 그래프·표시 옵션 값, VCS Operations popup의 항목과 Branches…가 쓸 위젯, UI icon 대응, Cherry-Pick·Revert 결과의 알림, 메뉴 너비·팝업 자리·창이 자리를 채우는지·위젯 블록 폭, 패널이 따를 저장소와 탭 기록, 닫히는 화면이 쥔 데이터 비우기, 로딩 스켈레톤의 행과 조각 자리, 떠난 폴더의 기억(최근 N개)과 Commit list의 첫 묶음, Commit list를 다시 읽을 개수, 팝업을 닫은 누름과 여는 누름 가르기, 여는 쪽이 읽은 것을 팝업에 넘기기, Diff tab의 행 색과 구문 색, 커밋 메뉴가 읽은 편집 사실의 기억, Diff popup과 File popup의 여는 값과 나가는 길, 공유 값에 싣는 실패 글(자격 증명 가림과 4,000자 자르기)과 화면에 보이는 git 글의 자격 증명 가림, Git panel의 꼴과 앞에 있는 탭·여는 길, 콘솔 소프트 랩의 줄 자르기, Commit panel의 읽기가 그린 것을 바꿨는지와 포함한 파일·잠긴 행(그것이 기대는 필드가 바뀔 때만 다시 셈) |
 
 저장소 루트에는 레이아웃 변환 `layout.mjs`, 설치 `install.mjs`, 키 `keys.json`, 린트 설정
 `.oxlintrc.json`이 있고, `tools/`에 아이콘 생성기 `gen-icon-theme.mjs`와 검사 스크립트가 있다. 각 모듈의 책임과 함정은 그 파일의 머리 주석에 있다.
@@ -1579,6 +1579,41 @@ Rollback은 Rollback dialog의 버튼으로만 실행되고, 쓰기 전에 버�
 
 - 커밋은 1,000개씩 읽고 끝에 가까워지면 다음 1,000개를 읽는다. 그래프는 앞 묶음의 레인 상태를
   이어받고, 그래프 부분은 Commit list 폭의 절반까지 넓어진 뒤 가로로 스크롤된다.
+- **같은 보기의 다시 읽기는 보이는 곳까지만 읽는다**(`reread.js` `readsShort`·`rereadCount`, `log-list.js` `depth`).
+  짧게 읽어도 되는지는 순수 함수 `readsShort`가 가르고, 화면(`LogList.fetch`)은 보기·옵션을 읽기를 시작할 때,
+  Collapse와 살아 있는 Go to Hash 검색은 판정할 때마다 읽어 넘기고 git을 부르기만 한다.
+  refs가 바뀌어 같은 보기를 다시 읽을 때, No Merges와 Collapse Linear Branches가 꺼져 있으면(git이 준 수가
+  곧 행 수다) 처음부터 읽되 그리는 행(맞는 행과 아래에 일부만 보이는 행 하나)과 그 아래 60행(다음 묶음을
+  읽기 시작하는 거리), 고른 커밋, Shift 범위의 기준점(anchor, 고름에서 빠졌어도)까지를 1,000개 단위로
+  읽고 그 아래 행은 놓는다. 이 보기에서 읽었던 가장 깊은 수(`deepest`)를 넘지 않고, 지킬 깊이가 지금 든 행보다
+  깊어도 `deepest` 안이면 그 깊이까지 한 번에 읽는다(3,000개를 읽었다가 1,000개로 줄어든 목록에서 950~980행을
+  그리면 2,000개).
+  이 개수와 다음 묶음의 시작은 한 식(`WindowedList` `want`, `nearEnd`는 그보다 적게 들 때 참)에서 나와,
+  다시 읽은 직후 스크롤 없이 다음 묶음을 읽지 않는다. 내려가면 다음 묶음으로 다시 읽는다. 위쪽만 새로
+  읽어 옛 행에 잇지 않는 것은, 같은 초에 찍힌 커밋이 있으면 위에 커밋 하나만 더해도 `--date-order`가 아래
+  수천 개의 순서를 바꿔 이을 경계가 없기 때문이다. 1만 개까지 내려 본 뒤 맨 위에서 태그가 바뀌면 다시
+  읽는 git 출력이 2,203 KB에서 219 KB로 준다.
+  **다시 읽기는 많아야 두 번이고, 두 번째는 이 보기에서 읽었던 가장 깊은 수(`deepest`)다.** 다음 묶음의
+  `--skip`은 지금 든 수(`seen`)를 쓰고, 짧게 다시 읽어 `seen`이 줄어도 `deepest`는 남는다. 그래서 3,000개를
+  읽고 999번 커밋을 고른 뒤 위에 커밋이 하나씩 두 번 생겨도, 두 번째 다시 읽기는 1,000개를 읽고 고른 커밋이
+  없으면 3,000개를 다시 읽는다. 저장소를 잊으면(`forget`) 지운다. 보기가 바뀌면 새 보기의 첫 읽기도 옛 보기의
+  `deepest`까지 읽고, 새 보기의 행이 놓일 때(전체 읽기나 미리보기) `deepest`를 그 보기의 `seen`으로 다시 잡는다.
+  main으로 한정해 3,000개를 읽고 짧게 다시 읽어 1,000개가 된 뒤 한정을 풀어도 3,000개를 읽어, 다른 브랜치의
+  커밋에 밀려 1,000번째 아래로 간 고른 커밋을 지킨다. 첫 답이 꽉 찼는데 고른 커밋, anchor,
+  그리던 행 가운데 답에 없는 해시가 있거나(위에 생긴 커밋이 밀어냈거나 `--topo-order`에서 한 브랜치의
+  커밋 하나가 다른 브랜치를 뒤로 보냈거나 amend로 사라졌다), git이 답하는 동안 더 내려가거나 더 아래를
+  고르거나 Collapse를 켜서 필요한 깊이가 첫 개수를 넘으면, 첫 답을 놓고 맨 위부터 그 깊이까지 한 번 더 읽는다.
+  그래도 없는 고른 커밋은 놓는다(7절). 두 번 모두 읽기를 시작할 때 정한 브랜치 한정·필터·그래프 옵션을 쓴다.
+  답에 없는 해시는 지킬 해시의 Set에서 답을 훑으며 지워 찾고, 다 지우면 그 자리에서 멈춘다. 답 크기의 배열이나
+  Set을 만들지 않아, 옛 행과 새 답이 함께 든 힙에 임시로 더 드는 것은 지킬 해시 수만큼이다.
+  Go to Hash가 커밋을 찾아 묶음을 읽는 동안(`seeking`에 든 검색 중 `live()`가 참인 것이 있을 때)에는 짧게 읽지
+  않고 `deepest`까지 읽는다. 다른 커밋을 클릭하거나 새 검색이 넘겨받은 검색은 git 답을 기다리는 중이어도 깊이를
+  지키지 않는다. 찾는 동안은
+  화면을 내리지 않으니 화면 기준으로 자르면 찾아 읽은 묶음을 버리고, ref가 자주 바뀌면 같은 구간을 되풀이하다
+  찾지 못한다.
+  화면의 행이 어느 보기의 것인지(`rowsView`)를 마지막으로 요청한 보기(`view`)와 따로 들어, 다른 보기를
+  요청한 읽기가 아직 오지 않았을 때 그 보기를 다시 읽으면 옛 보기의 행으로 깊이를 재지 않는다.
+  No Merges, Collapse Linear Branches, 다른 보기는 목록을 읽었던 깊이까지 읽는다.
 - **ref 상태는 태그를 짧은 해시로만 든다**(`git-log.js`의 `readRefsState`). 10초 확인과 감시가 깨운
   확인은 이 상태가 지난번과 다를 때만 목록을 다시 읽는다. 브랜치·원격 브랜치·그 밖의 ref는 해시와
   이름을 모두 읽고, 태그는 `%(objectname:short=4)`(그 객체만의 가장 짧은 해시)만 이름 순서로 읽는다.
@@ -2330,6 +2365,17 @@ mods/git-tools`가 통과한다(그 명령이 없으면 skip으로 적는다). `
 
 ## 7. 알려진 한계
 
+- Commit list의 다시 읽기가 보이는 곳까지만 읽는 것은 같은 보기에서 No Merges와 Collapse Linear Branches가
+  꺼져 있을 때뿐이다. 그 밖(No Merges, Collapse, 다른 브랜치 한정·필터·옵션으로 바꾼 직후)에는 목록을 읽었던
+  깊이까지 읽는다. 고른 커밋, anchor, 그리던 행이 꽉 찬 첫 답에 없으면 그 깊이까지 한 번 더 읽어, 첫 답만큼
+  더 읽는다. 이력에서 사라진 커밋(amend, 브랜치 삭제)도 아래로 밀린 것과 가리지 못해 그렇다(4절 "Log의 읽기와
+  필터").
+- 다시 읽은 뒤 놓은 행은 내려가면 다음 묶음으로 다시 읽는다. 그래서 End 키는 다시 읽은 만큼의 끝으로 가고,
+  아래 묶음을 다시 볼 때마다 git log 한 번씩이 든다.
+- 다음 묶음은 `--skip`으로 이어 읽어, 그 사이 이력이 바뀌었는데 ref 확인(10초 확인이나 폴더 감시가 깨운
+  확인)이 아직이면 바뀐 이력의 묶음이 붙는다. 위에 커밋이 생겼으면 경계의 커밋이 두 번 보이고, 위에서 커밋이
+  빠졌으면 하나를 건너뛴다. 다음 ref 확인이 목록을 처음부터 다시 읽어 바로잡는다. 짧게 다시 읽은 목록에서는
+  이 경계가 내려 본 깊이가 아니라 보이는 곳 아래의 묶음 끝(보통 1,000번째 행)에 온다.
 - Diff popup을 옆에 두거나 새 탭으로 옮기면 새 사본이라 diff를 다시 읽고 스크롤과 가로 위치가 처음으로
   돌아간다. File popup은 맨 위 줄을 커서로 넘기지만 가로 위치는 넘기지 않는다.
 - File tab을 닫거나 레이아웃을 바꾸거나 Herdr를 끝내면 저장 안 된 편집이 묻지 않고 사라진다. Herdr에 닫기를

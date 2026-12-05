@@ -1,6 +1,6 @@
 // bun reread.test.mjs: how far the Commit list reads when read again over itself.
 import assert from "node:assert/strict";
-import { readsShort, rereadCount } from "./reread.js";
+import { readsShort, rereadCount, misses } from "./reread.js";
 
 const B = 1000;
 
@@ -30,5 +30,26 @@ assert.equal(readsShort({ ...SHORT, rowsView: null }), false, "no rows of any vi
 assert.equal(readsShort({ ...SHORT, noMerges: true }), false, "No Merges: git skips merges a row number does not count");
 assert.equal(readsShort({ ...SHORT, collapsed: true }), false, "Collapse Linear Branches: a row stands for more than one commit");
 assert.equal(readsShort({ ...SHORT, searching: true }), false, "a live Go to Hash search: its batches are where it looks");
+
+// Whether an answer lacks a commit kept (a row drawn, a pick, the anchor), by hash.
+const answer = Array.from({ length: 1000 }, (_, i) => ({ hash: `h${i}` }));
+const top31 = answer.slice(0, 31).map((c) => c.hash);
+assert.equal(misses([], answer), false, "nothing to keep: nothing missed");
+assert.equal(misses([], []), false, "nothing to keep, an empty answer: nothing missed");
+assert.equal(misses([...top31, "h5"], answer), false, "every row drawn and the pick in the answer: nothing missed");
+assert.equal(misses(["h7", "h7"], answer.slice(7, 8)), false, "a hash kept twice (picked and drawn) found once: nothing missed");
+assert.equal(misses(top31, answer.slice(1)), true, "the top row not in the answer: missed");
+assert.equal(misses([...top31, "h2500"], answer), true, "a commit picked past the answer: missed");
+assert.equal(misses(["h0"], []), true, "an empty answer: what is kept is missed");
+// Found among git's first commits, the walk ends there.
+let reads = 0;
+const counted = new Proxy(answer, {
+  get(t, k, self) {
+    if (typeof k === "string" && /^\d+$/.test(k)) reads++;
+    return Reflect.get(t, k, self);
+  },
+});
+assert.equal(misses([...top31, "h5"], counted), false, "31 rows drawn at the top: nothing missed");
+assert.ok(reads <= 31, `31 rows drawn at the top: the answer walked no further, ${reads} commits read`);
 
 console.log("reread: ok");

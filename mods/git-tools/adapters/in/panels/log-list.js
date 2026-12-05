@@ -77,7 +77,7 @@ import { openCommitMenu } from "./log-details.js";
 import { tip, ROW, row, notice, skeleton, skeletonSize, strokePath, WindowedList, openMenu, uiGlyph, peeking } from "../shared/ui.js";
 import { relatives } from "../../../core/app/git-revision.js";
 import { firstBatch } from "../logic/recent.js";
-import { readsShort, rereadCount } from "../logic/reread.js";
+import { readsShort, rereadCount, misses } from "../logic/reread.js";
 import { oneTimer, each } from "../logic/later.js";
 
 const BATCH = 1000;
@@ -315,20 +315,14 @@ export default class LogList {
     return depth;
   }
 
-  // Whether answer r lacks a commit the person sees or uses: one picked, the anchor, a row
-  // drawn. By hash: where they were says nothing about where they are once commits land on
-  // top (and one gone from history, amended or its branch deleted, looks the same).
-  misses(r) {
+  // The hashes a read again's answer must hold (reread.js misses): the commits picked, the
+  // anchor, the rows drawn. Only those the list holds now: one it lacks already (a pick
+  // waiting for the first read) is no sign of the answer's.
+  kept() {
     const { picks } = this.host, { top } = this.list;
-    // Only those the list holds now: one it lacks already (a pick waiting for the first
-    // read) is no sign of this answer's.
-    const keep = new Set([...picks.picked, picks.anchor].filter((hash) => hash != null && this.index.has(hash)));
-    for (let i = top; i < top + this.list.drawn(this.rows.length); i++) keep.add(this.rows[i].commit.hash);
-    // Struck off as the answer is walked, so no set as big as the answer sits in the heap
-    // beside the rows and the answer; the walk ends once all are found.
-    if (!keep.size) return false;
-    for (const c of r.commits) if (keep.delete(c.hash) && !keep.size) return false;
-    return true;
+    const keep = [...picks.picked, picks.anchor].filter((hash) => hash != null && this.index.has(hash));
+    for (let i = top; i < top + this.list.drawn(this.rows.length); i++) keep.push(this.rows[i].commit.hash);
+    return keep;
   }
 
   // One read. `fresh`: from the top again; else the next batch. Resolves when the rows are
@@ -353,12 +347,25 @@ export default class LogList {
     this.loading = true;
     const work = (async () => {
       let r = await read(count);
+      // anew: the rows are replaced from the top, a read again or a next batch that met another
+      // history. The refs are looked at only by the poll and the folder watch, so a commit may
+      // land on top between a read and its next batch: --skip, counted in the history before,
+      // then starts inside the rows held and a commit would be a row twice. Any commit of the
+      // batch the list holds tells; the list is read from the top again as deep as the batch
+      // would have taken it, its rows replaced as a read again replaces them. A commit gone from
+      // above shifts no row into the batch and is not seen here: the batch skips one commit,
+      // until the poll or the watch sees the refs moved and reads the list again.
+      let anew = fresh;
+      if (!fresh && r.ok && turn === this.turn && r.commits.some((c) => this.loaded.has(c.hash))) {
+        anew = true; count = rereadCount(Infinity, args.skip + BATCH, BATCH); r = null;
+        r = await readLog(repo.git, repo.root, { ...args, skip: 0, count });
+      }
       // A full answer cut short of `all` is read once more as far as the list was read when
       // it may not hold what the person sees or uses (misses), or they scrolled or picked
       // past it while git answered. The answer it replaces is let go first: held until the
       // new one is parsed, it would sit in the heap every mod shares beside the rows and the
       // new answer.
-      if (fresh && count < all && turn === this.turn && r.ok && r.commits.length >= count && (need() > count || this.misses(r))) {
+      if (fresh && count < all && turn === this.turn && r.ok && r.commits.length >= count && (need() > count || misses(this.kept(), r.commits))) {
         count = all; r = null;
         r = await read(count);
       }
@@ -388,12 +395,12 @@ export default class LogList {
       const top = over && this.list.top > 0 ? this.rows[this.list.top]?.commit.hash : null;
       // The first rows of another view: how deep the one before was read counts no more.
       if (fresh && this.rowsView !== view) this.deepest = 0;
-      this.add(r, fresh);
+      this.add(r, anew);
       if (fresh) this.rowsView = view;
       this.more = (r.read ?? r.commits.length) >= count;
       const at = top ? this.index.get(top) : undefined;
       if (at !== undefined) this.list.top = at;
-      return { ...r, recovered, over };
+      return { ...r, recovered, over, anew };
     })();
     this.pending = work;
     return work;
@@ -516,7 +523,7 @@ export default class LogList {
     cx.spawn(async (cx) => {
       const r = await work;
       if (r && !r.ok) this.stall(r, cx);
-      else this.recover(r, cx);
+      else { this.recover(r, cx); this.repick(r, cx); }
       cx.notify();
     });
   }
@@ -534,6 +541,10 @@ export default class LogList {
     const mark = r?.ok ? r.recovered?.mark : null;
     if (mark != null && this.host.errorMark === mark) this.host.fail(null, cx);
   }
+
+  // A next batch that read the list from the top again (fetch's anew): the commits picked that
+  // are still rows stay picked and host.selected becomes the newly read object, as after a reload.
+  repick(r, cx) { if (r?.ok && r.anew && this.host.picks.picked.size) this.host.keepPicks(cx); }
 
   // The panel's poll: a next batch that failed is read again.
   retry(cx) { if (this.stalled) this.loadMore(cx); }
@@ -576,6 +587,7 @@ export default class LogList {
       // A read that worked clears its batch's old error even when this search was given up
       // (fetch answers null for a list that was read again since).
       this.recover(r, cx);
+      this.repick(r, cx);
       if (!live()) return null;
       if (r && !r.ok) { this.stall(r, cx); return false; }
     }

@@ -1,6 +1,6 @@
 // How many commits the Commit list reads when it is read again over the same view (refs
 // moved): as far as the person can see or has picked, not as far as they once scrolled,
-// and when it may read that little at all.
+// when it may read that little at all, and whether a short answer lacks what they see.
 // Pure: no herdr import (reread.test.mjs).
 //
 // There is no seam to join a new top onto the old rows below it: with commits of the same
@@ -35,4 +35,19 @@ export function readsShort({ fresh, moved, rowsView, view, noMerges, collapsed, 
 export function rereadCount(depth, deepest, batch) {
   const all = Math.max(batch, Math.ceil(deepest / batch) * batch);
   return Math.min(all, Math.max(batch, Math.ceil(depth / batch) * batch));
+}
+
+// misses(keep, commits) → whether a read again's answer lacks a commit the person sees or
+// uses, so it is read once more as far as the list was read.
+//   keep: the hashes to find (a commit picked, the anchor, a row drawn), repeats allowed.
+//   commits: git's answer, in its order.
+// Nothing to keep misses nothing. Found by hash: where a commit was says nothing about where
+// it is once commits land on top, and one gone from history (amended, its branch deleted)
+// looks the same. Struck off as the answer is walked, so no set as big as the answer sits in
+// the heap beside the rows and the answer; the walk ends once all are found.
+export function misses(keep, commits) {
+  const left = new Set(keep);
+  if (!left.size) return false;
+  for (const c of commits) if (left.delete(c.hash) && !left.size) return false;
+  return true;
 }

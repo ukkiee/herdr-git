@@ -2012,8 +2012,9 @@ const realExec = (cmd, args = [], { cwd } = {}) => new Promise((resolve, reject)
 
 // The program the held-answer check runs (bun held.mjs <mod> <repo>): the Commit list on a
 // repository of 3,100 commits on main, with git-log.js readLog keeping a WeakRef to each
-// answer. Prints, for each case, the --max-count of each git log of the read again and
-// whether its first answer was still held when git was asked for the second try.
+// answer and to its commits. Prints, for each case, the --max-count of each git log of the
+// read again and whether its first answer, or its commits alone, were still held when git
+// was asked for the second try.
 const HELD = `
 import { execFile, spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -2030,10 +2031,11 @@ for (const path of readdirSync(MOD, { recursive: true }).filter((p) => p.endsWit
 const answers = [];
 globalThis.heldAnswers = answers;
 // git-log.js as every other module imports it: the module itself, its readLog keeping a
-// WeakRef to each answer. Only this stand-in's own import reaches the module.
+// WeakRef to each answer and to its commits (a copy of the answer may hold the array
+// alone). Only this stand-in's own import reaches the module.
 const realLog = join(MOD, "core/app/git-log.js"), heldLog = join(import.meta.dir, "held-git-log.mjs");
 writeFileSync(heldLog, "export * from " + JSON.stringify(realLog) + ";\\nimport { readLog as answer } from " + JSON.stringify(realLog) + ";\\n"
-  + "export async function readLog(...a) { const r = await answer(...a); globalThis.heldAnswers.push(new WeakRef(r)); return r; }\\n");
+  + "export async function readLog(...a) { const r = await answer(...a); globalThis.heldAnswers.push([r, r.commits].filter(Boolean).map((o) => new WeakRef(o))); return r; }\\n");
 Bun.plugin({
   setup(build) {
     for (const [spec, names] of Object.entries(imported)) build.module(spec, () => ({ loader: "object", exports: Object.fromEntries([...names].map((n) => [n, ANY])) }));
@@ -2080,7 +2082,7 @@ const readAgain = async (l, meanwhile) => {
       if (asked.length === 2) {
         await new Promise((r) => setTimeout(r, 0));
         Bun.gc(true);
-        held = answers[from].deref() !== undefined;
+        held = answers[from].some((ref) => ref.deref() !== undefined);
       }
     }
     return real.read(root, args);
@@ -2640,12 +2642,98 @@ console.log(JSON.stringify(out));
       assert.deepEqual(l.rows.map((m) => m.commit.hash), topo(l.rows.length), "topological order: git's commits, in git's order");
 
     }
+    // A view whose read again kept fewer rows than were read takes the next view from as deep
+    // as the one before was read: limited to main and read three batches deep, main's tip
+    // picked, a commit on top read again (one batch), then the limit cleared while a branch
+    // of 1,500 newer commits puts the pick past the first batch. The pick is still a row.
+    {
+      const l = make();
+      drawable(l);
+      l.host.branch = "main";
+      l.reload(runs);
+      await settle();
+      while (l.more && l.rows.length < 3000) await l.fetch(false);
+      assert.deepEqual([l.rows.length, l.list.top], [3000, 0], "limited to main: three batches read, at the top");
+      const picked = at("main");
+      assert.equal(l.rows[0].commit.hash, picked, "limited to main: main's tip on top");
+      pick(l, picked);
+      onTop();
+      const asked = asking(l);
+      l.reload(runs);
+      await settle();
+      assert.deepEqual([asked, l.seen], [[1000], 1000], "limited to main, a commit on top: one batch read again");
+      fast(Array.from({ length: 1500 }, (_, k) => ({ ref: "refs/heads/newer", msg: `n${k}`, at: T + (20000 + k) * 60, from: k ? `:${k}` : "refs/heads/main^0" })));
+      const place = order(3000).indexOf(picked);
+      assert.ok(place >= 1000 && place < 3000, `every branch: git puts the pick at ${place + 1}, past one batch, within three`);
+      asked.length = 0;
+      l.host.branch = null;
+      l.reload(runs);
+      await settle();
+      assert.deepEqual(asked.sort((a, b) => a - b), [1000, 3000], "the limit cleared: its preview of one batch, the full read as deep as main was read");
+      assert.ok(l.index.has(picked), "the limit cleared: the pick is still a row");
+      l.host.repo = repoOf;
+      await same(l, "the limit cleared after a read again kept one batch");
+      assert.equal(git(repo, "update-ref", "-d", "refs/heads/newer").status, 0, "the newer branch deleted");
+    }
+    // A list read three batches deep, then one batch again: rows 950 to 980 drawn need 950 +
+    // 31 + 60 = 1,041 rows, two batches, within the three read before. A read again then
+    // reads two at once, so the list drawn once they land reads no next batch.
+    {
+      const l = await reloadedThree();
+      onTop();
+      const first = asking(l);
+      l.reload(runs);
+      await settle();
+      assert.deepEqual([first, l.rows.length], [[1000], 1000], "the top in view: one batch read again");
+      l.list.fit = 30;
+      l.list.height = 30 * l.list.rowHeight;
+      l.list.top = 950;
+      onTop();
+      const asked = asking(l);
+      l.reload(runs);
+      await settle();
+      assert.deepEqual(asked, [2000], "rows 950 to 980 of 1,000 held, three batches read before: two batches at once");
+      afters = [];
+      drawList(l);
+      await ring(l);
+      assert.deepEqual(asked, [2000], "drawn after the read again: no next batch");
+      l.host.repo = repoOf;
+      await same(l, "a read again past the rows held, within the deepest read");
+    }
+    // A Go to Hash search taken over (another commit clicked) while git reads its next batch
+    // keeps no depth: refs moving meanwhile read one batch again at the top, as with no search.
+    {
+      const l = await reloadedThree();
+      let open, started;
+      const gate = new Promise((r) => { open = r; }), waiting = new Promise((r) => { started = r; });
+      const asked = [];
+      const { git: was } = l.host.repo;
+      l.host.repo = { ...l.host.repo, git: { ...was, read: async (root, args) => {
+        if (args[0] !== "log") return was.read(root, args);
+        const skip = Number(args.find((a) => a.startsWith("--skip=")).slice(7));
+        if (skip > 0) { started(); await gate; }
+        else asked.push(Number(args.find((a) => a.startsWith("--max-count=")).slice(12)));
+        return was.read(root, args);
+      } } };
+      let live = true;
+      const search = l.goTo("0".repeat(40), runs, () => live);
+      await waiting;
+      live = false;
+      onTop();
+      l.reload(runs);
+      await settle();
+      assert.deepEqual(asked, [1000], "a search taken over while git reads its next batch: one batch read again");
+      open();
+      assert.equal(await search, null, "the search taken over: dropped");
+      l.host.repo = repoOf;
+      await same(l, "a read again beside a search taken over");
+    }
     // Each try past the first lets go of the answer before it ahead of asking git: the read
     // again of a list three batches deep, with a commit picked pushed down (the second try
     // looks for it) and scrolled down while git answered (the second try reads that far).
-    // Whether the answer is still held is seen in a program of its own, whose git-log.js
-    // readLog keeps a WeakRef to each answer, under a full garbage collection when git is
-    // asked for the second try.
+    // Whether the answer, or its commits alone, are still held is seen in a program of its
+    // own, whose git-log.js readLog keeps a WeakRef to each answer and to its commits, under
+    // a full garbage collection when git is asked for the second try.
     // bun's collector scans the stack conservatively, so an answer let go may still be seen
     // held now and then: up to three runs, each on a repository of its own (the program adds
     // commits). An answer the read still holds is held in every run.
@@ -2663,8 +2751,8 @@ console.log(JSON.stringify(out));
         out = JSON.parse(child.stdout);
         if (!out.pushed.held && !out.scrolled.held) break;
       }
-      assert.deepEqual(out.pushed, { asked: [1000, 3000], held: false }, "a commit picked pushed down: the first answer let go before the second try");
-      assert.deepEqual(out.scrolled, { asked: [1000, 3000], held: false }, "scrolled down while git answered: the first answer let go before the second try");
+      assert.deepEqual(out.pushed, { asked: [1000, 3000], held: false }, "a commit picked pushed down: the first answer and its commits let go before the second try");
+      assert.deepEqual(out.scrolled, { asked: [1000, 3000], held: false }, "scrolled down while git answered: the first answer and its commits let go before the second try");
     }
   } finally {
     rmSync(base, { recursive: true, force: true });

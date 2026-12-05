@@ -7,16 +7,16 @@
 // the list is read from the top again, and the rows past this count are let go; scrolling
 // down reads them as the next batches.
 
-// rereadCount(depth, held, seen, batch) → git's --max-count for the read again.
+// rereadCount(depth, deepest, batch) → git's --max-count for the read again.
 //   depth: how many rows, from the top, must be rows again (Infinity: all of them).
-//   held: how many rows the list holds, each one commit git gave (no merges dropped, no
-//   branches collapsed); seen: how many commits git gave the list so far.
+//   deepest: the most commits git gave the list in this view, the rows held now or a
+//   deeper read before a read again kept fewer.
 //   batch: the size of one batch.
-// Whole batches down to depth, so the next batch goes on from a batch's end as on a first
-// read. A depth that reaches every row held reads as far as the list was read (whole
-// batches of seen, at least one), and no count goes past that.
-export function rereadCount(depth, held, seen, batch) {
-  const all = Math.max(batch, Math.ceil(seen / batch) * batch);
-  if (depth >= held) return all;
+// Whole batches down to depth, at least one, so the next batch goes on from a batch's end
+// as on a first read; never past whole batches of deepest, the most a list read again
+// reads. A depth past the rows held but within deepest reads to depth, not to deepest:
+// the rows past it would be let go again by the next read again.
+export function rereadCount(depth, deepest, batch) {
+  const all = Math.max(batch, Math.ceil(deepest / batch) * batch);
   return Math.min(all, Math.max(batch, Math.ceil(depth / batch) * batch));
 }

@@ -157,8 +157,10 @@ export default class LogList {
     this.commits = [];
     this.loaded = new Set();
     this.seen = 0;
-    // The most commits git gave the list in this view since it was read for it: a read again
-    // that keeps fewer (reread.js) still tries this deep when it misses a row or a pick.
+    // The most commits git gave the list in the view its rows are of (rowsView): a read again
+    // that keeps fewer (reread.js) still reads this deep for what the person sees or picked.
+    // Kept through a reload into another view until rows of that view land, so its first
+    // read reads as deep as the list was read: a pick kept across views may sit that deep.
     this.deepest = 0;
     this.through = [];
     this.graphRows = []; // layoutGraph's row for each row in this.rows
@@ -180,7 +182,9 @@ export default class LogList {
     // The view the rows held were read for: this.view is the one last asked for, whose rows
     // may not have landed yet. A read again cuts the list short only over rows of its view.
     this.rowsView = null;
-    this.seeking = 0; // Go to Hash searches reading on (goTo): a read again keeps their depth
+    // Go to Hash searches reading on (goTo), each by its live(): a read again keeps their depth
+    // while one is live. One taken over waits for git before it ends, and keeps none.
+    this.seeking = new Set();
     this.awaited = null; // the turn whose full read a preview may still stand in for
     // How far the graph part is scrolled sideways, px. One for the whole list, so lanes
     // stay joined from row to row. Kept as asked; each frame shows it clamped to what
@@ -329,20 +333,20 @@ export default class LogList {
 
   // One read. `fresh`: from the top again; else the next batch. Resolves when the rows are
   // in place. A newer reload makes an older read's answer void.
-  // A read again reads as far as the list was read (`all`: the deepest in this view), but
-  // over rows of the same view (`moved` false) where each row is one commit git gave (No
-  // Merges and Collapse Linear Branches off) and no Go to Hash search reads on (its batches
-  // are where it looks, not where the person is), only as far as depth() (reread.js); the
-  // rows past it are let go.
+  // A read again reads as far as the list was read (`all`: `deepest`, the view before's for
+  // the first read of another view), but over rows of the same view (`moved` false) where
+  // each row is one commit git gave (No Merges and Collapse Linear Branches off) and no live
+  // Go to Hash search reads on (its batches are where it looks, not where the person is),
+  // only as far as depth() (reread.js), within `deepest`; the rows past it are let go.
   fetch(fresh, moved = false) {
     const { host } = this, repo = host.repo, turn = fresh ? ++this.turn : this.turn, view = this.view;
     // Fixed here for every git log of this read: an option changed while it runs (a peek
     // takes new options at once and reads them at its next reload) waits for the next read.
     const args = { skip: fresh ? 0 : this.seen, branch: host.branch, extra: host.filterArgs, ...readArgs(host.options) };
     const read = (count) => readLog(repo.git, repo.root, { ...args, count });
-    const seen = this.seen, all = rereadCount(Infinity, 0, Math.max(seen, this.deepest), BATCH);
+    const deepest = Math.max(this.seen, this.deepest), all = rereadCount(Infinity, deepest, BATCH);
     const short = fresh && !moved && this.rowsView === view && !args.noMerges;
-    const need = () => (short && !this.collapsed && !this.seeking ? rereadCount(this.depth(), this.rows.length, seen, BATCH) : all);
+    const need = () => (short && !this.collapsed && !this.searching() ? rereadCount(this.depth(), deepest, BATCH) : all);
     let count = fresh ? need() : BATCH;
     this.loading = true;
     const work = (async () => {
@@ -380,6 +384,8 @@ export default class LogList {
       // the top, where the newest commits are.
       const over = fresh && this.previewed;
       const top = over && this.list.top > 0 ? this.rows[this.list.top]?.commit.hash : null;
+      // The first rows of another view: how deep the one before was read counts no more.
+      if (fresh && this.rowsView !== view) this.deepest = 0;
       this.add(r, fresh);
       if (fresh) this.rowsView = view;
       this.more = (r.read ?? r.commits.length) >= count;
@@ -405,6 +411,7 @@ export default class LogList {
       // turn only until then; `loading` won't do, a next batch sets it again).
       // An empty answer may only mean every commit hangs on a tag: the full read says.
       if (this.awaited !== turn || !r.ok || !r.commits.length) return;
+      if (this.rowsView !== view) this.deepest = 0;
       this.add(r, true);
       this.rowsView = view;
       this.previewed = true; this.read = true;
@@ -424,8 +431,9 @@ export default class LogList {
     const moved = view !== this.view;
     this.view = view;
     // Rows still on screen from the view before are not a preview of this one: where they
-    // were scrolled to says nothing about the new list, nor how deep it was read.
-    if (moved) { this.previewed = false; this.deepest = 0; }
+    // were scrolled to says nothing about the new list. How deep it was read stays until rows
+    // of the new view land (fetch, preview): the new view's first read reads that deep.
+    if (moved) this.previewed = false;
     const stalled = this.stalled;
     // Rows of this view already on screen are left as they are until the full read lands.
     const first = moved || !this.rows.length;
@@ -537,8 +545,15 @@ export default class LogList {
   // middle. False when the list ends without it (filtered out, or another branch); null
   // as soon as live() says something newer took over (the selection is left alone).
   async goTo(hash, cx, live = () => true) {
-    this.seeking++;
-    try { return await this.seek(hash, cx, live); } finally { this.seeking--; }
+    const search = { live };
+    this.seeking.add(search);
+    try { return await this.seek(hash, cx, live); } finally { this.seeking.delete(search); }
+  }
+
+  // Whether a Go to Hash search still reads on for the person (its live() holds).
+  searching() {
+    for (const { live } of this.seeking) if (live()) return true;
+    return false;
   }
 
   async seek(hash, cx, live) {
